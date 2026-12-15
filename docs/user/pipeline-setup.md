@@ -160,9 +160,7 @@ is listed as "Vila energigivande" (key Resting Energy).
 1. **Exportera metrics:** health metrics, period "Today" (Idag), minute
    (Minuter) aggregation, every 3 hours. REST API POST to
    `http://100.93.126.68:8421/v1/health`.
-2. **Exportera workouts:** period "Today", routes and workout metadata on,
-   metadata interval "Seconds" (since 2026-10-11; "Minutes" before). REST
-   API POST to `http://100.93.126.68:8421/v1/workouts`.
+2. **Exportera workouts:** period "Default" (since 2026-10-21; "Today" before), routes and workout metadata on, metadata interval "Seconds" (since 2026-10-11; "Minutes" before). REST API POST to `http://100.93.126.68:8421/v1/workouts`. "Default" covers yesterday and today, so a workout is lost if no push arrives later the same day or on the following day (see `docs/dev/incidents/2026-10-21-workouts-today-window-gap.md`).
 3. **Vätska:** Alcohol Consumption (Alkoholkonsumtion) and Dietary Energy
    (Dietär Energi) only, period "Previous 7 Days" (Föregående 7 Dagar),
    same aggregation, every 5 hours. POST to

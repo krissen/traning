@@ -88,6 +88,8 @@ day without a push.
    last push still go missing, add a second workouts automation with
    period "Yesterday" once a day, the same pattern as the metrics
    Backsync.
+
+   **Result 2026-12-15:** "Default" covers yesterday and today. In all 95 workouts pushes between 21 Oct and 15 Dec the oldest workout was from exactly the day before the push. Late-day workouts are therefore caught if a push arrives the next day, and lost otherwise. 9 Dec has no stored Apple Watch workouts (last push 07:28, next push 11 Dec) and neither does 13 Dec (no push 13 or 14 Dec), although Garmin has two sessions and one session on those days. Workouts after 17:33 on 12 Dec may be missing too. A second automation with period "Yesterday" would not have helped, since no push arrived at all on the day after; the window has to be longer than the silence.
 2. **Watch automation reliability on iOS 27.2.** Count workouts pushes
    per day in the receiver journal
    (`grep "Received .* workouts"`). Days without a push in spite of
