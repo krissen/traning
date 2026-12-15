@@ -24,6 +24,8 @@ def _ledger(data_dir, since, covered=()):
         (9, [8, 9], False),  # same day: later workouts may follow
         (10, [9, 10], True),
         (10, [], True),  # next day, nothing recorded
+        (10, [5], False),  # manual export of an older day only
+        (10, [5, 9], True),  # manual export that includes the day
         (11, [10], False),  # the December case: a day without a push
         (15, [14], False),
         (15, [9], True),  # manual export
@@ -79,17 +81,23 @@ def test_nags_until_filled_then_closes_once(tmp_path, outbox):
     assert "9 december" in outbox["push"][0]
     assert len(outbox["mail"]) == 2  # 08 and 20
 
-    coverage.mark_covered(tmp_path, [D, date(2026, 12, 10)], date(2026, 12, 11))
-    gap_nag.run(tmp_path, datetime(2026, 12, 11, 22))
-    assert outbox["push"][-1] == "Alla pass från Apple Watch är på plats igen."
+    coverage.mark_covered(tmp_path, [D], date(2026, 12, 11))
+    gap_nag.run(tmp_path, datetime(2026, 12, 11, 21))
+    assert outbox["push"][-1] == "Alla dagar med saknade pass är ifyllda."
+    coverage.mark_covered(tmp_path, [date(2026, 12, 10)], date(2026, 12, 11))
     assert gap_nag.run(tmp_path, datetime(2026, 12, 12, 8)) is None
     assert len(outbox["push"]) == 5
 
 
-def test_yesterday_is_only_mentioned_in_the_evening(tmp_path, outbox):
+def test_saveable_day_gets_one_late_push_and_nothing_else(tmp_path, outbox):
     _ledger(tmp_path, D)
-    assert gap_nag.run(tmp_path, datetime(2026, 12, 10, 16)) is None
-    assert "före midnatt" in gap_nag.run(tmp_path, datetime(2026, 12, 10, 18))
+    for hour in range(8, 23, 2):
+        gap_nag.run(tmp_path, datetime(2026, 12, 10, hour))
+    assert len(outbox["push"]) == 1
+    assert "före midnatt" in outbox["push"][0]
+    coverage.mark_covered(tmp_path, [D], date(2026, 12, 10))
+    assert gap_nag.run(tmp_path, datetime(2026, 12, 10, 23)) is None
+    assert outbox["mail"] == []
 
 
 def test_failed_mail_is_retried_next_run(tmp_path, outbox, monkeypatch):

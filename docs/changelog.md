@@ -2,7 +2,7 @@
 
 ## 2026-12-15 — Saknade passdagar påminner tills de är ifyllda
 
-- **Påminnelser när en dags pass inte kommit fram.** Health Auto Export skickar bara pass från i går och i dag, så en dag går förlorad när telefonen är tyst hela dagen efter. Från kl. 18 kommer en uppmaning att öppna appen medan dagen ännu går att rädda. Saknas dagen ändå kommer en notis varannan timme och mail morgon och kväll, tills den är ifylld.
+- **Påminnelser när en dags pass inte kommit fram.** Health Auto Export skickar bara pass från i går och i dag, så en dag går förlorad när telefonen är tyst hela dagen efter. Kl. 22 kommer en enda uppmaning att öppna appen, om dagen ännu går att rädda. Saknas dagen ändå kommer en notis varannan timme och mail morgon och kväll, tills den är ifylld.
 - **`traning fetch missing-workouts` fyller i luckorna.** Kommandot jämför telefonen med det som är sparat, hämtar det som saknas i sekundupplösning och avslutar påminnelserna. Garmin Connects kopior hoppas över.
 
 ## 2026-10-30 — Morgonprosan säger inte längre två saker samtidigt

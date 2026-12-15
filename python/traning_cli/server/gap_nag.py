@@ -1,9 +1,10 @@
 """Nag about missing workout days until they have been filled in.
 
 Run by ``traning-workout-gaps.timer`` every other hour in the daytime.
-Each run with an open gap sends a push; mail goes out on the first run
-and then at most every ``MAIL_INTERVAL``. One closing push is sent when
-the last gap is gone.
+Each run with a lost day sends a push; mail goes out on the first run and
+then at most every ``MAIL_INTERVAL``. One closing push is sent when the
+last lost day has been filled in. A day that can still be saved gets a
+single push on the last run of the evening, and no mail.
 """
 
 from __future__ import annotations
@@ -25,8 +26,9 @@ log = logging.getLogger(__name__)
 STATE_FILENAME = ".workout_gap_nag.json"
 MAIL_INTERVAL = timedelta(hours=11)
 # Yesterday can still be saved by an ordinary push, which usually comes
-# on its own during the day. Only ask for one once the day is running out.
-AT_RISK_FROM_HOUR = 18
+# on its own: from 21 Oct to 14 Dec 2026 a reminder at 22 would have gone
+# out 7 times, 4 of them needed, and one at 18 almost twice as often.
+AT_RISK_FROM_HOUR = 22
 TITLE = "tRäning: pass saknas"
 
 _MONTHS = [
@@ -112,13 +114,14 @@ def run(data_dir: Path, now: datetime) -> str | None:
     state = _load_state(path)
 
     title = TITLE
-    if message is None:
-        # A day merely at risk keeps the state: it is not fixed yet.
-        if not state or gaps.at_risk:
-            return None
-        title, message = "tRäning", "Alla pass från Apple Watch är på plats igen."
+    if not gaps.lost and state:
+        closing = "Alla dagar med saknade pass är ifyllda."
+        message = f"{closing}\n\n{message}" if message else closing
+        title = "tRäning"
         path.unlink(missing_ok=True)
-    else:
+    elif message is None:
+        return None
+    elif gaps.lost:
         if _mail_due(state, now) and send_mail(title, message):
             state["last_mail"] = now.isoformat()
         state["open"] = True
