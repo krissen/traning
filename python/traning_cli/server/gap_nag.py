@@ -63,8 +63,8 @@ def build_message(gaps: Gaps, now: datetime) -> str | None:
         )
     if gaps.at_risk and now.hour >= AT_RISK_FROM_HOUR:
         parts.append(
-            f"Inga pass har kommit in i dag. Öppna Health Auto Export före midnatt, "
-            f"annars tappas passen från {_format_days([gaps.at_risk])}."
+            f"Passen från {_format_days([gaps.at_risk])} har inte bekräftats. "
+            "Öppna Health Auto Export före midnatt, annars kan de gå förlorade."
         )
     return "\n\n".join(parts) or None
 

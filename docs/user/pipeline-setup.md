@@ -399,7 +399,7 @@ the Overview note.)
 
 The receiver keeps a ledger of the days whose workouts have arrived in full (`$TRANING_DATA/.workout_coverage.json`). A day is complete when a push arrives on the day after it, or when a later push contains workouts from that day. `traning-workout-gaps.timer` checks the ledger every other hour between 08 and 22:
 
-- **No push yet today at 22:00:** one push notification, no mail, to open Health Auto Export before midnight, since a push today still saves yesterday's workouts.
+- **Yesterday still unconfirmed at 22:00:** one push notification, no mail, to open Health Auto Export before midnight, since a push today still saves yesterday's workouts.
 - **A day is missing:** a push notification on every run and mail morning and evening, until the day has been filled in. One closing notification follows.
 
 The receiver cannot tell a lost day from a day without workouts, so a rest day followed by a silent day also triggers reminders. The backfill closes those too.
