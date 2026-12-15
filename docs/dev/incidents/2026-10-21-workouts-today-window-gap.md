@@ -90,6 +90,8 @@ day without a push.
    Backsync.
 
    **Result 2026-12-15:** "Default" covers yesterday and today. In all 95 workouts pushes between 21 Oct and 15 Dec the oldest workout was from exactly the day before the push. Late-day workouts are therefore caught if a push arrives the next day, and lost otherwise. 9 Dec has no stored Apple Watch workouts (last push 07:28, next push 11 Dec) and neither does 13 Dec (no push 13 or 14 Dec), although Garmin has two sessions and one session on those days. Workouts after 17:33 on 12 Dec may be missing too. A second automation with period "Yesterday" would not have helped, since no push arrived at all on the day after; the window has to be longer than the silence.
+
+   Backfilled the same day: nine Apple Watch workouts (15 Nov 19:38, four on 9 Dec, 12 Dec 19:51, three on 13 Dec). 15 Nov was found by applying the rule backwards, since no push arrived on 16 Nov. The product owner chose reminders that go on until the day is filled in, rather than a longer window: see "Missing workout days" in `docs/user/pipeline-setup.md`.
 2. **Watch automation reliability on iOS 27.2.** Count workouts pushes
    per day in the receiver journal
    (`grep "Received .* workouts"`). Days without a push in spite of
