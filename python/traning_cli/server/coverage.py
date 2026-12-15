@@ -8,7 +8,7 @@ the receiver keeps a ledger of the days it knows to be covered.
 
 A day D is covered when any of these holds:
 
-* a push arrived on D+1
+* a push with the automation's window (yesterday and today) arrived on D+1
 * a push on a later day carried workouts from D (a manual export)
 * the backfill command compared D with the phone and marked it
 
@@ -88,13 +88,21 @@ def mark_covered(data_dir: Path, days: Iterable[date], today: date) -> None:
 
 
 def days_covered_by_push(workouts: list[dict], today: date) -> set[date]:
-    """Return the past days that a push received ``today`` completes."""
-    days = {today - timedelta(days=1)}
+    """Return the past days that a push received ``today`` completes.
+
+    Yesterday is complete even when the push has nothing from it, but only
+    for the automation's own window. Workouts from before yesterday mean a
+    manual export of other days, which vouches only for days it contains.
+    """
+    yesterday = today - timedelta(days=1)
+    days: set[date] = set()
     for w in workouts:
         try:
             days.add(date.fromisoformat(str(w.get("start", ""))[:10]))
         except ValueError:
             continue
+    if all(d >= yesterday for d in days):
+        days.add(yesterday)
     return {d for d in days if d < today}
 
 
