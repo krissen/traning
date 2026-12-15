@@ -9,6 +9,8 @@ automatic 422 responses — not to narrow what shape of payload is
 accepted. If a payload works today, it must still validate.
 """
 
+from datetime import date
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -42,3 +44,9 @@ class WorkoutsPayload(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     data: WorkoutsData
+
+
+class CoveredDaysPayload(BaseModel):
+    """Days compared with the phone by the backfill command."""
+
+    days: list[date]

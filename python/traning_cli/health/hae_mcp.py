@@ -6,27 +6,31 @@ every later call, so callers should keep windows small and stop at the
 first timeout instead of queueing more work behind it.
 
 Environment:
-    HAE_TOKEN  bearer token from the app's Server screen (required)
-    HAE_URL    endpoint, default http://192.168.0.146:9000/mcp
+    HAE_TOKEN  bearer token from the app's Server screen (the app replaces
+               it regularly), unless passed to ``init``
+    HAE_URL    endpoint, default the configured HAE host and port
 """
 
 import json
 import os
 import urllib.request
 
-PROTOCOL_VERSION = "2025-06-18"
-URL = os.environ.get("HAE_URL", "http://192.168.0.146:9000/mcp")
+from .utils import hae_host, hae_port
 
+PROTOCOL_VERSION = "2025-06-18"
+
+_token: str | None = None
 _session: str | None = None
 _next_id = 0
 
 
 def _post(payload: dict, timeout: float) -> dict | None:
     global _session
-    req = urllib.request.Request(URL, data=json.dumps(payload).encode(), method="POST")
+    url = os.environ.get("HAE_URL") or f"http://{hae_host()}:{hae_port()}/mcp"
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST")
     req.add_header("Content-Type", "application/json")
     req.add_header("Accept", "application/json, text/event-stream")
-    req.add_header("Authorization", f"Bearer {os.environ['HAE_TOKEN']}")
+    req.add_header("Authorization", f"Bearer {_token or os.environ['HAE_TOKEN']}")
     req.add_header("MCP-Protocol-Version", PROTOCOL_VERSION)
     if _session:
         req.add_header("Mcp-Session-Id", _session)
@@ -55,7 +59,10 @@ def _rpc(method: str, params: dict, timeout: float) -> dict:
     return msg.get("result", {})
 
 
-def init(timeout: float = 30) -> None:
+def init(timeout: float = 30, token: str | None = None) -> None:
+    """Open a session. ``token`` overrides ``HAE_TOKEN``."""
+    global _token, _session
+    _token, _session = token, None
     _rpc(
         "initialize",
         {

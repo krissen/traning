@@ -1,0 +1,14 @@
+[Unit]
+Description=tRäning reminder about missing Apple Watch workouts
+After=network-online.target
+Wants=network-online.target
+OnFailure=traning-notify@%n.service
+
+[Service]
+Type=oneshot
+User=krisse
+EnvironmentFile=/etc/traning/env
+WorkingDirectory=/home/krisse/dev/traning
+ExecStart=/home/krisse/dev/traning/python/.venv/bin/traning doctor nag-workout-gaps
+StandardOutput=journal
+StandardError=journal

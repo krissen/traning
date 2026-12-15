@@ -1,0 +1,9 @@
+[Unit]
+Description=Remind about missing Apple Watch workouts every other hour (08-22)
+
+[Timer]
+OnCalendar=*-*-* 08..22/2:00:00
+Unit=traning-workout-gaps.service
+
+[Install]
+WantedBy=timers.target
