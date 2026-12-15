@@ -198,7 +198,7 @@
 
   # Bands from tsb-narrative__implications.md §Recommended notification
   # language. Numeric cutoffs are TrainingPeaks coaching convention
-  # (Allen2010 / Coggan2003); evidentiary status flagged in primer.
+  # (not in Coggan2003); evidentiary status flagged in primer.
   base <- if (tsb > 10) {
     "Form på topp — bra läge för kvalitet eller tävling."
   } else if (tsb >= -5) {
