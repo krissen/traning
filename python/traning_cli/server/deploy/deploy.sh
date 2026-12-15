@@ -27,6 +27,16 @@ LOCAL_DATA="${TRANING_DATA:-$(grep '^TRANING_DATA=' "$REPO_ROOT/.Renviron" 2>/de
 _info() { echo "==> $*"; }
 _warn() { echo "WARN: $*" >&2; }
 
+# Every timer in the repo is meant to run. Enabling them on each code
+# deploy keeps a newly added one from being copied but never started.
+enable_timers() {
+  _info "Enabling timers ..."
+  local unit
+  for unit in "$DEPLOY_DIR"/traning-*.timer; do
+    ssh "$REMOTE" "sudo systemctl enable --now $(basename "$unit")"
+  done
+}
+
 cmd_code() {
   _info "Pulling latest code on $REMOTE ..."
   ssh "$REMOTE" "cd $REMOTE_CODE && git pull --ff-only"
@@ -77,6 +87,7 @@ cmd_code() {
         $REMOTE_CODE/python/traning_cli/server/deploy/traning-*.timer \
         /etc/systemd/system/ && \
         sudo systemctl daemon-reload"
+  enable_timers
 
   _info "Installing pacman post-upgrade hook ..."
   # /etc/pacman.d/hooks/ is optional on Arch; create it before
@@ -181,11 +192,6 @@ cmd_all() {
         sudo systemctl enable --now traning-receiver.service
         sudo systemctl enable --now traning-shiny.service
         sudo systemctl enable --now traning-vayu.service
-        sudo systemctl enable --now traning-garmin.timer
-        sudo systemctl enable --now traning-push.timer
-        sudo systemctl enable --now traning-daysummary.timer
-        sudo systemctl enable --now traning-doctor.timer
-        sudo systemctl enable --now traning-workout-gaps.timer
     "
 
   cmd_status
