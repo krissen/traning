@@ -8,18 +8,20 @@ import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, Query, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
+from ..health.utils import health_workouts_dir
 from ..r_import import parse_import_summary, run_r_import
 from ..settings import get_settings
 from .auth import require_api_key
-from .models import HealthPayload, WorkoutsPayload
+from .coverage import days_covered_by_push, find_gaps, load_ledger, mark_covered
+from .models import CoveredDaysPayload, HealthPayload, WorkoutsPayload
 from .notify import log_notification, notify
 from .state import (
     load_notify_state,
@@ -594,6 +596,19 @@ def _describe_validation_error(exc: RequestValidationError) -> str:
         return "undescribable"
 
 
+def _record_workout_coverage(workouts: list[dict]) -> None:
+    """Note which days a workouts push completes.
+
+    Never raises: the workouts are already on disk, and answering with an
+    error would only make the app resend them.
+    """
+    try:
+        today = date.today()
+        mark_covered(get_settings().get_data_dir(), days_covered_by_push(workouts, today), today)
+    except Exception:
+        log.exception("Could not update the workout coverage ledger")
+
+
 # Track state for /v1/status endpoint
 _start_time = time.time()
 _last_received: datetime | None = None
@@ -746,10 +761,19 @@ def create_app() -> FastAPI:
         }
 
     @application.post("/v1/workouts", dependencies=[Depends(require_api_key)])
-    async def receive_workouts(payload: WorkoutsPayload):
+    async def receive_workouts(
+        payload: WorkoutsPayload,
+        x_traning_backfill: Annotated[str | None, Header()] = None,
+    ):
         global _last_received, _total_received
 
-        n = save_workout_push(payload.model_dump())
+        body = payload.model_dump()
+        n = save_workout_push(body)
+        # The backfill command sends only the workouts that were missing,
+        # so its push says nothing about yesterday. It reports the days it
+        # has checked to /v1/workouts/covered instead.
+        if not x_traning_backfill:
+            _record_workout_coverage(body["data"]["workouts"])
         if n > 0:
             commit_health_data(n_workouts=n)
             # Schedule a silent debounced import so HAE workouts hit
@@ -765,6 +789,31 @@ def create_app() -> FastAPI:
             "status": "ok",
             "workouts_saved": n,
         }
+
+    @application.get("/v1/workouts/gaps", dependencies=[Depends(require_api_key)])
+    async def workout_gaps():
+        """List the days whose workouts have not been delivered in full."""
+        ledger = load_ledger(get_settings().get_data_dir())
+        if ledger is None:
+            return {"lost": [], "at_risk": None}
+        gaps = find_gaps(ledger, date.today())
+        return {"lost": gaps.lost, "at_risk": gaps.at_risk}
+
+    @application.get("/v1/workouts/stored/{day}", dependencies=[Depends(require_api_key)])
+    async def stored_workouts(day: date):
+        """List the start times (HHMMSS) of the stored workouts of one day."""
+        directory = health_workouts_dir(get_settings().get_data_dir())
+        return {
+            "starts": sorted(
+                p.stem[-6:] for p in directory.glob(f"*-{day.strftime('%Y%m%d')}_*.json")
+            )
+        }
+
+    @application.post("/v1/workouts/covered", dependencies=[Depends(require_api_key)])
+    async def workouts_covered(payload: CoveredDaysPayload):
+        """Close days that have been compared with the phone."""
+        mark_covered(get_settings().get_data_dir(), payload.days, date.today())
+        return {"status": "ok"}
 
     @application.post("/v1/trigger/garmin", dependencies=[Depends(require_api_key)])
     async def trigger_garmin(background_tasks: BackgroundTasks):

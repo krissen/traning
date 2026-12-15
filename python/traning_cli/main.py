@@ -320,6 +320,33 @@ def fetch_workouts(since, until, no_metadata, aggregation, dry_run, verbose):
     )
 
 
+@fetch.command(name="missing-workouts")
+@click.option(
+    "--token", envvar="HAE_TOKEN", required=True, help="Token from the app's Server screen"
+)
+@click.option(
+    "--day",
+    "days",
+    multiple=True,
+    type=click.DateTime(["%Y-%m-%d"]),
+    help="Day to check (repeatable; default: the receiver's open gaps)",
+)
+@click.option("--dry-run", is_flag=True, help="List what is missing without sending it")
+def fetch_missing_workouts(token, days, dry_run):
+    """Fill workout gaps on the receiver from the phone's HAE server.
+
+    Needs the app open with its server running. The receiver address and
+    API key come from the environment or deploy/traning-env.local.
+    """
+    from .health.missing_workouts import Receiver, fill_gaps
+
+    try:
+        receiver = Receiver.from_settings()
+        fill_gaps(receiver, token, [d.date() for d in days], dry_run=dry_run, echo=click.echo)
+    except (OSError, RuntimeError, ValueError) as e:
+        raise click.ClickException(str(e)) from e
+
+
 def _commit_data(data_dir, n: int) -> None:
     """Git add + commit new files in the data repo.
 
@@ -1062,6 +1089,21 @@ def doctor_run(checks, as_json):
     if as_json:
         cmd.append("--doctor-json")
     _exec(cmd)
+
+
+@doctor.command(name="nag-workout-gaps")
+def doctor_nag_workout_gaps():
+    """Send a reminder while days of Apple Watch workouts are missing."""
+    from datetime import datetime
+
+    from .server.gap_nag import run
+    from .settings import get_settings
+
+    try:
+        message = run(get_settings().get_data_dir(), datetime.now())
+    except (OSError, ValueError) as e:
+        raise click.ClickException(str(e)) from e
+    click.echo(message or "Inga luckor att påminna om")
 
 
 @doctor.command(name="rebuild-stale")

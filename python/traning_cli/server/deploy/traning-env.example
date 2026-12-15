@@ -13,6 +13,10 @@ GARMIN_PASSWORD=
 HA_URL=http://localhost:8123
 HA_TOKEN=
 
+# Recipient of the mail reminders about missing workouts (sent with the
+# local sendmail). Unset = push only.
+TRANING_ALERT_EMAIL=
+
 # Optional
 TRANING_OPEN=false
 

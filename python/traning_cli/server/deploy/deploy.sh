@@ -185,6 +185,7 @@ cmd_all() {
         sudo systemctl enable --now traning-push.timer
         sudo systemctl enable --now traning-daysummary.timer
         sudo systemctl enable --now traning-doctor.timer
+        sudo systemctl enable --now traning-workout-gaps.timer
     "
 
   cmd_status

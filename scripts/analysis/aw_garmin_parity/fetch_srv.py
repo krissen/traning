@@ -12,7 +12,7 @@ every later call. Heart rate is a discrete series and comes back in
 well under a second through get_health_metrics.
 
 Usage:
-    HAE_TOKEN=... python fetch_srv.py GARMIN_DIR OUT_DIR
+    HAE_TOKEN=... python/.venv/bin/python fetch_srv.py GARMIN_DIR OUT_DIR
 
 GARMIN_DIR holds $TRANING_DATA/kristian/filer/gconnect files
 (*_summary.json + .tcx). Already fetched files are skipped, and the run
@@ -26,7 +26,7 @@ import os
 import sys
 import time
 
-import hae_mcp
+from traning_cli.health import hae_mcp
 
 # Every date in the analysed window (May-Oct 2026) is CEST.
 TZ = dt.timezone(dt.timedelta(hours=2))

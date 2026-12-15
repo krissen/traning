@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     ha_url: str = Field(default="http://localhost:8123", validation_alias="HA_URL")
     ha_token: str | None = Field(default=None, validation_alias="HA_TOKEN")
 
+    # -- Mail reminders (server/gap_nag.py) --------------------------------
+    traning_alert_email: str | None = Field(default=None, validation_alias="TRANING_ALERT_EMAIL")
+
     # -- Debounce windows (server/app.py) ---------------------------------
     traning_health_debounce: int = Field(default=600, validation_alias="TRANING_HEALTH_DEBOUNCE")
     # Historical default mirrors _DEBOUNCE_SECS (i.e. traning_health_debounce)
