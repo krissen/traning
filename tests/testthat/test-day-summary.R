@@ -202,7 +202,7 @@ test_that("partial quality keeps the verdict but says what is missing", {
     health_daily = NULL,
     on_date = d, readiness = partial
   )
-  expect_match(txt, "Dagsform \U0001F7E1 Gul 55 \\(partial, sömn saknas än\\)")
+  expect_match(txt, "Dagsform \U0001F7E1 Gul 55 \\(sömn saknas än\\)")
 })
 
 test_that("partial quality still carries the Röd advice", {
@@ -215,7 +215,7 @@ test_that("partial quality still carries the Röd advice", {
     health_daily = NULL,
     on_date = d, readiness = partial
   )
-  expect_match(txt, "\\(partial, sömn saknas än\\)")
+  expect_match(txt, "\\(sömn saknas än\\)")
   expect_match(txt, "Vila eller lugnt imorgon")
 })
 
@@ -477,7 +477,7 @@ test_that("a genuine rest day still keeps its TSB state line", {
     health_daily = tibble::tibble(), freshness = fresh
   )
   expect_match(txt, "^Vilodag\\.")
-  expect_match(txt, "Form på topp")
+  expect_match(txt, "Låg träningsbelastning") # no dagsform: no push to race
 })
 
 test_that("an armed import timer also blocks the rest-day claim", {

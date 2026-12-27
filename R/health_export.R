@@ -2074,7 +2074,7 @@ health_insight_delta <- function(before, after) {
 # Returns:
 #   quality      the grade, or NA when unknown
 #   missing      Swedish names of the absent headline components
-#   suffix       parenthetical for a header, "" at full quality
+#   suffix       parenthetical naming what is missing, else ""
 #   trustworthy  FALSE only at minimal — one component is too thin a
 #                basis for a confident verdict, let alone advice
 .readiness_quality_note <- function(kvalitet, comps) {
@@ -2089,16 +2089,10 @@ health_insight_delta <- function(before, after) {
   if (absent(comps$sleep$value)) missing <- c(missing, "sömn")
   if (absent(comps$rhr$value)) missing <- c(missing, "vilopuls")
 
+  # The grade itself is internal; only the missing names reach the reader.
   suffix <- ""
-  if (isTRUE(kvalitet %in% c("partial", "minimal"))) {
-    suffix <- if (length(missing) > 0) {
-      paste0(
-        " (", kvalitet, ", ", paste(missing, collapse = "/"),
-        " saknas än)"
-      )
-    } else {
-      paste0(" (", kvalitet, ")")
-    }
+  if (isTRUE(kvalitet %in% c("partial", "minimal")) && length(missing) > 0) {
+    suffix <- paste0(" (", paste(missing, collapse = "/"), " saknas än)")
   }
 
   list(

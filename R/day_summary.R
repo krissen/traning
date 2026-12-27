@@ -715,6 +715,23 @@
   paste(parts, collapse = " ")
 }
 
+# Today's TSB (NA when not computable) and whether CTL rose since yesterday.
+.day_load <- function(summaries, health_daily, on_date, hr_max, hr_rest) {
+  pmc <- compute_pmc(summaries,
+    hr_max = hr_max, hr_rest = hr_rest,
+    health_daily = health_daily
+  )
+  today <- pmc[pmc$date == on_date, ]
+  prev <- pmc[pmc$date == on_date - 1, ]
+  if (nrow(today) == 0 || !is.finite(today$ctl[1])) {
+    return(NULL)
+  }
+  list(
+    tsb = today$tsb[1],
+    ctl_rising = isTRUE(today$ctl[1] > prev$ctl[1])
+  )
+}
+
 # Daily state line — combines TSB / CTL form context with the morning
 # readiness verdict (HRV, sleep, RHR, load, wrist temp). Without this
 # blend the day-summary can claim "form på topp" while the morning
@@ -728,24 +745,11 @@
 # letting Gul/Röd readiness override or qualify the TSB phrasing.
 .day_state_line <- function(summaries, health_daily, on_date,
                             hr_max = NULL, hr_rest = NULL,
-                            readiness = NULL) {
-  tsb_text <- tryCatch(
-    {
-      pmc <- compute_pmc(summaries,
-        hr_max = hr_max, hr_rest = hr_rest,
-        health_daily = health_daily
-      )
-      if (nrow(pmc) == 0) {
-        return(NULL)
-      }
-      today_idx <- which(pmc$date == on_date)
-      prev_idx <- which(pmc$date == on_date - 1)
-      pmc_today <- if (length(today_idx) > 0) pmc[today_idx[1], ] else NULL
-      pmc_prev <- if (length(prev_idx) > 0) pmc[prev_idx[1], ] else NULL
-      .line_tsb_context(pmc_today, pmc_prev)
-    },
+                            readiness = NULL, rest_day = FALSE) {
+  load <- tryCatch(
+    .day_load(summaries, health_daily, on_date, hr_max, hr_rest),
     error = function(e) NULL
-  )
+  ) %||% list(tsb = NA_real_, ctl_rising = FALSE)
 
   # `readiness` is normally derived inside this function; tests can
   # inject a pre-built list directly.
@@ -762,9 +766,9 @@
     )
   }
 
-  status <- if (!is.null(readiness)) readiness$status else NA_character_
-  if (is.null(status) || is.na(status) || nchar(status %||% "") == 0) {
-    return(tsb_text)
+  status <- readiness$status %||% NA_character_
+  if (!status %in% c("Grön", "Gul", "Röd")) {
+    status <- NA_character_
   }
 
   quality <- .readiness_quality_note(
@@ -799,7 +803,9 @@
   # only when a previously absent component becomes present, so a dead
   # feed produces no correction and the morning verdict stands all day
   # — this branch's own scenario.)
-  if (!quality$trustworthy) {
+  thin <- NULL
+  if (!is.na(status) && !quality$trustworthy) {
+    status <- NA_character_
     thin <- if (length(quality$missing) > 0) {
       sprintf(
         "Dagsformen kan inte bedömas — %s saknas för dagen.",
@@ -808,39 +814,34 @@
     } else {
       "Dagsformen kan inte bedömas — underlaget är för tunt."
     }
-    if (is.null(tsb_text)) {
-      return(thin)
-    }
-    return(paste(thin, tsb_text))
+  }
+
+  stance <- .day_stance(status, load$tsb, rest_day)
+  tsb_text <- .line_tsb_context(stance, load$tsb, load$ctl_rising)
+
+  # Grön and no verdict: the load sentence says it all.
+  if (is.na(status) || status == "Grön") {
+    out <- paste(c(thin, tsb_text), collapse = " ")
+    return(if (nzchar(out)) out else NULL)
   }
 
   score <- readiness$score
-  ball <- switch(status,
-    "Grön" = "\U0001F7E2",
-    "Gul"  = "\U0001F7E1",
-    "Röd"  = "\U0001F534",
-    ""
-  )
+  ball <- if (status == "Röd") "\U0001F534" else "\U0001F7E1"
   score_str <- if (is.finite(score)) sprintf(" %.0f", score) else ""
   prefix <- paste0(
-    "Dagsform ", if (nzchar(ball)) paste0(ball, " ") else "",
-    status, score_str, quality$suffix
+    "Dagsform ", ball, " ", status, score_str, quality$suffix
   )
 
   if (status == "Röd") {
     # Hard override — TSB form claim could actively mislead
     # the user when autonomic/sleep signals are degraded.
-    paste0(prefix, " — återhämtningssignaler dominerar. Vila eller lugnt imorgon.")
-  } else if (status == "Gul") {
-    if (is.null(tsb_text)) {
-      paste0(prefix, ".")
-    } else {
-      paste0(prefix, ". ", tsb_text)
-    }
-  } else {
-    # Grön — readiness and TSB concur; keep TSB phrasing.
-    tsb_text
+    return(paste0(
+      prefix, " — återhämtningssignaler dominerar. Vila eller lugnt imorgon."
+    ))
   }
+  # A deep-load sentence already carries the advice.
+  advice <- if (stance == "håll") " — avvakta med hårda pass." else "."
+  paste(c(paste0(prefix, advice), tsb_text), collapse = " ")
 }
 
 # Does the day's active_energy look like a workout happened, even though
@@ -1061,7 +1062,9 @@ day_summary_prose <- function(summaries, date = Sys.Date(),
       # move is to drop the whole line.
       return(paste0("Inga registrerade pass — ", stale$prose))
     }
-    state <- .day_state_line(summaries, health_daily, date, hr_max, hr_rest)
+    state <- .day_state_line(summaries, health_daily, date, hr_max, hr_rest,
+      rest_day = TRUE
+    )
     if (!is.null(state)) {
       return(paste("Vilodag.", state))
     }
