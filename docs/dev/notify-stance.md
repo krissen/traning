@@ -12,9 +12,9 @@ Indata: dagsform (Grön, Gul, Röd eller okänd), TSB och dagstyp (vilodag eller
 | Grön, vilodag och TSB över 10 | gasa |
 | Grön i övrigt | håll |
 
-Endast hållningen gasa uppmanar till kvalitet eller tävling. Gul lägger till "avvakta med hårda pass" (utom när djup belastning redan ger rådet). Röd ger "Vila eller lugnt imorgon" utan TSB-mening. CTL-trenden visas inte som tal; den skiljer bara "Produktiv bygg-fas" från "Bär trötthet utan att forma" (TSB -20 till -5). Saknade komponenter namnges på svenska; kvalitetsgraden skrivs aldrig ut.
+Endast hållningen gasa uppmanar till kvalitet eller tävling. Gul lägger till "avvakta med hårda pass" (utom när djup belastning redan ger rådet). Röd ger "Vila eller lugnt imorgon" utan TSB-mening. CTL-trenden visas inte som tal. Mot för sju dagar sedan skiljer den "Produktiv bygg-fas" från "Bär trötthet utan att forma" (TSB -20 till -5). Mot för 28 dagar sedan avgör den gasa-meningen: "Utvilad — bra läge för kvalitet eller tävling" när CTL fallit högst 2 poäng, annars "Utvilad, men träningsbelastningen har minskat de senaste veckorna". Saknade komponenter namnges på svenska; kvalitetsgraden skrivs aldrig ut.
 
-TSB-banden följer `research/_analys/tsb-narrative__implications.md`. Gränserna är praktikerkonvention (TrainingPeaks) och inte validerade för löpare.
+TSB-banden följer `research/_analys/tsb-narrative__implications.md`. Trösklarna (TSB -20, -5 och 10, CTL-fallet 2 poäng, ACWR 80, 130 och 150 %) är praktiker- eller projektkonvention utan vetenskapligt belägg; ACWR-gränserna kommer från lagidrott och är inte validerade som skadeprediktor.
 
 ## Morgonpushen
 

@@ -189,16 +189,22 @@
 }
 
 # TSB as words, one band per sentence. Only "gasa" may urge quality or
-# racing. CTL's direction is used solely where it changes the message.
+# racing, and only when CTL has held up (ctl_held); CTL's direction is used
+# solely where it changes the message.
 # Bands from tsb-narrative__implications.md §Recommended notification
 # language. Numeric cutoffs are TrainingPeaks coaching convention
 # (not in Coggan2003); evidentiary status flagged in primer.
-.line_tsb_context <- function(stance, tsb, ctl_rising = FALSE) {
+.line_tsb_context <- function(stance, tsb, ctl_rising = FALSE,
+                              ctl_held = TRUE) {
   if (!is.finite(tsb)) {
     return(NULL)
   }
   if (stance == "gasa") {
-    "Utvilad — bra läge för kvalitet eller tävling."
+    if (ctl_held) {
+      "Utvilad — bra läge för kvalitet eller tävling."
+    } else {
+      "Utvilad, men träningsbelastningen har minskat de senaste veckorna."
+    }
   } else if (tsb > 10) {
     "Låg träningsbelastning på sistone."
   } else if (tsb >= -5) {

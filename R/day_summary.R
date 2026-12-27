@@ -715,20 +715,21 @@
   paste(parts, collapse = " ")
 }
 
-# Today's TSB (NA when not computable) and whether CTL rose since yesterday.
+# Today's TSB (NA when not computable), whether CTL is higher than a week ago
+# (day to day it falls on every rest day) and whether it held over four weeks.
 .day_load <- function(summaries, health_daily, on_date, hr_max, hr_rest) {
   pmc <- compute_pmc(summaries,
     hr_max = hr_max, hr_rest = hr_rest,
     health_daily = health_daily
   )
   today <- pmc[pmc$date == on_date, ]
-  prev <- pmc[pmc$date == on_date - 1, ]
   if (nrow(today) == 0 || !is.finite(today$ctl[1])) {
     return(NULL)
   }
   list(
     tsb = today$tsb[1],
-    ctl_rising = isTRUE(today$ctl[1] > prev$ctl[1])
+    ctl_rising = isTRUE(today$ctl[1] > .ctl_near(pmc, on_date - 7)),
+    ctl_held = isTRUE(.ctl_held(today$ctl[1] - .ctl_near(pmc, on_date - 28)))
   )
 }
 
@@ -749,7 +750,7 @@
   load <- tryCatch(
     .day_load(summaries, health_daily, on_date, hr_max, hr_rest),
     error = function(e) NULL
-  ) %||% list(tsb = NA_real_, ctl_rising = FALSE)
+  ) %||% list(tsb = NA_real_, ctl_rising = FALSE, ctl_held = FALSE)
 
   # `readiness` is normally derived inside this function; tests can
   # inject a pre-built list directly.
@@ -817,7 +818,9 @@
   }
 
   stance <- .day_stance(status, load$tsb, rest_day)
-  tsb_text <- .line_tsb_context(stance, load$tsb, load$ctl_rising)
+  tsb_text <- .line_tsb_context(
+    stance, load$tsb, load$ctl_rising, load$ctl_held
+  )
 
   # Grön and no verdict: the load sentence says it all.
   if (is.na(status) || status == "Grön") {

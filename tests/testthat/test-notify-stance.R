@@ -26,12 +26,12 @@ test_that("no state line mixes hold-back and go-hard cues or leaks jargon", {
     status = c("Grön", "Gul", "Röd", NA),
     quality = c("full", "partial", "minimal", NA),
     tsb = c(20, 0, -10, -30, NA), ctl_rising = c(TRUE, FALSE),
-    rest_day = c(TRUE, FALSE), stringsAsFactors = FALSE
+    ctl_held = c(TRUE, FALSE), rest_day = c(TRUE, FALSE), stringsAsFactors = FALSE
   )
   for (i in seq_len(nrow(g))) {
     x <- g[i, ]
     local_mocked_bindings(.day_load = function(...) {
-      list(tsb = x$tsb, ctl_rising = x$ctl_rising)
+      list(tsb = x$tsb, ctl_rising = x$ctl_rising, ctl_held = x$ctl_held)
     })
     txt <- .day_state_line(NULL, NULL, as.Date("2026-05-08"),
       readiness = list(status = x$status, score = 43, kvalitet = x$quality),
@@ -42,8 +42,36 @@ test_that("no state line mixes hold-back and go-hard cues or leaks jargon", {
     expect_false(go && grepl(hold_cue, txt), info = cell)
     expect_false(grepl(leak, txt), info = cell)
     if (x$status %in% c("Gul", "Röd")) expect_false(go, info = cell)
-    if (!x$rest_day) expect_false(go, info = cell)
+    if (!x$rest_day || !x$ctl_held) expect_false(go, info = cell)
   }
+})
+
+test_that("one rest day in a build-up still reads as building", {
+  today <- as.Date("2026-05-08")
+  # Six weeks of steadily longer daily runs, then a rest day.
+  days <- today - (42:1)
+  s <- tibble::tibble(
+    sessionStart = as.POSIXct(paste(days, "12:00"), tz = "UTC"),
+    sport = "running", distance = 8000,
+    avgHeartRateMoving = 145,
+    durationMoving = as.difftime(seq(20, 110, length.out = 42), units = "mins")
+  )
+  load <- .day_load(s, NULL, today, hr_max = 185, hr_rest = 50)
+  expect_true(load$tsb < -5 && load$tsb >= -20)
+  expect_true(load$ctl_rising)
+  expect_true(load$ctl_held)
+  expect_identical(
+    .day_state_line(s, NULL, today,
+      hr_max = 185, hr_rest = 50,
+      rest_day = TRUE
+    ),
+    "Produktiv bygg-fas."
+  )
+})
+
+test_that("CTL held allows a fall of two points, no more", {
+  expect_true(.ctl_held(-2))
+  expect_false(.ctl_held(-2.1))
 })
 
 test_that("the Z2 line never urges hard work", {
