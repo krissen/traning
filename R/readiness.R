@@ -210,6 +210,16 @@ compute_readiness <- function(health_daily, summaries,
       ))
     )
   spine <- spine |> dplyr::left_join(health_cols, by = "date")
+  # A metric with no data at all has no column, and the scores below expect one.
+  for (column in setdiff(
+    c(
+      "resting_heart_rate", "ln_rmssd",
+      "sleep_totalSleep", "sleep_deep", "sleep_rem"
+    ),
+    names(spine)
+  )) {
+    spine[[column]] <- NA_real_
+  }
 
   # Join PMC
   pmc_cols <- pmc |>
