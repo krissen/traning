@@ -13,7 +13,6 @@ const TABS = [
   { id: 'performance', label: 'Prestation' },
   { id: 'profile', label: 'Löpprofil' },
   { id: 'race', label: 'Tävling' },
-  { id: 'import', label: 'Import' },
 ];
 
 // [value, label, days back]. The same windows as mod_date_preset.R.
