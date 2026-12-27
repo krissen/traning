@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# What Översikt and Träning must show, computed by R without the dashboard build.
+# What Översikt, Träning, Utveckling and Löpprofil must show, computed by R without the dashboard build.
 # Used by scripts/check_dashboard_parity.py:
 #   Rscript scripts/dashboard_reference.R CASES.json OUT.json
 # CASES.json: [{"name": "6w", "from": null, "to": null}, ...]; from/to are only
@@ -130,8 +130,101 @@ training <- lapply(stats::setNames(nm = sports), function(sport) {
   )
 })
 
+# Utveckling and Löpprofil: the tables are report_*(), the charts the data of
+# the Shiny plots. Where the dashboard deliberately selects sessions otherwise
+# (cumulative km, heat map, ISO weeks), the values are computed here.
+frame <- function(df) columns(as.data.frame(df))
+# A Shiny plot that fails or is empty has no data to compare with.
+plot_data <- function(expr, pick = function(p) p$data) {
+  tryCatch(
+    {
+      data <- suppressWarnings(suppressMessages(pick(expr)))
+      if (is.data.frame(data) && nrow(data) > 0 && ncol(data) > 0) frame(data) else NULL
+    },
+    error = function(e) NULL
+  )
+}
+today <- Sys.Date()
+periods <- c(
+  lapply(c(7, 30, 90, 180, 365), function(n) c(today - n, today)),
+  list(c(as.Date(min(summaries$sessionStart, na.rm = TRUE)), today)),
+  lapply(cases[!vapply(cases, function(c) is.null(c$from), logical(1))], function(c) {
+    as.Date(c(c$from, c$to))
+  })
+)
+profile <- lapply(stats::setNames(nm = sports), function(sport) {
+  s <- .filter_sport(summaries, sport)
+  s <- s[!is.na(s$sessionStart), ]
+  km <- as.numeric(s$distance) / 1000
+  month_start <- as.Date(format(today, "%Y-%m-01"))
+  recent <- report_runs_year_month(td,
+    from = month_start, to = seq(month_start, by = "month", length.out = 2)[2],
+    sport = sport, recent = TRUE
+  )
+  since <- format(s$sessionStart, "%G") >= "2005"
+  weeks <- tapply(km[since], format(s$sessionStart[since], "%G-%V"), sum, na.rm = TRUE)
+  list(
+    monthstatus = frame(report_monthstatus(td, sport = sport)),
+    monthlast = frame(report_monthlast(td, sport = sport)),
+    yearstatus = frame(report_yearstatus(td, sport = sport)),
+    yearstop = frame(report_yearstop(td, sport = sport)),
+    month_this = columns(data.frame(
+      Datum = sprintf("%d-%02d-%02d", recent$`År`, recent$`Mån`, recent$Dag),
+      Km = recent$Km, Tempo = recent$Tempo, HR = recent$HR
+    )),
+    periods = lapply(periods, function(p) {
+      from <- p[1]
+      to <- p[2]
+      shown <- which(s$sessionStart >= from & s$sessionStart < to)
+      days <- as.numeric(to - from)
+      bars <- if (length(shown) == 0) {
+        NULL
+      } else if (days >= 60 && days / 30.44 < 18) {
+        sums <- tapply(km[shown], format(s$sessionStart[shown], "%G-V%V"), sum, na.rm = TRUE)
+        columns(data.frame(period = names(sums), km = as.numeric(sums)))
+      } else {
+        plot_data(plot_datesum(td, from, to, sport = sport))
+      }
+      table <- suppressWarnings(report_datesum(td, from, to, sport = sport))
+      list(from = format(from), to = format(to), table = frame(table), bars = bars)
+    }),
+    pace_year = plot_data(fetch.plot.pace_year(summaries, sport = sport)),
+    milestones = plot_data(
+      fetch.plot.pace_year(summaries, sport = sport), function(p) p$layers[[4]]$data
+    ),
+    ridges = plot_data(
+      fetch.plot.pace_year_ridges(summaries, sport = sport),
+      function(p) ggplot2::ggplot_build(p)$data[[1]][c("group", "x", "density")]
+    ),
+    tertiles = plot_data(fetch.plot.pace_tertile_share(summaries, sport = sport)),
+    longest = plot_data(fetch.plot.longest_runs_year(summaries, sport = sport)),
+    season = plot_data(fetch.plot.season_pace(summaries, sport = sport)),
+    loess = plot_data(
+      fetch.plot.season_pace(summaries, sport = sport),
+      function(p) {
+        layers <- ggplot2::ggplot_build(p)$data
+        smooth <- Filter(function(l) "ymin" %in% names(l) && "se" %in% names(l), layers)[[1]]
+        # The y axis is reversed, so the built values are negated.
+        data.frame(x = smooth$x, y = -smooth$y, half = abs(smooth$ymax - smooth$ymin) / 2)
+      }
+    ),
+    heatmap = columns(data.frame(week = as.character(names(weeks)), km = as.numeric(weeks))),
+    eras = plot_data(
+      fetch.plot.distance_pace_era(summaries, sport = sport),
+      function(p) {
+        bins <- p$layers[[1]]$data[c("era", "km_bin", "pace_bin", "count")]
+        # Rounding leaves the longest session outside the last bin in Shiny.
+        bins$km_bin[is.na(bins$km_bin)] <- 30L
+        bins <- stats::aggregate(count ~ era + km_bin + pace_bin, bins, sum)
+        bins
+      }
+    )
+  )
+})
+
 jsonlite::write_json(
   list(
+    profile = profile,
     training = training,
     windows = windows,
     kpi = kpi,
@@ -145,5 +238,5 @@ jsonlite::write_json(
     ))
   ),
   args[2],
-  auto_unbox = TRUE, na = "null", digits = 8
+  auto_unbox = TRUE, na = "null", null = "null", digits = 8
 )
