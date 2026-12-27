@@ -26,7 +26,9 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     overview <- .dashboard_overview(
       td@summaries,
       load_overview_metrics(td@summaries, td@health_daily,
-        cache_path = file.path(data_dir, "cache", "overview.RData")
+        cache_path = file.path(data_dir, "cache", "overview.RData"),
+        # A retry must not trust metrics the unstable attempt just cached.
+        force = i > 1L
       )
     )
     if (identical(before, file.mtime(sources))) break

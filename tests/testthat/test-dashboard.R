@@ -94,3 +94,26 @@ test_that(".fmt_duration switches to hours from one hour", {
   expect_equal(.fmt_duration(60), "1:00:00")
   expect_equal(.fmt_duration(NA_real_), "—")
 })
+
+test_that("a rebuild after a source change recomputes the overview metrics", {
+  root <- tempfile("dashboard-")
+  dir.create(file.path(root, "cache"), recursive = TRUE)
+  withr::defer(unlink(root, recursive = TRUE))
+  src <- file.path(root, "cache", "summaries.RData")
+  file.create(src)
+  forced <- logical()
+  testthat::local_mocked_bindings(
+    load_session_data = function(...) {
+      traning_data(summaries = data.frame(sessionStart = Sys.time()))
+    },
+    load_overview_metrics = function(..., force = FALSE) {
+      forced <<- c(forced, force)
+      # The first attempt sees an import land while it runs.
+      if (length(forced) == 1L) Sys.setFileTime(src, Sys.time() + 60)
+      list()
+    },
+    .dashboard_overview = function(...) list(...)
+  )
+  suppressMessages(build_dashboard(root))
+  expect_identical(forced, c(FALSE, TRUE))
+})
