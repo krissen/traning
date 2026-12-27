@@ -146,7 +146,9 @@ func_registry <- list(
   plot_sport_calendar = "s",
   # Phase 5d — race
   compute_taper_plan = "s",
-  compute_race_readiness = "sh"
+  compute_race_readiness = "sh",
+  # The dashboard's Tävling tab, through the receiver
+  report_race = "sh"
 )
 
 # --- Build function arguments ---
@@ -232,7 +234,7 @@ build_call_args <- function(func_name, func_args, bundle) {
   # purely per-function SCALAR argument extraction.
 
   # Phase 5d: race tools.
-  if (func_name == "compute_taper_plan") {
+  if (func_name %in% c("compute_taper_plan", "report_race")) {
     if (!is.null(func_args$race_date)) {
       a$race_date <- as.Date(func_args$race_date)
     }

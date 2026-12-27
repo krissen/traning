@@ -119,6 +119,8 @@ _KNOWN_FUNCTIONS = frozenset(
         # Phase 5d race tools
         "compute_taper_plan",
         "compute_race_readiness",
+        # The dashboard's Tävling tab (server/dashboard.py)
+        "report_race",
     }
 )
 

@@ -216,17 +216,33 @@ Every slice ends the same way:
 | 3. Hälsa (built) | `health.json`; today's form; loess; device-change lines | 5 panels, 10 presets; loess against R |
 | 4. Prestation (built) | `perf/<sport>.json` with the rows of `report_*()`; decoupling cached per sport | 5 panels, 10 presets, 14 sports |
 | 5. Utveckling, Löpprofil (built, before 3 and 4) | `profile/<sport>.json`, computed without ggplot | 13 panels, 14 sports; date period with the 6 buttons |
-| 6. Sport-mix | `mix/<bucket>.json` | 3 panels, 10 presets, 5 buckets, all periods and measures |
-| 7. Tävling | The race endpoint | Same input to R and to the endpoint |
+| 6. Sport-mix (built) | `mix/<bucket>.json` | 3 panels, 10 presets, 5 buckets, all periods and measures |
+| 7. Tävling (built) | `/app/race` through the warm R bridge; no Shiny links left | Same input to R and to the endpoint |
 | 8. Shutdown | Remove `app/tRanat`, its service, the Shiny helpers and packages nothing else uses; update CLAUDE.md, `filter-consistency.md` and the pipeline guide | Nothing left refers to Shiny |
 
 ### Status
 
-Slices 1 to 5 are built. Measured on the laptop with slice 2: `--dashboard` takes about 4 s in R after an import (5 s wall clock), of which the 14 sport files take 2.3 s (mostly TRIMP, which ACWR and PMC each compute) and the rest is loading and the overview metrics. The data is 6.6 MB, 14 sport files of 0.2 to 1.1 MB (running 0.9 MB, 0.2 MB gzipped), more than the 3.6 MB estimated for one file. The Träning tab is drawn in 0.33 s including the fetch of its file, against 1.2 s (first session) and 0.7 s (cached) in Shiny; a preset change takes 0.1 s, "all" 0.5 to 0.7 s. Parity: every cell of both tabs matches for 14 windows and 14 sports. The build time on the server is not measured yet.
+Slices 1 to 7 are built. Measured on the laptop with slice 2: `--dashboard` takes about 4 s in R after an import (5 s wall clock), of which the 14 sport files take 2.3 s (mostly TRIMP, which ACWR and PMC each compute) and the rest is loading and the overview metrics. The data is 6.6 MB, 14 sport files of 0.2 to 1.1 MB (running 0.9 MB, 0.2 MB gzipped), more than the 3.6 MB estimated for one file. The Träning tab is drawn in 0.33 s including the fetch of its file, against 1.2 s (first session) and 0.7 s (cached) in Shiny; a preset change takes 0.1 s, "all" 0.5 to 0.7 s. Parity: every cell of both tabs matches for 14 windows and 14 sports. The build time on the server is not measured yet.
 
 Slice 5, measured on the laptop: `--dashboard` takes about 12 s in R for all built tabs (14 s wall clock), of which the sport files are about half and the profile files a third; the server limit is a minute and is not measured yet. If it is too slow there, the sports can be built in parallel. The data is 8.8 MB; a tab change fetches at most 278 kB gzip (`sport/all.json`), and `profile/running.json` is 101 kB. A first visit is 455 kB on the wire, of which ECharts is 369 kB. Utveckling is drawn in 0.19 s and Löpprofil in 0.16 s, against 1.3 to 1.7 s and 1.7 to 2.0 s in Shiny.
 
 Slices 3 and 4, measured on the laptop while other jobs loaded it heavily (load average 130 to 300 on 8 cores), so compare the columns, not the seconds with those above: Hälsa is drawn in 0.37 s and Prestation in 0.20 s for 12 months (0.96 and 0.52 s for "all"), against 3.6 and 2.7 s in Shiny. `health.json` is 216 kB and `perf/running.json` 89 kB gzip. `--dashboard` took 58 s with warm caches and 62 s when the decoupling caches were built, of which Hälsa is about 5 s and Prestation 14 s; the server limit of a minute has not been measured there and may not hold.
+
+Slices 6 and 7, measured on the laptop at a load average of 250 to 750: Sport-mix is drawn in 0.42 s and Tävling in 0.66 s for 12 months, against 2.0 and 0.76 s in Shiny. `mix/all.json` is 177 kB gzip and `mix/endurance.json` 161 kB, the other three under 17 kB. A race request takes about 1 s once the R bridge is warm and about 11 s when it has to start R, on this loaded machine.
+
+The whole build takes 15 s of CPU (user and system) and 22 s wall clock with warm decoupling caches: overview metrics 1.6 s CPU, Hälsa 1.3, the sport files 3.1, the profile files 2.0, reading `myruns` 1.3, Prestation 2.7, Sport-mix 2.6. `get_hr_rest()` compared the whole resting heart rate series for every date, the largest repeated work in `compute_trimp()`, which ACWR, PMC and the CTL lines all call; it now looks the window up, with identical results. The server limit of a minute is still not measured there.
+
+### Same number, same verdict: Sport-mix and Tävling
+
+| Number or label | Also shown on | Same selection |
+|---|---|---|
+| Distance per period and sport | Utveckling (months, years), Översikt (weekly running km) | The same sessions, except that Sport-mix ends the day before the period's last day |
+| CTL, one line per sport | Träning (PMC) | Same for Löpning and Cykling and the other sports without background activity. Gång and Totalt count logged sessions only, while Träning adds everyday walking and reads higher; a note on the tab says so |
+| TRIMP and duration per period | Nowhere else | The maximum heart rate is taken per sport group, as in Shiny |
+| Activity calendar | Nowhere else | All sports of the chosen group |
+| Tävling: CTL and TSB | Träning with Alla sporter | Same function and data, background activity included |
+| Tävling: HRV and resting heart rate, 7 against 28 days | Hälsa | Other windows and another verdict than the Hälsa zones |
+| Tävling: Klar, Tveksam, Inte klar | Nowhere else | A score for a race date, not the Dagsform of Hälsa. It can read Klar while the plan says that there is no running to plan from, in Shiny as here |
 
 ### Differences from Shiny
 
@@ -248,6 +264,9 @@ Slices 3 and 4, measured on the laptop while other jobs loaded it heavily (load 
 - Prestation has its own file per sport, not series in the sport file, so that Träning does not fetch them. Each sport has its own decoupling cache, `cache/decoupling_<sport>.RData`, so a build only computes new sessions; Shiny recomputes a sport other than running for each session of the app.
 - As the Prestation tables of Shiny, a period ends before its last day, while Hälsa and Träning include it: a session run today is shown with "Allt" but not with "7 dagar". The recovery chart draws average heart rate on a right axis of its own instead of rescaled onto the left one.
 - The trend lines are R's loess with `surface = "direct"`, the fit itself; ggplot2 draws an interpolation of it, which can differ by some units where the span is small.
+- Sport-mix and Tävling use the functions of the Shiny tabs. A plain sport choice shows all sports on Sport-mix, and the page says so. The period ends before its last day, as in Shiny.
+- On Sport-mix the rest days of the calendar are named "Vila" and the sports have one colour in all three charts.
+- Tävling takes the race day, 1 to 200 km and 1 to 4 taper weeks; the receiver refuses anything else in Swedish and accepts a decimal comma. The race day may be at most two years ahead.
 
 Slice 1 is the smallest that proves the whole chain, from import to a painted chart. Custom date ranges are tested with at least one range per panel, including an empty one. `measure_dashboard_payload.R` and `measure_dashboard_render.py` can be removed in slice 8, when the real build has replaced what they imitate.
 

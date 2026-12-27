@@ -1,14 +1,15 @@
 // The page shell: tabs, date range, sport, and the notice about new data.
-// A new tab is a JSON file from build_dashboard(), a render function and a row
-// in TABS. A tab without a render function links to the Shiny app.
+// A new tab is a render function and a row in TABS, usually with a JSON file from
+// build_dashboard().
 import { renderOverview } from './overview.js';
 import { renderTraining } from './training.js';
 import { renderHealth } from './health.js';
 import { renderPerformance } from './performance.js';
 import { renderProgress } from './progress.js';
+import { renderMix } from './mix.js';
 import { renderProfile } from './profile.js';
+import { renderRace } from './race.js';
 
-const SHINY_URL = '/';
 const TABS = [
   { id: 'overview', label: 'Översikt', file: () => 'overview.json', render: renderOverview },
   {
@@ -18,7 +19,10 @@ const TABS = [
     id: 'progress', label: 'Utveckling', file: ({ sport }) => `profile/${sport}.json`,
     render: renderProgress, history: true,
   },
-  { id: 'mix', label: 'Sport-mix' },
+  {
+    id: 'mix', label: 'Sport-mix', render: renderMix,
+    file: ({ sport }) => `mix/${meta.buckets.includes(sport) ? sport : 'all'}.json`,
+  },
   {
     id: 'health', label: 'Hälsa', file: () => 'health.json', render: renderHealth, sportless: true,
   },
@@ -29,7 +33,9 @@ const TABS = [
     id: 'profile', label: 'Löpprofil', file: ({ sport }) => `profile/${sport}.json`,
     render: renderProfile, history: true,
   },
-  { id: 'race', label: 'Tävling' },
+  {
+    id: 'race', label: 'Tävling', render: renderRace, history: true, sportless: true,
+  },
 ];
 
 // [value, label, days back]. The same windows as mod_date_preset.R.
@@ -61,7 +67,7 @@ const files = new Map();
 function readHash() {
   const query = new URLSearchParams(location.hash.slice(1));
   for (const key of Object.keys(state)) state[key] = query.get(key) ?? state[key];
-  if (!TABS.some((tab) => tab.id === state.tab && tab.render)) state.tab = 'overview';
+  if (!TABS.some((tab) => tab.id === state.tab)) state.tab = 'overview';
   if (!PRESETS.some(([value]) => value === state.preset)) state.preset = '6w';
 }
 
@@ -121,13 +127,13 @@ async function show() {
   $('from').value = state.from;
   $('to').value = state.to;
   const tab = TABS.find((t) => t.id === state.tab);
-  // Utveckling and Löpprofil show the whole history.
+  // Utveckling and Löpprofil show the whole history; Tävling has its own form.
   $('period').hidden = Boolean(tab.history);
   $('sports').hidden = Boolean(tab.sportless);
   $('custom').hidden = Boolean(tab.history) || state.preset !== 'custom';
   const turn = ++shown;
   try {
-    const data = await load(tab.file(state));
+    const data = tab.file ? await load(tab.file(state)) : null;
     if (turn !== shown) return; // A later choice was made while loading.
     if (drawnTab !== tab.id) {
       for (const chart of document.querySelectorAll('.chart')) echarts.getInstanceByDom(chart)?.dispose();
@@ -135,7 +141,7 @@ async function show() {
       drawnTab = tab.id;
     }
     tab.render($('view'), data, {
-      range: dateRange(), sport: state.sport, palette: meta.palette,
+      range: dateRange(), sport: state.sport, palette: meta.palette, buckets: meta.buckets,
     });
   } catch (error) {
     notice(`Kunde inte visa ${tab.label}: ${error.message}`);
@@ -163,18 +169,12 @@ async function start() {
   for (const tab of TABS) {
     const link = document.createElement('a');
     link.textContent = tab.label;
-    if (tab.render) {
-      link.href = `#tab=${tab.id}`;
-      link.dataset.tab = tab.id;
-      link.onclick = (event) => {
-        event.preventDefault();
-        change('tab', tab.id);
-      };
-    } else {
-      link.href = SHINY_URL;
-      link.title = 'Öppnas i den gamla appen';
-      link.textContent += ' ↗';
-    }
+    link.href = `#tab=${tab.id}`;
+    link.dataset.tab = tab.id;
+    link.onclick = (event) => {
+      event.preventDefault();
+      change('tab', tab.id);
+    };
     $('tabs').append(link);
   }
   try {

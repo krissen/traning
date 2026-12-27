@@ -1,5 +1,11 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Ny dashboard, flikarna Sport-mix och Tävling
+
+- **Sport-mix i den nya sidan.** Fördelning per period och mått, kronisk belastning per sport och aktivitetskalender. Fliken ritas på 0,4 s mot 2,0 s i Shiny.
+- **Tävling i den nya sidan.** Veckoplan med nedtrappning och tävlingsberedskap för valt datum, distans och antal nedtrappningsveckor. Ogiltiga värden ger ett besked på svenska.
+- **Alla flikar finns nu i den nya sidan.** Inga länkar går längre till Shiny-appen.
+- **Dashboardens datafiler byggs snabbare.** Vilopulsen slås upp med binärsökning, med samma resultat som förut.
 ## 2026-12-28 — Samlade mindre rättningar
 
 - **Dagsformstexten beskriver träningsbalansen med notisernas ord.** "Lättare period än vanligt" kunde stå bredvid "mer än vanligt"; nu används samma band som i notiserna ("i balans", "tyngre period").

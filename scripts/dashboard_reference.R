@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# What Översikt, Träning, Utveckling, Löpprofil and Hälsa must show, computed by R without the dashboard build.
+# What the dashboard tabs must show, computed by R without the dashboard build.
 # Used by scripts/check_dashboard_parity.py:
 #   Rscript scripts/dashboard_reference.R CASES.json OUT.json
 # CASES.json: [{"name": "6w", "from": null, "to": null}, ...]; from/to are only
@@ -419,8 +419,82 @@ performance <- lapply(stats::setNames(nm = sports), function(sport) {
   })
 })
 
+# Sport-mix: the data of the three Shiny plots, per bucket and window.
+drawn <- function(plot, column) {
+  d <- plot$data
+  if (is.data.frame(d) && column %in% names(d)) d else NULL
+}
+mix <- lapply(stats::setNames(nm = sport_bucket_names()), function(bucket) {
+  scoped <- if (bucket == "all") summaries else filter_sport(summaries, bucket)
+  choices <- .sport_mix_ctl_choices(scoped, bucket)
+  lapply(cases, function(case) {
+    w <- window_of(case)
+    bars <- list()
+    for (period in c("month", "week", "year")) {
+      for (metric in c("trimp", "distance", "duration")) {
+        d <- drawn(suppressMessages(plot_sport_mix(scoped,
+          period = period, metric = metric, from = w$from, to = w$to,
+          sport = "all"
+        )), "value")
+        bars[[paste(period, metric)]] <- if (is.null(d)) {
+          list()
+        } else {
+          unname(Map(list, d$period, d$sport_sv, d$value))
+        }
+      }
+    }
+    ctl <- drawn(suppressMessages(plot_sport_ctl_overlay(scoped,
+      sports = choices$values, from = w$from, to = w$to
+    )), "ctl")
+    days <- drawn(suppressMessages(plot_sport_calendar(scoped,
+      from = w$from, to = w$to, sport = "all"
+    )), "wday")
+    trained <- days[!is.na(days$sport_sv), ]
+    list(
+      bars = bars,
+      ctl = if (is.null(ctl)) {
+        list()
+      } else {
+        unname(Map(list, format(ctl$date), ctl$sport_sv, ctl$ctl))
+      },
+      days = if (is.null(days)) 0L else nrow(days),
+      calendar = if (is.null(days)) {
+        list()
+      } else {
+        unname(Map(list, format(trained$date), trained$sport_sv))
+      }
+    )
+  })
+})
+
+# Tävling: the calls of page_race.R. The page must show what they give.
+race <- lapply(
+  list(c(42, 21.1, 2), c(0, 10, 1), c(200, 42.2, 4), c(5, 5, 3)),
+  function(input) {
+    date <- Sys.Date() + input[[1]]
+    plan <- compute_taper_plan(td,
+      race_date = date, distance_km = input[[2]], taper_weeks = input[[3]]
+    )
+    ready <- compute_race_readiness(td, target_date = date, taper_weeks = input[[3]])
+    table <- .race_plan_table(plan)
+    list(
+      date = format(date), distance = input[[2]], weeks = input[[3]],
+      rows = unname(Map(list, table$Vecka, table$Fas, table[[3]], table[[4]])),
+      prose = render_taper_plan_prose(plan),
+      title = paste0(ready$status, " · ", if (is.na(ready$score)) {
+        "—"
+      } else {
+        sprintf("%d/100", as.integer(round(ready$score)))
+      }),
+      readiness = ready$prose
+    )
+  }
+)
+
 jsonlite::write_json(
   list(
+    race = race,
+    mix = mix,
     performance = performance,
     health = health,
     profile = profile,

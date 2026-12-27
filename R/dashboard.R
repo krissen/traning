@@ -5,7 +5,8 @@
 #'
 #' Writes \code{overview.json}, \code{health.json}, one
 #' \code{sport/<sport>.json}, \code{profile/<sport>.json} and
-#' \code{perf/<sport>.json} per sport choice,
+#' \code{perf/<sport>.json} per sport choice, \code{mix/<bucket>.json} per
+#' sport bucket,
 #' \code{theme.css} and, last, \code{meta.json} to \code{out_dir}. Each file is
 #' replaced atomically. If the source caches
 #' change while the build runs, it starts over, at most \code{attempts} times.
@@ -33,7 +34,7 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     data_dir, "cache",
     c("summaries.RData", "health_daily.RData")
   )
-  for (dir in c("sport", "profile", "perf")) {
+  for (dir in c("sport", "profile", "perf", "mix")) {
     dir.create(file.path(out_dir, dir), recursive = TRUE, showWarnings = FALSE)
   }
   choices <- .sport_choices()
@@ -63,6 +64,11 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
         sport, td, .dashboard_decoupling(td@summaries, myruns, sport, data_dir)
       )
     })
+    ctl_cache <- new.env()
+    mix <- lapply(
+      stats::setNames(nm = sport_bucket_names()), .dashboard_mix,
+      summaries = td@summaries, ctl_cache = ctl_cache
+    )
     if (identical(before, file.mtime(sources))) break
     message("Datakällorna ändrades under bygget, börjar om.")
   }
@@ -73,6 +79,7 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
       format(before, "%Y-%m-%dT%H:%M:%S%z"), basename(sources)
     )),
     palette = .named_to_list(traning_palette),
+    buckets = I(sport_bucket_names()),
     sports = lapply(names(choices), function(group) {
       list(group = group, choices = data.frame(
         value = unname(choices[[group]]), label = names(choices[[group]])
@@ -91,6 +98,9 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
   }
   for (sport in names(performance)) {
     .write_json(performance[[sport]], file.path(out_dir, "perf", paste0(sport, ".json")))
+  }
+  for (bucket in names(mix)) {
+    .write_json(mix[[bucket]], file.path(out_dir, "mix", paste0(bucket, ".json")))
   }
   .write_json(meta, file.path(out_dir, "meta.json"))
   invisible(out_dir)

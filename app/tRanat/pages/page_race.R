@@ -105,22 +105,7 @@ page_race_server <- function(id, data, dates, is_mobile) {
           )
         ))
       }
-      # ISO weekdays via %u (1=Mon..7=Sun) keeps the label rendering
-      # identical regardless of the Shiny host's LC_TIME — same trick
-      # the activity calendar uses.
-      swedish_wdays <- c("mån", "tis", "ons", "tor", "fre", "lör", "sön")
-      wday <- swedish_wdays[as.integer(format(plan$week_start, "%u"))]
-      vecka <- sprintf("%s %s", wday, format(plan$week_start))
-      display <- data.frame(
-        Vecka = vecka,
-        Fas = c(
-          build = "Bygg", taper = "Taper",
-          race = "Tävling"
-        )[plan$phase],
-        `Mål (km)` = plan$target_km,
-        `% av baseline` = round(plan$relative_to_baseline * 100),
-        check.names = FALSE
-      )
+      display <- traning:::.race_plan_table(plan)
       DT::datatable(display,
         rownames = FALSE,
         options = list(

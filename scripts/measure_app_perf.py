@@ -107,6 +107,12 @@ def step(page, res, group, label, action, ws, opts):
     first = page.evaluate("window.__perf.length")
     ws_before = ws[0]
     action()
+    if label == "tab race":  # R may work longer than the quiet period before anything is drawn.
+        page.wait_for_function(
+            "n => window.__perf.slice(n).some(p => p.name === 'race-results')",
+            arg=first,
+            timeout=TIMEOUT_MS,
+        )
     wait_settled(page, since)
     events = page.evaluate("n => window.__perf.slice(n)", first)
     res.add(group, f"{label}: all outputs (s)", (events[-1]["t"] - since) / 1000 if events else 0)
@@ -135,7 +141,7 @@ APPS = {
         "ready": "#overview-vb_readiness",
         "preset": "v => { const e = document.getElementById('preset'); e.value = v;"
         " e.dispatchEvent(new Event('change')) }",
-        "tabs": ["training", "progress", "health", "performance", "profile"],
+        "tabs": ["training", "progress", "mix", "health", "performance", "profile", "race"],
         "tab_link": '#tabs a[data-tab="{}"]',
     },
 }
@@ -235,7 +241,13 @@ def r_env(tmp, data_dir):
     # R lets .Renviron override the environment, so point it at our own file.
     renviron = tmp / "Renviron"
     renviron.write_text(f"TRANING_DATA={data_dir}\n")
-    return {**os.environ, "R_ENVIRON_USER": str(renviron), "TRANING_DATA": str(data_dir)}
+    return {
+        **os.environ,
+        "R_ENVIRON_USER": str(renviron),
+        "TRANING_DATA": str(data_dir),
+        # The receiver's R bridge must run this checkout, not an installed package.
+        "TRANING_BRIDGE_LOADER": "load_all",
+    }
 
 
 def start_app(env, port, log, app="shiny"):

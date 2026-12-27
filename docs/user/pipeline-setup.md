@@ -394,9 +394,11 @@ the Overview note.)
 
 ## Dashboard
 
-The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`: `overview.json`, `health.json`, one `sport/<sport>.json`, `profile/<sport>.json` and `perf/<sport>.json` per sport choice, `theme.css` and `meta.json`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration. The first build computes decoupling for every sport from the recordings into `cache/decoupling_<sport>.RData` and takes much longer than the ones after it.
+The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`: `overview.json`, `health.json`, one `sport/<sport>.json`, `profile/<sport>.json` and `perf/<sport>.json` per sport choice, one `mix/<bucket>.json` per sport group, `theme.css` and `meta.json`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration. The first build computes decoupling for every sport from the recordings into `cache/decoupling_<sport>.RData` and takes much longer than the ones after it.
 
-The reverse proxy must forward `/app` and `/app/*` to the receiver, for tailnet clients only; the tabs that are not rebuilt yet link to `/`, which stays with tRanat. `/app` has no API key.
+The reverse proxy must forward `/app` and `/app/*` to the receiver, for tailnet clients only. `/app` has no API key.
+
+The Tävling tab is the one part that is computed on request: `/app/race` runs `report_race()` in the warm R bridge that the MCP server also uses, inside the receiver. The bridge loads the installed package, so a code deploy needs `deploy.sh code` (which installs it), not only a `git pull`. The first request after the receiver has started, or after the bridge has been recycled (once an hour), also pays for starting R.
 
 ## Sensitive files
 

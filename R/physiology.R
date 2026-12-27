@@ -221,11 +221,15 @@ get_hr_rest <- function(date, rhr_data = NULL, health_daily = NULL) {
   # the previous per-element loop redid the same window-mean for every
   # session on the same date.
   uniq <- sort(unique(date))
-  uniq_vals <- vapply(uniq, function(d) {
-    mean(
-      rhr_data$rhr[rhr_data$date >= d - 30 & rhr_data$date <= d - 1],
-      na.rm = TRUE
-    )
+  # Each window is found by binary search: comparing the whole series for every
+  # date was most of the run time of compute_trimp().
+  known <- rhr_data[!is.na(rhr_data$date), ]
+  known <- known[order(known$date), ]
+  days <- as.numeric(known$date)
+  after <- findInterval(as.numeric(uniq) - 1, days)
+  before <- findInterval(as.numeric(uniq) - 30, days, left.open = TRUE)
+  uniq_vals <- vapply(seq_along(uniq), function(i) {
+    mean(known$rhr[before[i] + seq_len(after[i] - before[i])], na.rm = TRUE)
   }, numeric(1))
 
   missing <- is.nan(uniq_vals)
