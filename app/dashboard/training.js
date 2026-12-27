@@ -1,6 +1,7 @@
 // Träning: PMC, ACWR, monotony and strain, and change in median pace per week.
-import { later } from './app.js';
-import { chartCard, dataTable, draw, element, swedish } from './chart.js';
+import {
+  chartCard, dataTable, draw, drawInTurn, element, swedish,
+} from './chart.js';
 
 // The Shiny app shows the latest 28 days in a table when no range is set.
 const OPEN_ROWS = 28;
@@ -217,8 +218,7 @@ export function renderTraining(view, data, { range, palette }) {
   title('training-pmc', 'PMC (Fitness / Trötthet / Form)');
   title('training-acwr', `ACWR (Belastningskvot, ${unit})`);
 
-  // One card per frame, so the first is visible before the last is drawn.
-  const steps = [
+  drawInTurn([
     () => {
       drawPmc(pmc, range, palette);
       document.getElementById('training-pmc-data')
@@ -234,10 +234,5 @@ export function renderTraining(view, data, { range, palette }) {
         .fill(rows(monotony, ['km_day', 'km_week', 'monotony', 'strain'], range));
     },
     () => drawPace(runs, range, palette),
-  ];
-  const next = () => {
-    steps.shift()();
-    if (steps.length) later(next);
-  };
-  next();
+  ]);
 }

@@ -1,8 +1,8 @@
 // Chart, card and table helpers shared by the tabs.
-import { painted } from './app.js';
+import { later, painted } from './app.js';
 
 const EMPTY = 'Ingen data i valt datumintervall.';
-const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli',
+export const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli',
   'augusti', 'september', 'oktober', 'november', 'december'];
 const DAYS = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
 const PAGE = 15;
@@ -41,6 +41,15 @@ function registerLocale() {
 }
 
 let localeRegistered = false;
+
+// One step per frame, so the first card is visible before the last is drawn.
+export function drawInTurn(steps) {
+  const next = () => {
+    steps.shift()();
+    if (steps.length) later(next);
+  };
+  next();
+}
 
 // No points: the chart is replaced by a sentence saying that data is missing.
 export function draw(id, points, option, empty = EMPTY) {
