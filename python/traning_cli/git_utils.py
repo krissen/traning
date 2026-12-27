@@ -38,7 +38,7 @@ def git_lock(data_dir: Path):
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
-def git_commit_paths(data_dir: Path, paths: Iterable[str], message: str) -> bool:
+def git_commit_paths(data_dir: Path, paths: Iterable[str], message: str) -> bool | None:
     """Stage *paths* and commit *message* under the cross-process git lock.
 
     Checks ``git diff --cached --quiet`` after staging so an empty diff
@@ -48,7 +48,7 @@ def git_commit_paths(data_dir: Path, paths: Iterable[str], message: str) -> bool
     treated "nothing to commit" as a caught-but-logged error instead.
 
     Returns True if a commit was created, False if there was nothing to
-    commit or the git invocation failed (failures are logged here).
+    commit and None if git failed (logged here).
 
     A path that doesn't exist yet on disk is dropped before `git add`
     runs, rather than passed through: `git add <missing-path>` exits
@@ -91,4 +91,4 @@ def git_commit_paths(data_dir: Path, paths: Iterable[str], message: str) -> bool
     except subprocess.CalledProcessError as e:
         stderr = e.stderr.decode().strip() if e.stderr else str(e)
         log.warning("Git commit failed: %s", stderr)
-        return False
+        return None

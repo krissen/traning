@@ -10,6 +10,7 @@ from pathlib import Path
 from garminconnect import Garmin
 
 from ..devices.common import garmin_activity_local_date
+from ..fsutil import atomic_write
 from .utils import (
     activity_filename_prefix,
     extract_activity_id,
@@ -54,7 +55,7 @@ def _load_retry_state(path: Path) -> dict[str, int]:
 
 def _save_retry_state(path: Path, state: dict[str, int]) -> None:
     try:
-        path.write_text(json.dumps(state, indent=2))
+        atomic_write(path, json.dumps(state, indent=2))
     except OSError:
         log.warning("Could not write retry state %s", path)
 
@@ -150,7 +151,15 @@ def fetch_new_activities(
         if not fetch_all and new_count >= limit:
             break
 
-        batch = _fetch_activity_list(client, offset, PAGE_SIZE)
+        try:
+            batch = _fetch_activity_list(client, offset, PAGE_SIZE)
+        except RuntimeError:
+            if new_count == 0:
+                raise
+            # Activities already downloaded this run must still be counted,
+            # or the caller skips the import; the next run fetches the rest.
+            log.warning("Stopping early after %d new activities", new_count, exc_info=True)
+            break
         if not batch:
             log.info("No more activities from API")
             break
@@ -232,8 +241,8 @@ def _fetch_activity_list(client: Garmin, start: int, limit: int) -> list[dict]:
                 time.sleep(delay)
             else:
                 raise
-    log.error("Max retries exceeded fetching activity list at offset %d", start)
-    return []
+    # An empty list would read as "no new activities".
+    raise RuntimeError(f"Garmin rate limit: gave up fetching activities at offset {start}")
 
 
 def _notify_giveup(activity_id: int, activity: dict, attempts: int) -> None:
@@ -273,17 +282,15 @@ def _download_activity(
 
     Returns True only if all three artifacts (summary, details, TCX) were
     saved successfully. ``get_existing_activity_ids`` keys the dedup scan
-    off ``*_summary.json`` alone, so a partial download (summary written,
-    details or TCX failing) must NOT leave the summary file behind — that
-    would make the activity look "already fetched" forever and it would
-    never be retried. On partial failure we remove the summary again so
-    the next run re-fetches the activity in full.
+    off ``*_summary.json`` alone, so the summary is written last: a failed
+    or killed download leaves no summary and the next run re-fetches the
+    activity in full.
 
     ``retry_state_path``, when given, points at a small JSON file (one run
     per Garmin account) tracking how many times each activity has failed a
     partial download in a row. After ``MAX_PARTIAL_ATTEMPTS`` consecutive
-    failures the activity is treated as permanently unavailable: we stop
-    removing the summary (so the dedup scan in ``get_existing_activity_ids``
+    failures the activity is treated as permanently unavailable: we write
+    the summary anyway (so the dedup scan in ``get_existing_activity_ids``
     picks it up and skips it on future runs) and log a clear "giving up"
     message instead of retrying forever. A subsequent successful full
     download clears the counter for that activity id.
@@ -308,20 +315,19 @@ def _download_activity(
     )
     device_date = fallback_date.isoformat() if fallback_date is not None else iso_timestamp[:10]
 
-    # 1. Save summary JSON (the activity list entry itself)
+    # The summary (the activity list entry itself) is written last.
     summary_path = gc_dir / f"{prefix}_summary.json"
-    summary_path.write_text(json.dumps(activity, indent=2, ensure_ascii=False))
-    log.debug("Saved %s", summary_path.name)
+    summary = json.dumps(activity, indent=2, ensure_ascii=False)
 
     time.sleep(REQUEST_DELAY)
 
     complete = True
 
-    # 2. Save details JSON
+    # 1. Save details JSON
     try:
         details = client.get_activity(activity_id)
         details_path = gc_dir / f"{prefix}_details.json"
-        details_path.write_text(json.dumps(details, indent=2, ensure_ascii=False))
+        atomic_write(details_path, json.dumps(details, indent=2, ensure_ascii=False))
         log.debug("Saved %s", details_path.name)
     except Exception:
         log.warning("Could not fetch details for %s", activity_id)
@@ -329,11 +335,11 @@ def _download_activity(
 
     time.sleep(REQUEST_DELAY)
 
-    # 3. Download TCX
+    # 2. Download TCX
     try:
         tcx_data = client.download_activity(activity_id)
         tcx_path = gc_dir / f"{prefix}.tcx"
-        tcx_path.write_bytes(tcx_data)
+        atomic_write(tcx_path, tcx_data)
         log.debug("Saved %s", tcx_path.name)
 
         # Create symlink in tcx/
@@ -360,21 +366,22 @@ def _download_activity(
             if attempts >= MAX_PARTIAL_ATTEMPTS:
                 log.error(
                     "Giving up on activity %s after %d failed attempts; "
-                    "keeping the partial summary so it is not retried again",
+                    "keeping a summary so it is not retried again",
                     activity_id,
                     attempts,
                 )
                 state.pop(str(activity_id), None)
                 _save_retry_state(retry_state_path, state)
                 _notify_giveup(activity_id, activity, attempts)
-                # Leave summary_path in place: get_existing_activity_ids()
-                # will now see this activity as "already fetched" and skip
+                # get_existing_activity_ids() will now see this activity as "already fetched" and skip
                 # it on future runs, capping the retries.
+                atomic_write(summary_path, summary)
                 return False
             state[str(activity_id)] = attempts
             _save_retry_state(retry_state_path, state)
-        summary_path.unlink(missing_ok=True)
         return False
+
+    atomic_write(summary_path, summary)
 
     if retry_state_path is not None:
         state = _load_retry_state(retry_state_path)

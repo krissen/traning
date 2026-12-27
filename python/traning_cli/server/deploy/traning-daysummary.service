@@ -1,5 +1,6 @@
 [Unit]
 Description=tRäning end-of-day qualitative summary
+OnFailure=traning-notify@%n.service
 
 [Service]
 Type=oneshot

@@ -1,0 +1,107 @@
+"""One broken file or item must not cost the rest of a delivery."""
+
+import json
+
+import pytest
+from traning_cli.server import storage
+
+
+def _metric(name, day):
+    return {"name": name, "data": [{"date": f"{day} 07:00:00 +0100", "qty": 1, "source": "w"}]}
+
+
+def test_corrupt_day_does_not_stop_other_days_or_metrics(tmp_path):
+    broken = tmp_path / "kristian/health_export/canonical/heart_rate/2026-01-01.json"
+    broken.parent.mkdir(parents=True)
+    broken.write_text('{"samples": [')
+    heart = _metric("heart_rate", "2026-01-01")
+    heart["data"] += _metric("heart_rate", "2026-01-02")["data"]
+    payload = {"data": {"metrics": [heart, _metric("step_count", "2026-01-01")]}}
+
+    n, changed = storage.save_health_push(payload, tmp_path)
+
+    assert n == 2
+    assert sorted(f"{p.parent.name}/{p.name}" for p in changed) == [
+        "heart_rate/2026-01-02.json",
+        "step_count/2026-01-01.json",
+    ]
+    assert broken.read_text() == '{"samples": ['  # left for inspection
+
+
+def test_push_where_nothing_can_be_saved_raises(tmp_path):
+    broken = tmp_path / "kristian/health_export/canonical/heart_rate/2026-01-01.json"
+    broken.parent.mkdir(parents=True)
+    broken.write_text("{")
+
+    with pytest.raises(OSError):
+        storage.save_health_push(
+            {"data": {"metrics": [_metric("heart_rate", "2026-01-01")]}}, tmp_path
+        )
+
+
+def test_interrupted_write_keeps_the_old_file(tmp_path, monkeypatch):
+    storage.save_health_push({"data": {"metrics": [_metric("step_count", "2026-01-01")]}}, tmp_path)
+    path = tmp_path / "kristian/health_export/canonical/step_count/2026-01-01.json"
+    before = path.read_text()
+
+    def boom(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("traning_cli.fsutil.os.replace", boom)
+    more = _metric("step_count", "2026-01-01")
+    more["data"][0]["qty"] = 2
+    with pytest.raises(OSError):
+        storage.save_health_push({"data": {"metrics": [more]}}, tmp_path)
+
+    assert path.read_text() == before
+    assert list(path.parent.iterdir()) == [path]
+
+
+def test_bad_workout_does_not_stop_the_others(tmp_path):
+    good = {"name": "Running", "start": "2026-01-01 07:00:00 +0100"}
+    bad = {"name": None, "start": "2026-01-01 08:00:00 +0100"}
+
+    assert storage.save_workout_push({"data": {"workouts": [bad, good]}}, tmp_path) == 1
+    files = list((tmp_path / "kristian/health_export/workouts").iterdir())
+    assert [json.loads(f.read_text())["data"]["workouts"] for f in files] == [[good]]
+
+
+def test_unreadable_sleep_file_is_not_deleted_by_a_consolidation(tmp_path):
+    metrics = tmp_path / "kristian/health_export/metrics"
+    metrics.mkdir(parents=True)
+    broken = metrics / "sleep_analysis_2026-01-01_2026-01-02.json"
+    broken.write_text("{")
+
+    storage.save_health_push(
+        {"data": {"metrics": [_metric("sleep_analysis", "2026-01-02")]}}, tmp_path
+    )
+
+    assert broken.read_text() == "{"
+
+
+@pytest.mark.parametrize("name", ["../../escape", "/abs/path", "Step Count", "a.b", 7])
+def test_metric_name_cannot_leave_the_data_dir(tmp_path, name):
+    n, changed = storage.save_health_push(
+        {"data": {"metrics": [_metric(name, "2026-01-01")]}}, tmp_path / "data"
+    )
+
+    assert (n, changed) == (0, [])
+    assert not (tmp_path / "escape").exists()
+
+
+@pytest.mark.parametrize("metric", ["step_count", "sleep_analysis"])
+def test_sample_date_cannot_leave_the_data_dir(tmp_path, metric):
+    group = {"name": metric, "data": [{"date": "../../../x", "qty": 1}]}
+
+    storage.save_health_push({"data": {"metrics": [group]}}, tmp_path / "data")
+
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
+
+
+def test_workout_start_cannot_leave_the_data_dir(tmp_path):
+    workout = {"name": "Run", "start": "/../../x"}
+
+    storage.save_workout_push({"data": {"workouts": [workout]}}, tmp_path)
+
+    (saved,) = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert saved.parent == tmp_path / "kristian/health_export/workouts"

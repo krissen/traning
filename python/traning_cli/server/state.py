@@ -5,17 +5,22 @@ whether to send an update (re-render after partial morning, tier-1 metric
 not yet reported) or stay silent.
 
 State file: ``$TRANING_DATA/.notify_state.json``. Atomic write via tmp+rename.
+The receiver and the day summary are separate processes, so changes go
+through ``update_notify_state``.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
 import os
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+from ..fsutil import atomic_write
 from ..settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -78,13 +83,32 @@ def save_notify_state(state: dict[str, Any]) -> bool:
         return False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}")
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_write(path, json.dumps(state, ensure_ascii=False, indent=2))
         return True
     except Exception:
         log.exception("notify_state: failed to write %s", path)
         return False
+
+
+def update_notify_state(change: Callable[[dict[str, Any]], None]) -> bool:
+    """Apply *change* to the state as it is on disk now, under a lock.
+
+    A state loaded before a slow import or send is stale by the time it is
+    written back, and would undo what another process marked meanwhile.
+    """
+    path = _state_path()
+    if path is None:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Lock the directory: the state file itself is replaced on every write.
+    fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        state = load_notify_state()
+        change(state)
+        return save_notify_state(state)
+    finally:
+        os.close(fd)
 
 
 def mark_morning_sent(state: dict[str, Any], readiness: dict[str, Any]) -> None:
@@ -157,9 +181,7 @@ def save_pending_state(state: dict[str, Any]) -> bool:
         return False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}")
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_write(path, json.dumps(state, ensure_ascii=False, indent=2))
         return True
     except Exception:
         log.exception("pending_state: failed to write %s", path)

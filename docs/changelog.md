@@ -1,5 +1,16 @@
 # tRäning — Changelog
 
+## 2026-12-27 — Mottagaren tappar inte data och döljer inte fel
+
+- **Datafiler skrivs atomiskt.** Ett avbrott mitt i en skrivning lämnar inte längre en halv dygnsfil efter sig, och ett dygn som inte går att läsa fäller inte resten av leveransen.
+- **Hälsofiler ligger kvar i kön tills importen lyckats.** Tidigare försvann de om importen föll eller mottagaren startades om under tiden.
+- **En notis räknas som skickad först när den gått fram.** Morgonnotisen uteblir inte längre för dagen om Home Assistant var nere just då, och kvällssummeringen och mottagaren skriver inte över varandras tillstånd.
+- **Ett halvhämtat Garmin-pass hämtas igen**, och pass som hunnit hämtas före en hastighetsgräns importeras ändå.
+- **Fel syns som fel.** Garmin-timern, kvällssummeringen och nattens push larmar när de faller, och timern skickar inte längre en gammal passanalys efter en misslyckad hämtning. `traning sync all` avslutas med felkod när ett steg misslyckas.
+- **`traning sync` importerar alltid**, även när datan kom via `git pull`.
+- **Samma HRmax-modell överallt.** `BIRTH_YEAR` ligger i den gemensamma miljöfilen, så dashboard och notiser räknar som Vayu.
+- **Indata som blir sökvägar kontrolleras**, och API-nyckeln jämförs i konstant tid.
+
 ## 2026-12-15 — Saknade passdagar påminner tills de är ifyllda
 
 - **Påminnelser när en dags pass inte kommit fram.** Health Auto Export skickar bara pass från i går och i dag, så en dag går förlorad när telefonen är tyst hela dagen efter. Kl. 22 kommer en enda uppmaning att öppna appen, om dagen ännu går att rädda. Saknas dagen ändå kommer en notis varannan timme och mail morgon och kväll, tills den är ifylld.

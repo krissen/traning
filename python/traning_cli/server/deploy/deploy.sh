@@ -113,10 +113,13 @@ cmd_secrets() {
   fi
 
   _info "Copying env file to $REMOTE:/etc/traning/env ..."
-  scp "$env_local" "$REMOTE:/tmp/traning-env"
-  ssh "$REMOTE" "sudo mkdir -p /etc/traning && \
-        sudo mv /tmp/traning-env /etc/traning/env && \
-        sudo chmod 600 /etc/traning/env"
+  # mktemp creates the file with mode 600, so the secrets are never
+  # readable by others on the way. It stays owned by the login user,
+  # which cmd_check needs.
+  # shellcheck disable=SC2016 # $tmp expands on the remote side
+  ssh "$REMOTE" 'tmp=$(mktemp) && cat >"$tmp" && \
+        sudo mkdir -p /etc/traning && \
+        sudo mv "$tmp" /etc/traning/env' <"$env_local"
 
   # Create .Renviron on kailash pointing to the env file
   _info "Creating .Renviron on $REMOTE (sources /etc/traning/env) ..."
@@ -125,6 +128,7 @@ cmd_secrets() {
 TRANING_DATA=/home/krisse/dokument/traning-data
 TRANING_OPEN=false
 R_LIBS_USER=~/R/library
+BIRTH_YEAR=1981
 LANG=sv_SE.utf8
 RENV"
 

@@ -6,6 +6,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ..fsutil import atomic_write
 from .hae_client import HAEError, HAEQueryError, check_server, query_hae
 from .utils import DEFAULT_TIMEOUT, hae_host, hae_port, health_metrics_dir
 
@@ -170,8 +171,7 @@ def fetch_tcp(
 
         filename = f"{name}_{first}_{last}.json"
         filepath = metrics_dir / filename
-        with open(filepath, "w") as f:
-            json.dump(output, f, ensure_ascii=False)
+        atomic_write(filepath, json.dumps(output, ensure_ascii=False))
 
         log.info("  %s: %d samples", filename, len(samples))
         n_written += 1

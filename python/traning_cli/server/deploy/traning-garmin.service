@@ -1,6 +1,7 @@
 [Unit]
 Description=tRäning Garmin fetch (oneshot)
 After=network-online.target
+OnFailure=traning-notify@%n.service
 
 [Service]
 Type=oneshot

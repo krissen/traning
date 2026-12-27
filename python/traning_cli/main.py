@@ -37,7 +37,7 @@ def _has_remote(data_dir: Path) -> bool:
 
 
 def _maybe_pull(data_dir: Path) -> None:
-    """Pull from remote if one is configured. Silent on failure."""
+    """Pull from remote if one is configured. A failure is printed, not fatal."""
     if not _has_remote(data_dir):
         return
     result = subprocess.run(
@@ -48,7 +48,7 @@ def _maybe_pull(data_dir: Path) -> None:
     if result.returncode == 0:
         log.info("Pulled latest data from remote")
     else:
-        log.warning("git pull failed: %s", result.stderr.decode().strip())
+        click.echo(f"git pull misslyckades: {result.stderr.decode().strip()}", err=True)
 
 
 def _get_version():
@@ -364,7 +364,7 @@ def _commit_data(data_dir, n: int) -> None:
     )
     if committed:
         log.info("Committed %d new activities to data repo", n)
-    else:
+    elif committed is False:
         log.debug("No new Garmin activities to commit")
 
 
@@ -575,10 +575,8 @@ def sync_garmin(fetch_all, dry_run, reauth, login_method, verbose):
     if dry_run:
         click.echo("Dry-run — hoppar över import")
         return
-    if n == 0:
-        click.echo("Inga nya aktiviteter — hoppar över import")
-        return
 
+    # Always: data may have arrived with the git pull.
     click.echo("Importerar till R-cache ...")
     args = ["--import"]
     if verbose:
@@ -634,10 +632,6 @@ def sync_health(server, inbox, days_back, fetch_all, force, dry_run, verbose):
     if dry_run:
         click.echo("Dry-run — hoppar över import")
         return
-    if total == 0 and not force:
-        click.echo("Ingen ny hälsodata — hoppar över import")
-        return
-
     click.echo("Importerar hälsodata till R-cache ...")
     args = ["--import-health"]
     if force:
@@ -666,6 +660,7 @@ def sync_all(dry_run, reauth, verbose):
         raise click.ClickException(str(e)) from e
 
     _maybe_pull(data_dir)
+    failed = []
 
     # --- Garmin ---
     click.echo("=== Garmin ===")
@@ -685,16 +680,17 @@ def sync_all(dry_run, reauth, verbose):
             _commit_data(data_dir, n_garmin)
     except Exception as e:
         click.echo(f"Garmin fetch misslyckades: {e}", err=True)
+        failed.append("Garmin fetch")
         n_garmin = 0
 
-    if n_garmin > 0 and not dry_run:
+    if not dry_run:
         click.echo("Importerar Garmin-data ...")
         args = ["--import"]
         if verbose:
             args.append("--verbose")
         rc = run_r_import(CLI_R, args, capture_output=False).returncode
         if rc != 0:
-            click.echo("Garmin R-import misslyckades", err=True)
+            failed.append("Garmin R-import")
 
     # --- Health ---
     click.echo("\n=== Health ===")
@@ -712,15 +708,17 @@ def sync_all(dry_run, reauth, verbose):
     click.echo(f"Inbox: {'would process' if dry_run else 'processed'} {n} files")
     n_health += n
 
-    if n_health > 0 and not dry_run:
+    if not dry_run:
         click.echo("Importerar hälsodata ...")
         args = ["--import-health"]
         if verbose:
             args.append("--verbose")
         rc = run_r_import(CLI_R, args, capture_output=False).returncode
         if rc != 0:
-            click.echo("Health R-import misslyckades", err=True)
+            failed.append("Health R-import")
 
+    if failed:
+        raise click.ClickException(f"Misslyckades: {', '.join(failed)}")
     if dry_run:
         click.echo("\nDry-run — inga ändringar gjordes")
     else:
@@ -1011,7 +1009,7 @@ def insight_day(ref_date, push, force):
     from .server.state import (
         load_notify_state,
         mark_day_summary_sent,
-        save_notify_state,
+        update_notify_state,
     )
 
     state = load_notify_state()
@@ -1022,9 +1020,10 @@ def insight_day(ref_date, push, force):
     sent = notify("tRäning", msg)
     log_notification("day_summary", "tRäning", msg, sent)
     if sent:
-        mark_day_summary_sent(state)
-        save_notify_state(state)
+        update_notify_state(mark_day_summary_sent)
     click.echo(msg)
+    if not sent:
+        raise click.ClickException("day-summary kunde inte skickas")
 
 
 # -- dedup ------------------------------------------------------------------

@@ -280,3 +280,57 @@ def test_partial_download_success_clears_retry_counter(gc_tc_dirs, tmp_path):
     assert ok is True
     state = dl._load_retry_state(retry_state_path)
     assert str(ACTIVITY["activityId"]) not in state
+
+
+def test_download_killed_midway_leaves_no_summary(gc_tc_dirs):
+    gc_dir, tc_dir = gc_tc_dirs
+
+    class Killed(FakeGarminClient):
+        def download_activity(self, activity_id):
+            raise KeyboardInterrupt  # stands in for the process being killed
+
+    with pytest.raises(KeyboardInterrupt):
+        dl._download_activity(Killed(), ACTIVITY, gc_dir, tc_dir)
+
+    assert dl.get_existing_activity_ids(gc_dir) == set()
+
+
+def test_activity_list_raises_when_rate_limited_out(monkeypatch):
+    monkeypatch.setattr(dl.time, "sleep", lambda _s: None)
+
+    class Limited:
+        def get_activities(self, start, limit):
+            raise RuntimeError("429 Too Many Requests")
+
+    with pytest.raises(RuntimeError, match="rate limit"):
+        dl._fetch_activity_list(Limited(), 0, 100)
+
+
+def test_rate_limit_on_later_page_keeps_earlier_downloads(monkeypatch, tmp_path):
+    for d in (dl.gconnect_dir(tmp_path), dl.tcx_dir(tmp_path)):
+        d.mkdir(parents=True)
+    pages = iter([[ACTIVITY]])
+
+    def fake_list(_client, _start, _limit):
+        try:
+            return next(pages)
+        except StopIteration:
+            raise RuntimeError("Garmin rate limit: gave up") from None
+
+    monkeypatch.setattr(dl, "_fetch_activity_list", fake_list)
+    monkeypatch.setattr(dl, "_download_activity", lambda *_a, **_k: True)
+
+    assert dl.fetch_new_activities(None, tmp_path, fetch_all=True) == 1
+
+
+def test_rate_limit_on_first_page_still_raises(monkeypatch, tmp_path):
+    for d in (dl.gconnect_dir(tmp_path), dl.tcx_dir(tmp_path)):
+        d.mkdir(parents=True)
+
+    def fake_list(_client, _start, _limit):
+        raise RuntimeError("Garmin rate limit: gave up")
+
+    monkeypatch.setattr(dl, "_fetch_activity_list", fake_list)
+
+    with pytest.raises(RuntimeError, match="rate limit"):
+        dl.fetch_new_activities(None, tmp_path)

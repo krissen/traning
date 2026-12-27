@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # garmin_fetch_import.sh — Fetch + import + notify (for systemd timer)
 #
-# Only notifies if new activities were fetched. Silent otherwise.
+# Only notifies if new activities were fetched. Silent otherwise. A failed
+# fetch or import exits non-zero, so the unit's OnFailure= reports it.
 
 set -euo pipefail
 
@@ -11,16 +12,22 @@ VENV="$REPO_ROOT/python/.venv/bin"
 CLI_R="$REPO_ROOT/inst/cli.R"
 
 # Fetch
-fetch_output=$("$VENV/traning" fetch garmin --login-method browser 2>&1) || true
+if ! fetch_output=$("$VENV/traning" fetch garmin --login-method browser 2>&1); then
+  echo "$fetch_output"
+  exit 1
+fi
 echo "$fetch_output"
 
 # Check if anything new was fetched
-if echo "$fetch_output" | grep -q "fetched 0"; then
+if grep -q "fetched 0" <<<"$fetch_output"; then
   exit 0
 fi
 
 # Something new — import
-import_output=$(Rscript "$CLI_R" --import 2>&1) || true
+if ! import_output=$(Rscript "$CLI_R" --import 2>&1); then
+  echo "$import_output"
+  exit 1
+fi
 echo "$import_output"
 
 # Notify: fetch result
@@ -39,7 +46,7 @@ log_notification(trigger, title, msg, sent)
 " || true
 
 # Notify: import result
-import_line=$(echo "$import_output" | grep -iE 'import|distance' | tail -1)
+import_line=$(echo "$import_output" | grep -iE 'import|distance' | tail -1) || true
 if [ -n "$import_line" ]; then
   TRANING_NOTIFY_TITLE="tRäning" \
     TRANING_NOTIFY_MSG="Import garmin: $import_line" \

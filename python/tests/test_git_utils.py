@@ -71,3 +71,9 @@ def test_git_commit_paths_ignores_missing_path_alongside_a_real_change(tmp_path)
 
     assert committed is True
     assert _log_messages(tmp_path)[0] == "(test) Add data"
+
+
+def test_git_commit_paths_returns_none_when_git_fails(tmp_path):
+    (tmp_path / "data.txt").write_text("hello")  # not a repository
+
+    assert git_commit_paths(tmp_path, ["data.txt"], "(test) Add data") is None
