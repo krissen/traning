@@ -230,7 +230,8 @@ export function renderMix(view, data, { range, sport, buckets }) {
   shown = { data, range, colour: colours(data) };
   const note = document.getElementById('mix-note');
   note.textContent = (buckets.includes(sport) ? '' : 'Visar alla sporter; välj en sammansatt grupp för att begränsa. ')
-    + 'Totalt räknar bara loggade pass, utan vardagsrörelsen som ingår i Alla sporter på Träning.';
+    + 'Gång och Totalt räknar här bara loggade pass. På Träning ingår även vardagsrörelsen '
+    + 'i Gång och Alla sporter, så de talen är högre.';
   ticks();
   drawInTurn([drawMix, drawCtl, drawCalendar]);
 }
