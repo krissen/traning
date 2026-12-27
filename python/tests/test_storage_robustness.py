@@ -64,3 +64,16 @@ def test_bad_workout_does_not_stop_the_others(tmp_path):
     assert storage.save_workout_push({"data": {"workouts": [bad, good]}}, tmp_path) == 1
     files = list((tmp_path / "kristian/health_export/workouts").iterdir())
     assert [json.loads(f.read_text())["data"]["workouts"] for f in files] == [[good]]
+
+
+def test_unreadable_sleep_file_is_not_deleted_by_a_consolidation(tmp_path):
+    metrics = tmp_path / "kristian/health_export/metrics"
+    metrics.mkdir(parents=True)
+    broken = metrics / "sleep_analysis_2026-01-01_2026-01-02.json"
+    broken.write_text("{")
+
+    storage.save_health_push(
+        {"data": {"metrics": [_metric("sleep_analysis", "2026-01-02")]}}, tmp_path
+    )
+
+    assert broken.read_text() == "{"

@@ -354,6 +354,7 @@ def _save_legacy_metric(
             overlapping.append((f, f_first, f_last))
 
     existing_samples: list[dict] = []
+    unreadable: set[Path] = set()
     for f, _, _ in overlapping:
         try:
             with open(f) as fp:
@@ -362,8 +363,9 @@ def _save_legacy_metric(
                 if m.get("name") == metric_name:
                     existing_samples.extend(m.get("data", []))
                     break
-        except (json.JSONDecodeError, OSError) as e:
+        except (ValueError, OSError) as e:
             log.warning("Kunde inte läsa befintlig %s: %s", f, e)
+            unreadable.add(f)
 
     seen = {_sample_key(s) for s in existing_samples}
     merged = list(existing_samples)
@@ -387,14 +389,12 @@ def _save_legacy_metric(
     new_path = metrics_dir / f"{metric_name}_{new_first}_{new_last}.json"
 
     output = {"data": {"metrics": [{"name": metric_name, "units": units, "data": merged}]}}
-    tmp_path = new_path.with_suffix(".json.tmp")
-    with open(tmp_path, "w") as fp:
-        json.dump(output, fp, ensure_ascii=False)
-    tmp_path.replace(new_path)
+    atomic_write(new_path, json.dumps(output, ensure_ascii=False))
 
     # Remove superseded overlapping files (skip the one we just wrote)
+    # An unreadable file was not merged in, so it is not superseded.
     for f, _, _ in overlapping:
-        if f.resolve() != new_path.resolve() and f.exists():
+        if f not in unreadable and f.resolve() != new_path.resolve() and f.exists():
             f.unlink()
 
     log.info(
