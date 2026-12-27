@@ -44,3 +44,18 @@ def test_failed_pull_is_printed(traning_data_dir, monkeypatch, capsys):
     main._maybe_pull(traning_data_dir)
 
     assert "diverged" in capsys.readouterr().err
+
+
+def test_sync_all_exits_nonzero_when_an_import_fails(traning_data_dir, monkeypatch):
+    monkeypatch.setattr(garmin, "authenticate", lambda *a, **kw: None)
+    monkeypatch.setattr(garmin, "fetch_new_activities", lambda *a, **kw: 0)
+    monkeypatch.setattr(health, "check_server", lambda: False)
+    monkeypatch.setattr(health, "fetch_inbox", lambda *a, **kw: 0)
+    monkeypatch.setattr(
+        main, "run_r_import", lambda cli, args, **kw: subprocess.CompletedProcess(args, 1)
+    )
+
+    result = CliRunner().invoke(main.cli, ["sync", "all"])
+
+    assert result.exit_code == 1
+    assert "Garmin R-import, Health R-import" in result.output

@@ -660,6 +660,7 @@ def sync_all(dry_run, reauth, verbose):
         raise click.ClickException(str(e)) from e
 
     _maybe_pull(data_dir)
+    failed = []
 
     # --- Garmin ---
     click.echo("=== Garmin ===")
@@ -679,6 +680,7 @@ def sync_all(dry_run, reauth, verbose):
             _commit_data(data_dir, n_garmin)
     except Exception as e:
         click.echo(f"Garmin fetch misslyckades: {e}", err=True)
+        failed.append("Garmin fetch")
         n_garmin = 0
 
     if not dry_run:
@@ -688,7 +690,7 @@ def sync_all(dry_run, reauth, verbose):
             args.append("--verbose")
         rc = run_r_import(CLI_R, args, capture_output=False).returncode
         if rc != 0:
-            click.echo("Garmin R-import misslyckades", err=True)
+            failed.append("Garmin R-import")
 
     # --- Health ---
     click.echo("\n=== Health ===")
@@ -713,8 +715,10 @@ def sync_all(dry_run, reauth, verbose):
             args.append("--verbose")
         rc = run_r_import(CLI_R, args, capture_output=False).returncode
         if rc != 0:
-            click.echo("Health R-import misslyckades", err=True)
+            failed.append("Health R-import")
 
+    if failed:
+        raise click.ClickException(f"Misslyckades: {', '.join(failed)}")
     if dry_run:
         click.echo("\nDry-run — inga ändringar gjordes")
     else:
