@@ -1005,7 +1005,7 @@ import_health_export <- function(path = NULL, cache_path = NULL,
       )
     }
     if (length(files) == 0) {
-      cat("Inga JSON-filer att importera\n")
+      if (verbose) cat("Inga JSON-filer att importera\n")
       return(invisible(existing))
     }
   } else {
@@ -1031,7 +1031,7 @@ import_health_export <- function(path = NULL, cache_path = NULL,
       )
     }
     if (length(files_to_parse) == 0) {
-      cat("Alla filer redan importerade — inget att göra\n")
+      if (verbose) cat("Alla filer redan importerade — inget att göra\n")
       return(invisible(existing))
     }
   } else {
@@ -1078,7 +1078,7 @@ import_health_export <- function(path = NULL, cache_path = NULL,
   new_data <- dplyr::bind_rows(from_canonical, from_legacy)
 
   if (nrow(new_data) == 0) {
-    cat("Inga nya data\n")
+    if (verbose) cat("Inga nya data\n")
     # We still need to refresh the manifest. Two reasons we get here with
     # candidates outstanding:
     #   1. Files were considered (md5 changed against manifest) but parsed
