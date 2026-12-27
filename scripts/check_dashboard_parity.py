@@ -301,6 +301,34 @@ def main():
     sys.exit(1 if failed else 0)
 
 
+def leave_mid_render(page, start, painted, to):
+    """Open tab `start` and go to tab `to` as soon as its first card is painted.
+
+    Steps the tab left behind still has queued must not run.
+    """
+    # Start from the other tab, or setting the hash would not draw anything.
+    page.evaluate("to => { location.hash = `tab=${to}` }", to)
+    page.wait_for_timeout(500)
+    page.evaluate(
+        """([start, painted, to]) => {
+          const push = window.__perf.push.bind(window.__perf);
+          window.__perf.push = (event) => {
+            if (event.name === painted) {
+              window.__perf.push = push;
+              location.hash = `tab=${to}`;
+            }
+            return push(event);
+          };
+          location.hash = `tab=${start}`;
+          window.__hooked = () => window.__perf.push !== push;
+        }""",
+        [start, painted, to],
+    )
+    # A hook that never fired would leave the tab later on, and test nothing now.
+    page.wait_for_function("!window.__hooked()")
+    page.wait_for_timeout(500)
+
+
 def compare(url, cases, ref):
     failed = 0
     with sync_playwright() as p:
@@ -311,6 +339,12 @@ def compare(url, cases, ref):
         page.goto(url)
         page.wait_for_function("window.__perf.some((e) => e.name === 'overview-mini_volume')")
         sports = page.locator("#sport option").evaluate_all("o => o.map((e) => e.value)")
+        leave_mid_render(page, "training", "training-pmc", "overview")
+        leave_mid_render(page, "training", "training-acwr", "overview")
+        show(page, preset="all")
+        leave_mid_render(page, "training", "training-pmc", "overview")
+        leave_mid_render(page, "overview", "overview-mini_readiness", "training")
+        show(page, preset="6w")
 
         print(f"{len(sports)} sport choices; cell = sports that match")
         print(f"{'window':<34}" + "".join(f"{c:>11}" for c in CELLS) + f"{'rows r/v':>12}")

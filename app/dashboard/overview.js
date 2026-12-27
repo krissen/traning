@@ -1,5 +1,5 @@
 // Översikt: KPI cards, readiness, weekly volume, latest runs and trivia.
-import { painted } from './app.js';
+import { later, painted } from './app.js';
 import { chartCard, draw, element, swedish } from './chart.js';
 
 const RUN_COLUMNS = ['Datum', 'Km', 'Tempo', 'HR', 'Tid'];
@@ -95,7 +95,7 @@ export function renderOverview(view, data, { range, palette }) {
   });
 
   // The second chart is drawn after the first has painted.
-  requestAnimationFrame(() => setTimeout(() => {
+  later(() => {
     const volume = weeklyVolume(data.running, range);
     draw('overview-mini_volume', volume, {
       yAxis: { type: 'value', name: 'km', nameGap: 4 },
@@ -109,5 +109,5 @@ export function renderOverview(view, data, { range, palette }) {
         itemStyle: { color: palette.accent },
       }],
     });
-  }));
+  });
 }

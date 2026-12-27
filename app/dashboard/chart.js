@@ -45,7 +45,6 @@ let localeRegistered = false;
 // No points: the chart is replaced by a sentence saying that data is missing.
 export function draw(id, points, option, empty = EMPTY) {
   const node = document.getElementById(id);
-  if (!node) return; // The tab was left before its turn came.
   node.hidden = points.length === 0;
   node.nextElementSibling.hidden = points.length > 0;
   node.nextElementSibling.textContent = empty;

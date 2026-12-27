@@ -89,6 +89,15 @@ function notice(text, button) {
 let shown = 0;
 let drawnTab;
 
+// Draw in a later frame. Dropped if show() has run since, so that no tab draws
+// into a view that has been replaced.
+export function later(draw) {
+  const turn = shown;
+  requestAnimationFrame(() => setTimeout(() => {
+    if (turn === shown) draw();
+  }));
+}
+
 async function show() {
   for (const link of $('tabs').querySelectorAll('a[data-tab]')) {
     link.toggleAttribute('aria-current', link.dataset.tab === state.tab);
