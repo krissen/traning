@@ -77,3 +77,31 @@ def test_unreadable_sleep_file_is_not_deleted_by_a_consolidation(tmp_path):
     )
 
     assert broken.read_text() == "{"
+
+
+@pytest.mark.parametrize("name", ["../../escape", "/abs/path", "Step Count", "a.b", 7])
+def test_metric_name_cannot_leave_the_data_dir(tmp_path, name):
+    n, changed = storage.save_health_push(
+        {"data": {"metrics": [_metric(name, "2026-01-01")]}}, tmp_path / "data"
+    )
+
+    assert (n, changed) == (0, [])
+    assert not (tmp_path / "escape").exists()
+
+
+@pytest.mark.parametrize("metric", ["step_count", "sleep_analysis"])
+def test_sample_date_cannot_leave_the_data_dir(tmp_path, metric):
+    group = {"name": metric, "data": [{"date": "../../../x", "qty": 1}]}
+
+    storage.save_health_push({"data": {"metrics": [group]}}, tmp_path / "data")
+
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
+
+
+def test_workout_start_cannot_leave_the_data_dir(tmp_path):
+    workout = {"name": "Run", "start": "/../../x"}
+
+    storage.save_workout_push({"data": {"workouts": [workout]}}, tmp_path)
+
+    (saved,) = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert saved.parent == tmp_path / "kristian/health_export/workouts"

@@ -36,6 +36,17 @@ log = logging.getLogger(__name__)
 # (R/health_export.R::.sum_metrics) is inst/metric_taxonomy.json.
 _SUM_METRICS = load_sum_metrics()
 
+# Metric names and sample dates come from the request body and end up in
+# file paths, so nothing else is let through.
+_METRIC_NAME_RE = re.compile(r"[a-z0-9_]+")
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _sample_date(sample: dict) -> str | None:
+    """Return the sample's ``YYYY-MM-DD``, or None if it has none."""
+    date_str = str(sample.get("date", sample.get("startDate", "")))[:10]
+    return date_str if _DATE_RE.fullmatch(date_str) else None
+
 
 def _daily_total(samples: list[dict]) -> float | None:
     """Sum the `qty` values across samples. None if no numeric qty seen."""
@@ -215,8 +226,7 @@ def canonicalize_metric(
     # Group incoming samples by date
     by_date: dict[str, list[dict]] = defaultdict(list)
     for s in samples:
-        date_str = s.get("date", s.get("startDate", ""))[:10]
-        if date_str:
+        if date_str := _sample_date(s):
             by_date[date_str].append(s)
 
     changed: list[Path] = []
@@ -335,11 +345,7 @@ def _save_legacy_metric(
 
     Non-overlapping files are left untouched.
     """
-    dates = [
-        s.get("date", s.get("startDate", ""))[:10]
-        for s in samples
-        if s.get("date") or s.get("startDate")
-    ]
+    dates = [d for s in samples if (d := _sample_date(s))]
     if not dates:
         return []
     push_first, push_last = min(dates), max(dates)
@@ -380,11 +386,7 @@ def _save_legacy_metric(
     if not merged:
         return []
 
-    merged_dates = [
-        s.get("date", s.get("startDate", ""))[:10]
-        for s in merged
-        if s.get("date") or s.get("startDate")
-    ]
+    merged_dates = [d for s in merged if (d := _sample_date(s))]
     new_first, new_last = min(merged_dates), max(merged_dates)
     new_path = metrics_dir / f"{metric_name}_{new_first}_{new_last}.json"
 
@@ -416,7 +418,8 @@ def _save_legacy_metric(
 def _metric_is_writable(metric: object) -> bool:
     """Whether ``save_health_push`` would write this metric group.
 
-    A group needs a name and a non-empty list of dict samples. The
+    A group needs a plain name (``a-z``, ``0-9``, ``_``) and a non-empty
+    list of dict samples. The
     sample shape is checked rather than assumed truthy: every consumer
     downstream calls ``.get()`` on each element, so a group whose data
     is a string, a number or a list of strings would raise halfway
@@ -425,7 +428,8 @@ def _metric_is_writable(metric: object) -> bool:
     """
     if not isinstance(metric, dict):
         return False
-    if not metric.get("name"):
+    name = metric.get("name")
+    if not isinstance(name, str) or not _METRIC_NAME_RE.fullmatch(name):
         return False
     data = metric.get("data")
     if not isinstance(data, list) or not data:
@@ -583,8 +587,7 @@ def plan_replacements(payload: dict, data_dir: Path) -> list[tuple[str, str, str
         name = str(m["name"])
         by_date: dict[str, list[dict]] = defaultdict(list)
         for sample in m["data"]:
-            date_str = str(sample.get("date", sample.get("startDate", "")))[:10]
-            if date_str:
+            if date_str := _sample_date(sample):
                 by_date[date_str].append(sample)
         for date_str, incoming in sorted(by_date.items()):
             path = canonical_base / name / f"{date_str}.json"
@@ -753,6 +756,7 @@ def save_workout_push(payload: dict, data_dir: Path | None = None) -> int:
             # Build filename from name + start timestamp
             # "2026-04-06 07:00:35 +0200" → "20260406_070035"
             ts = start[:19].replace("-", "").replace(":", "").replace(" ", "_")
+            ts = re.sub(r"[^0-9_+]", "", ts)
             # Normalize: å→a, ö→o, ä→a, strip remaining non-ASCII
             safe_name = unicodedata.normalize("NFKD", name)
             safe_name = safe_name.encode("ascii", "ignore").decode("ascii")
