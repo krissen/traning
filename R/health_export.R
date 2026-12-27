@@ -235,6 +235,10 @@
     return(.parse_heart_rate(samples))
   }
 
+  if (name %in% .sum_metrics) {
+    samples <- .largest_source_per_minute(samples)
+  }
+
   # Standard qty format
   rows <- tibble::tibble(
     date   = .sample_dates(samples),
@@ -243,6 +247,30 @@
     source = .sample_sources(samples)
   )
   rows[!is.na(rows$date) & !is.na(rows$value), ]
+}
+
+# The same minutes can be delivered under two source names ("Apple Watch"
+# and "Apple Watch|Connect"), and adding both counts them twice. In a minute
+# with several sources only the one with the largest sum is kept. Minutes
+# with one source are untouched, so a watch and a phone that cover
+# different parts of the day both count.
+.largest_source_per_minute <- function(samples) {
+  source <- .sample_sources(samples)
+  source[is.na(source)] <- ""
+  if (length(unique(source)) < 2) {
+    return(samples)
+  }
+  minute <- vapply(samples, function(s) {
+    substr(.coalesce_scalar(s$date, ""), 1, 16)
+  }, character(1))
+  value <- .sample_numbers(samples, "qty")
+  sums <- stats::aggregate(
+    value,
+    by = list(source = source, minute = minute), FUN = sum, na.rm = TRUE
+  )
+  sums <- sums[order(sums$minute, -sums$x), ]
+  winner <- sums[!duplicated(sums$minute), ]
+  samples[source == winner$source[match(minute, winner$minute)]]
 }
 
 # One field from every sample as a vector, NA where it is absent. A day at
@@ -798,8 +826,11 @@ read_canonical_file <- function(path, verbose = FALSE) {
   #      pipeline uses `distinct(date, metric, .keep_all = TRUE)`,
   #      which would otherwise keep a single intra-day sample and
   #      undercount the day. Both paths emit the same shape.
+  # The writer adds up every sample, so its total only holds for a day
+  # where no minute was delivered by two sources.
   if (metric_name %in% .sum_metrics) {
-    if (!is.null(raw$daily_total) && length(raw$daily_total) == 1) {
+    no_overlap <- length(.largest_source_per_minute(samples)) == length(samples)
+    if (no_overlap && length(raw$daily_total) == 1) {
       first_src <- if (length(samples)) {
         s <- samples[[1]]$source
         if (is.null(s)) NA_character_ else as.character(s)

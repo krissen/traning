@@ -893,3 +893,57 @@ test_that("read_canonical_file ignores daily_total for non-sum metrics", {
   result <- read_canonical_file(tmp)
   expect_false(any(result$value == 99999))
 })
+
+# --- Sum metrics delivered under two source names ----------------------------
+
+.overlap_file <- function(samples, metric = "step_count") {
+  path <- withr::local_tempfile(fileext = ".json", .local_envir = parent.frame())
+  doc <- list(
+    metric = metric, date = "2026-04-15", units = "count",
+    samples = lapply(samples, function(s) {
+      list(date = paste("2026-04-15", s[[1]], "+0200"), source = s[[2]], qty = s[[3]])
+    })
+  )
+  doc$daily_total <- sum(vapply(samples, function(s) s[[3]], numeric(1)))
+  jsonlite::write_json(doc, path, auto_unbox = TRUE)
+  path
+}
+
+test_that("a day delivered in full by two sources is counted once", {
+  # One source per minute, the other per second, as in August 2026.
+  path <- .overlap_file(list(
+    list("08:00:00", "Watch", 100), list("08:01:00", "Watch", 50),
+    list("08:00:10", "Watch|Connect", 60), list("08:00:40", "Watch|Connect", 38),
+    list("08:01:05", "Watch|Connect", 50)
+  ))
+  day <- read_canonical_file(path)
+  expect_equal(nrow(day), 1)
+  expect_equal(day$value, 150)
+})
+
+test_that("only the shared minutes are reduced when two sources overlap in part", {
+  path <- .overlap_file(list(
+    list("08:00:00", "Watch", 100), list("08:01:00", "Watch", 50),
+    list("08:01:00", "Phone", 70), list("08:02:00", "Phone", 30)
+  ))
+  expect_equal(read_canonical_file(path)$value, 100 + 70 + 30)
+})
+
+test_that("sources that cover different minutes are all counted", {
+  path <- .overlap_file(list(
+    list("08:00:00", "Watch", 100), list("08:01:00", "Phone", 50),
+    list("08:02:00", "Watch", 25)
+  ))
+  expect_equal(read_canonical_file(path)$value, 175)
+})
+
+test_that("the overlap rule leaves one source and averaged metrics alone", {
+  same <- list(list("08:00:00", "Watch", 10), list("08:00:00", "Watch", 10))
+  expect_equal(read_canonical_file(.overlap_file(same))$value, 20)
+
+  hrv <- .overlap_file(
+    list(list("08:00:00", "Watch", 40), list("08:00:00", "Oura", 60)),
+    metric = "heart_rate_variability"
+  )
+  expect_setequal(read_canonical_file(hrv)$value, c(40, 60))
+})
