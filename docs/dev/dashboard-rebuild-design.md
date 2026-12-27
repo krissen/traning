@@ -1,12 +1,12 @@
 # Dashboard rebuild: precomputed JSON, FastAPI and a thin frontend
 
-Designed and measured 2026-12-27. The decision to leave Shiny is taken; this document settles how. Baseline and survey: [app-serving-prior-art.md](app-serving-prior-art.md). Nothing is implemented yet.
+Designed and measured 2026-12-27. The decision to leave Shiny is taken; this document settles how. Baseline and survey: [app-serving-prior-art.md](app-serving-prior-art.md). Slice 1 is implemented; see the slice table. The product owner's decisions of 2026-12-27 are at the end.
 
 ## Summary
 
 - R builds finished series over the whole history, one JSON file per sport plus a few shared ones. The browser clips them to the chosen dates and draws.
 - The FastAPI receiver serves the files and a page of plain HTML, CSS and JavaScript, with no build step.
-- Charts are drawn with Observable Plot, unless zooming is a requirement (question 1).
+- Charts are drawn with ECharts, since they must be zoomable and pannable.
 - A systemd path unit rebuilds the JSON when an import has written the caches, and a timer does so after midnight.
 - Shiny stays in operation until every tab has parity.
 
@@ -141,7 +141,7 @@ Three things do depend on the window and must be done in the browser:
 
 One intentional difference: today the 7-day HRV baseline starts over at the left edge of the window. With the series computed over the whole history, the first days get a correct baseline.
 
-### Chart library: Observable Plot
+### Chart library: ECharts
 
 | | For | Against |
 |---|---|---|
@@ -150,7 +150,7 @@ One intentional difference: today the 7-day HRV baseline starts over at the left
 | uPlot | Smallest and fastest. | Time series only: heat maps, densities and stacked areas would be our own drawing code. One release in 24 months. |
 | plotly.js partial | Same look and zoom as today. | Slowest by far on the full history, and largest. |
 
-Speed does not decide between Plot and ECharts; both draw six weeks in under 20 ms. Plot wins on size and on how little code each panel takes. If its maintenance ends, a pinned and vendored copy keeps working, since the page has no other dependencies. "All" on a phone is the weak spot: four cards at about 0.3 s each. Cards are therefore drawn one at a time, first card first, and if that is not enough, bars narrower than a pixel are merged.
+Zoom and pan are required, which rules out Observable Plot. ECharts is vendored as one local file in `app/dashboard/vendor/` (no CDN; the page must work on the tailnet without internet). Its ES modules need a bundler, so the choice without a build step is between the prebuilt files: `echarts.common.min.js` (line, bar, pie, mark areas, zoom; 715 kB, 240 kB gzip) covers slice 1 and is what is vendored. Heat maps and calendars in later slices need the full `echarts.min.js` (1.1 MB, 368 kB gzip), which is larger than the 1,000 kB limit of the `check-added-large-files` hook, so that swap also needs an exclude. "All" on a phone is the weak spot: four cards at about 0.4 s each. Cards are therefore drawn one at a time, first card first, and if that is not enough, bars narrower than a pixel are merged.
 
 ### Frontend: plain files
 
@@ -189,7 +189,7 @@ The receiver mounts two static directories, `/app` for the page and `/app/data` 
 ### Tävling and Import
 
 - **Tävling**: `GET /app/api/race` with date, distance and weeks calls `compute_taper_plan` and `compute_race_readiness` through the existing `r_bridge.py`, where both functions are already registered. The receiver gets its own warm R process, since Vayu's lives in another service. In a one-off test on the laptop the first call took 1.9 s, later calls 0.01 s for the plan and 0.27 s for readiness. The page calls when the tab opens and shows a waiting state. The prose for the plan is rendered by a separate R function that the bridge does not expose; it needs one new registration.
-- **Import**: R is not needed at all. The page posts the zip as the request body to `POST /app/api/backfill`, and the receiver calls `backfill_archive()` directly, first with `dry_run=True`. The size is limited, and the upload is deleted afterwards. If the tab is dropped (question 3), none of this is built.
+- **Import**: the tab is dropped; `traning backfill` does the same from the terminal.
 
 ### Access
 
@@ -201,7 +201,7 @@ One difference from Shiny, which listens on loopback: the receiver listens on th
 
 ## 4. Recommendation and slices
 
-Alternative c, Observable Plot, plain files, a path unit with a midnight timer, and the existing receiver and R bridge.
+Alternative c, ECharts, plain files, a path unit with a midnight timer, and the existing receiver and R bridge.
 
 Every slice ends the same way:
 
@@ -217,7 +217,7 @@ Every slice ends the same way:
 | 4. Prestation | Session series in the sport files; decoupling cached per sport | 5 panels, 10 presets, 14 sports |
 | 5. Utveckling, Löpprofil | `profile/<sport>.json`, computed without ggplot | 13 panels, 14 sports; date period with the 6 buttons |
 | 6. Sport-mix | `mix/<bucket>.json` | 3 panels, 10 presets, 5 buckets, all periods and measures |
-| 7. Tävling, Import | The two endpoints | Same input to R and to the endpoint |
+| 7. Tävling | The race endpoint | Same input to R and to the endpoint |
 | 8. Shutdown | Remove `app/tRanat`, its service, the Shiny helpers and packages nothing else uses; update CLAUDE.md, `filter-consistency.md` and the pipeline guide | Nothing left refers to Shiny |
 
 Slice 1 is the smallest that proves the whole chain, from import to a painted chart. Custom date ranges are tested with at least one range per panel, including an empty one. `measure_dashboard_payload.R` and `measure_dashboard_render.py` can be removed in slice 8, when the real build has replaced what they imitate.
@@ -229,9 +229,9 @@ Slice 1 is the smallest that proves the whole chain, from import to a painted ch
 - No frontend framework and no build step.
 - One file per sport, not one for everything (3.6 MB) and not one per panel.
 
-### Questions for the product owner
+### Decisions by the product owner, 2026-12-27
 
-1. **Should charts be zoomable?** (a) No, hover and date selection are enough: Observable Plot. Recommended; 10 of today's 32 charts are static images already. (b) Yes: ECharts, twice the size and more code per panel.
-2. **Who should reach the page?** (a) As today, any device on the tailnet, without login. Recommended. (b) Also a login in Caddy.
-3. **Should the Import tab be kept?** (a) Drop it; `traning backfill` does the same from the terminal. Recommended if the tab is rarely used. (b) Rebuild it.
-4. **When is Shiny shut down?** (a) Two weeks after the last tab has parity. Recommended. (b) Tab by tab, as each one reaches parity.
+1. Charts must be zoomable and pannable: ECharts, not Observable Plot.
+2. Access as today: any device on the tailnet, no login.
+3. The Import tab is dropped. Slice 7 is Tävling only.
+4. Shiny is shut down as soon as the last tab has parity, without a waiting period.
