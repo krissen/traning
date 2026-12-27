@@ -30,7 +30,8 @@ def test_exit_code_and_notification(tmp_path, fetch, r_import, code, notified):
     shutil.copy(SCRIPT, script)
     venv = tmp_path / "python" / ".venv" / "bin"
     _stub(venv / "traning", fetch)
-    _stub(venv / "python", f"echo called >> {tmp_path}/notified")
+    # The inline `-c` programs send; the `-m` call only ends a login alert.
+    _stub(venv / "python", f'[ "$1" = -c ] && echo called >> {tmp_path}/notified; true')
     _stub(tmp_path / "bin" / "Rscript", r_import)
 
     result = subprocess.run(
@@ -49,7 +50,9 @@ def test_import_notification_ignores_warnings(tmp_path):
     shutil.copy(SCRIPT, script)
     venv = tmp_path / "python" / ".venv" / "bin"
     _stub(venv / "traning", "echo 'Done — fetched 1 new activities'")
-    _stub(venv / "python", f'echo "$TRANING_NOTIFY_MSG" >> {tmp_path}/notified')
+    _stub(
+        venv / "python", f'[ "$1" = -c ] && echo "$TRANING_NOTIFY_MSG" >> {tmp_path}/notified; true'
+    )
     _stub(
         tmp_path / "bin" / "Rscript",
         "echo 'Import: 1 pass'; echo 'Warning: import of x failed' >&2",

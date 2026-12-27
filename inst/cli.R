@@ -10,6 +10,10 @@ if (length(script_path) == 0) script_path <- "inst/cli.R"
 pkg_root <- normalizePath(file.path(dirname(script_path), ".."))
 suppressMessages(devtools::load_all(pkg_root, quiet = TRUE))
 
+# Print each warning where it arises. Deferred, more than ten of them end up as
+# "There were N warnings" and are never shown.
+options(warn = 1)
+
 library(optparse)
 
 # --- Argument parsing ---
@@ -57,7 +61,10 @@ my_options <- list(
   ),
   make_option("--repair-hr",
     type = "logical", action = "store_true", default = FALSE,
-    help = "Repair myruns entries with missing per-second HR (re-parse TCX)"
+    help = paste0(
+      "Repair myruns entries with missing per-second HR (re-parse TCX) ",
+      "and let the zone and decoupling caches try those sessions again"
+    )
   ),
   make_option("--total-pace",
     type = "logical", action = "store_true", default = FALSE,
@@ -664,6 +671,7 @@ if (do_repair_hr) {
   myruns <- my_templist[["myruns"]]
   rm(my_templist)
   my_dbs_save(db_summaries, db_myruns, summaries, myruns)
+  .forget_skipped_sessions(file.path(traning_data, "cache"))
 }
 
 # Note: the cache-load block at the top of this file now guarantees

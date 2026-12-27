@@ -118,6 +118,8 @@ bash python/traning_cli/server/deploy/deploy.sh secrets
 
 ### Troubleshooting
 
+A failed unit is reported through `traning-notify@`. A Garmin login failure is reported when it starts, then at most every six hours, and once more when the login works again. The state is `$TRANING_DATA/.garmin_login_alert.json`; delete it to be alerted again at the next run.
+
 ```bash
 # Service status (start here)
 bash python/traning_cli/server/deploy/deploy.sh status

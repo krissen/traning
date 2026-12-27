@@ -683,3 +683,13 @@ test_that(".render_component hrv: shows the week against the normal zone", {
   comp$week <- 65
   expect_match(traning:::.render_component("hrv", comp, kind = "pos"), "^stark")
 })
+
+test_that("the form text names the training balance with the notification's bands", {
+  for (tsb in c(15, 5.7, 0, -5.1, -25)) {
+    expect_match(
+      .render_component("load", list(value = tsb), "ok"),
+      tolower(.tsb_band(tsb)$short),
+      fixed = TRUE
+    )
+  }
+})
