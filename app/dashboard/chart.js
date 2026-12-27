@@ -1,8 +1,8 @@
 // Chart, card and table helpers shared by the tabs.
-import { painted } from './app.js';
+import { later, painted } from './app.js';
 
 const EMPTY = 'Ingen data i valt datumintervall.';
-const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli',
+export const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli',
   'augusti', 'september', 'oktober', 'november', 'december'];
 const DAYS = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
 const PAGE = 15;
@@ -13,7 +13,36 @@ export function element(tag, props = {}, children = []) {
   return node;
 }
 
-export const swedish = (value, decimals) => value.toFixed(decimals).replace('.', ',');
+// Every number the page formats: "2 500" and "4,5". No decimals means as is.
+export const swedish = (value, decimals) => new Intl.NumberFormat('sv-SE', {
+  minimumFractionDigits: decimals ?? 0, maximumFractionDigits: decimals ?? 6,
+  signDisplay: 'negative', // never "-0,0"
+}).format(value).replace('−', '-');
+
+const plain = (value) => (typeof value === 'number' ? swedish(value) : value ?? '—');
+
+// ECharts writes numbers the English way wherever a chart has no formatter of
+// its own, so every option gets the Swedish one there.
+function localise(option) {
+  const axis = (a) => (['value', 'log'].includes(a.type) && !a.axisLabel?.formatter
+    ? { ...a, axisLabel: { ...a.axisLabel, formatter: plain } } : a);
+  const each = (value, f) => (Array.isArray(value) ? value.map(f) : value && f(value));
+  option.xAxis = each(option.xAxis, axis);
+  option.yAxis = each(option.yAxis, axis);
+  const { tooltip } = option;
+  if (tooltip && !tooltip.formatter && !tooltip.valueFormatter) tooltip.valueFormatter = plain;
+  for (const series of option.series) {
+    if (series.label?.show) series.label.formatter ??= ({ value }) => plain(value?.at?.(-1) ?? value);
+  }
+  // The handles of the slider show the value of the x axis.
+  const x = [option.xAxis].flat()[0];
+  if (x.type === 'value') {
+    for (const zoom of option.dataZoom) {
+      if (zoom.type === 'slider') zoom.labelFormatter = x.axisLabel.formatter;
+    }
+  }
+  return option;
+}
 
 export function chartCard(id, title, extra = []) {
   return element('section', { className: 'card' }, [
@@ -42,6 +71,15 @@ function registerLocale() {
 
 let localeRegistered = false;
 
+// One step per frame, so the first card is visible before the last is drawn.
+export function drawInTurn(steps) {
+  const next = () => {
+    steps.shift()();
+    if (steps.length) later(next);
+  };
+  next();
+}
+
 // No points: the chart is replaced by a sentence saying that data is missing.
 export function draw(id, points, option, empty = EMPTY) {
   const node = document.getElementById(id);
@@ -52,14 +90,14 @@ export function draw(id, points, option, empty = EMPTY) {
     if (!localeRegistered) registerLocale();
     localeRegistered = true;
     const chart = echarts.getInstanceByDom(node) ?? echarts.init(node, null, { locale: 'SV' });
-    chart.setOption({
+    chart.setOption(localise({
       animation: false,
       grid: { left: 40, right: 16, top: 12, bottom: 56 },
       xAxis: { type: 'time', axisLabel: { hideOverlap: true } },
       // Wheel and pinch zoom, drag pans; the slider shows the window.
       dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 6 }],
       ...option,
-    }, true);
+    }), true);
     chart.resize();
   }
   painted(id);
@@ -89,12 +127,13 @@ export function dataTable(id, columns) {
     const shown = rows.slice(first, first + PAGE);
     body.replaceChildren(...shown.map((row) => element('tr', {}, row.map((value, i) => {
       const decimals = columns[i][1];
+      // A year is a number too, but is never grouped.
       let textContent = value ?? '—';
-      if (value != null && decimals != null) textContent = swedish(value, decimals);
+      if (typeof value === 'number' && columns[i][0] !== 'År') textContent = swedish(value, decimals);
       return element('td', { textContent });
     }))));
     info.textContent = rows.length
-      ? `Visar ${first + 1}–${first + shown.length} av ${rows.length}`
+      ? `Visar ${swedish(first + 1)}–${swedish(first + shown.length)} av ${swedish(rows.length)}`
       : EMPTY;
     previous.disabled = page === 0;
     next.disabled = first + PAGE >= rows.length;

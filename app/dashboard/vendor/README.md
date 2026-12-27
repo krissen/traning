@@ -1,1 +1,1 @@
-`echarts.common.min.js` is Apache ECharts 6.1.0 (Apache-2.0, `LICENSE.echarts`, `NOTICE.echarts`), unchanged from `dist/` in <https://registry.npmjs.org/echarts/-/echarts-6.1.0.tgz>. Do not edit it; replace it with a newer release.
+`echarts.min.js` is Apache ECharts 6.1.0 (Apache-2.0, `LICENSE.echarts`, `NOTICE.echarts`), unchanged from `dist/` in <https://registry.npmjs.org/echarts/-/echarts-6.1.0.tgz>. Do not edit it; replace it with a newer release.

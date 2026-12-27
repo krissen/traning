@@ -8,11 +8,14 @@ copy, serves it with the receiver and reads the drawn page in Chromium. The
 reference is scripts/dashboard_reference.R on the same copy. Exit 1 on any
 mismatch. Needs playwright; the receiver runs from python/.venv.
 
-Översikt and Träning exist so far; a new tab adds its cells here.
+Översikt, Träning, Utveckling and Löpprofil exist so far; a new tab adds its
+cells here. The panels of the last two show the whole history, so their cells
+are per sport only.
 """
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -119,7 +122,11 @@ def same_table(table, report):
     rows = [list(row) for row in zip(*report.values(), strict=True)]
     text = [
         [
-            "—" if v is None else v if h == "Datum" else f"{v:.{DECIMALS[h]}f}".replace(".", ",")
+            "—"
+            if v is None
+            else v
+            if h == "Datum"
+            else f"{v:,.{DECIMALS[h]}f}".replace(",", "\u00a0").replace(".", ",")
             for h, v in zip(head, row, strict=True)
         ]
         for row in rows[:15]
@@ -213,7 +220,12 @@ def same_runs(shown, expected):
 
 def show(page, tab="overview", **state):
     """Set the URL state and wait until the last chart of the tab is drawn again."""
-    last = {"overview": "overview-mini_volume", "training": "training-pace_week_delta"}[tab]
+    last = {
+        "overview": "overview-mini_volume",
+        "training": "training-pace_week_delta",
+        "progress": "progress-datesum",
+        "profile": "profile-dist_pace_era",
+    }[tab]
     hash_ = "&".join(f"{k}={v}" for k, v in {"tab": tab, **state}.items())
     before = page.evaluate("window.__perf.length")
     if page.evaluate("location.hash.slice(1)") == hash_:
@@ -269,6 +281,256 @@ def compare_training(page, cases, ref, sports):
     return failed
 
 
+PROFILE = [
+    "monthstatus",
+    "monthlast",
+    "yearstatus",
+    "yearstop",
+    "month_this",
+    "pace_year",
+    "datesum",
+    "ridges",
+    "tertiles",
+    "longest",
+    "season",
+    "heatmap",
+    "eras",
+]
+TABLE_DECIMALS = {"Km/dag, snitt": 2, "Km, tot": 1, "Km, max": 1, "Km, medel": 1, "Km": 1}
+HEADINGS = {"Km/dag": "Km/dag, snitt", "Km, med": "Km, medel"}
+
+READ_CHART = """(id) => {
+  const node = document.getElementById(id);
+  if (node.hidden) return [];
+  return echarts.getInstanceByDom(node).getOption().series.map(
+    (s) => s.data.map((p) => p.value ?? p));
+}"""
+
+READ_ROWS = """(id) => {
+  const node = document.getElementById(id);
+  return { head: [...node.querySelectorAll('th')].map((e) => e.textContent), rows: node.rows };
+}"""
+
+
+def rows_of(report):
+    return [list(row) for row in zip(*report.values(), strict=True)] if report else []
+
+
+def same_report(table, report):
+    head = [HEADINGS.get(h, h) for h in report]
+    return table["head"] == head and same_values(table["rows"], rows_of(report))
+
+
+def close(a, b, tolerance):
+    return len(a) == len(b) and all(abs(x - y) <= tolerance for x, y in zip(a, b, strict=True))
+
+
+def interpolate(xs, ys, x):
+    for x0, x1, y0, y1 in zip(xs, xs[1:], ys, ys[1:], strict=False):
+        if x0 <= x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0 or 1)
+    return 0.0
+
+
+def check_progress(page, expected):
+    """One result per name in PROFILE that Utveckling shows."""
+    chart = lambda name: page.evaluate(READ_CHART, f"progress-{name}")  # noqa: E731
+    table = lambda name: page.evaluate(READ_ROWS, f"progress-{name}-data")  # noqa: E731
+    ok = {}
+    for name in ["monthstatus", "monthlast", "yearstop"]:
+        report = expected[name]
+        bars = [[str(y), km] for y, km in zip(report["År"], report["Km, tot"], strict=True)][::-1]
+        shown = chart(name)
+        ok[name] = same_report(table(name), report) and same_values(shown[0] if shown else [], bars)
+    # The last point of every year is the year's total up to today.
+    totals = dict(zip(expected["yearstatus"]["År"], expected["yearstatus"]["Km, tot"], strict=True))
+    past = dict(zip(expected["yearstop"]["År"], expected["yearstop"]["Km, tot"], strict=True))
+    today = date.today()
+    ends = [series[-1][1] for series in chart("yearstatus")]
+    # Sessions without a start time make a year of their own in the report.
+    years = sorted(y for y in past if y is not None)
+    ok["yearstatus"] = same_report(table("yearstatus"), expected["yearstatus"]) and close(
+        ends,
+        [(totals.get(y) if y == today.year else past[y]) or 0 for y in years],
+        0.051,
+    )
+    month = expected["month_this"]
+    shown = chart("month_this")
+    ok["month_this"] = same_report(table("month_this"), month) and same_values(
+        [p[:2] for p in shown[0]] if shown else [],
+        [[int(d[8:]), km] for d, km in zip(month["Datum"], month["Km"], strict=True)],
+    )
+    pace, marks = expected["pace_year"], expected["milestones"]
+    shown = chart("pace")
+    if pace is None:
+        ok["pace_year"] = not shown and same_report(table("pace"), expected["yearstop"])
+    else:
+        median = [[y, v] for y, v in zip(pace["year"], pace["median_pace"], strict=True)]
+        top = max(past[y] or 0 for y in pace["year"])
+        ok["pace_year"] = (
+            same_report(table("pace"), expected["yearstop"])
+            and same_values(shown[2], median, 1e-5)
+            and close([p[1] for p in shown[0]], pace["p25"], 1e-5)
+            # The longest session (the third mark) is of all sessions here, as
+            # in the bars of Löpprofil; Shiny takes it within the pace band.
+            and same_values(
+                [shown[3][i] for i in (0, 1, 3, 4)],
+                [[marks["year"][i], marks["y_anchor"][i]] for i in (0, 1, 3, 4)],
+                1e-5,
+            )
+            and past[shown[3][5][0]] == top
+        )
+    # "Längsta pass" is one number in the pace chart and in Löpprofil's bars.
+    if expected["longest"] is not None and pace is not None:
+        text = page.evaluate("""() => echarts.getInstanceByDom(
+            document.getElementById('progress-pace')).getOption().series[3].data[2].text""")
+        # The bars are stacked steps, so a year's longest is their sum.
+        bars = expected["longest"]
+        totals = {y: 0.0 for y in bars["year"]}
+        for year, step in zip(bars["year"], bars["km"], strict=True):
+            totals[year] += step
+        km = f"{max(totals.values()):.1f}".replace(".", ",")
+        ok["pace_year"] &= f" {km} km (" in text
+    return ok | {"datesum": check_datesum(page, expected["periods"])}
+
+
+def check_datesum(page, periods):
+    buttons = page.locator("#datesum-buttons button")
+    good = True
+    for index, period in enumerate(periods):
+        if index < 6:
+            buttons.nth(index).click()
+        else:
+            page.fill("#datesum-from", period["from"])
+            page.fill("#datesum-to", period["to"])
+        got = page.evaluate(READ_ROWS, "progress-datesum-data")
+        bars = page.evaluate(READ_CHART, "progress-datesum")
+        report = period["table"]
+        good &= same_report(got, report)
+        good &= same_values(bars[0] if bars else [], rows_of(period["bars"]), 1e-5)
+    return bool(good)
+
+
+def check_profile(page, expected, weekly):
+    chart = lambda name: page.evaluate(READ_CHART, f"profile-{name}")  # noqa: E731
+    ok = {}
+
+    shown, ridges = chart("pace_ridges"), expected["ridges"]
+    if ridges is None:
+        ok["ridges"] = not shown
+    else:
+        groups = sorted(set(ridges["group"]))
+        peak = max(ridges["density"])
+        ours = max(max(y - row for _, y in series) for row, series in enumerate(shown))
+        good = len(groups) == len(shown)
+        for row, group in enumerate(groups if good else []):
+            xs = [p[0] for p in shown[row]]
+            ys = [(p[1] - row) / ours for p in shown[row]]
+            # ggplot negates x on a reversed axis.
+            good &= all(
+                abs(interpolate(xs, ys, -x) - d / peak) <= 0.03
+                for g, x, d in zip(ridges["group"], ridges["x"], ridges["density"], strict=True)
+                if g == group and xs[0] <= -x <= xs[-1]
+            )
+        ok["ridges"] = bool(good)
+
+    shown, data = chart("tertile_share"), expected["tertiles"]
+    if data is None:
+        ok["tertiles"] = not shown
+    else:
+        km = {
+            (y, i): v for y, i, v in zip(data["year"], data["intensity"], data["km"], strict=True)
+        }
+        years = sorted(set(data["year"]))
+        total = {y: sum(v for (year, _), v in km.items() if year == y) for y in years}
+        ok["tertiles"] = all(
+            same_values(
+                series, [[str(y), 100 * km.get((y, name), 0) / total[y]] for y in years], 1e-4
+            )
+            for name, series in zip(["Snabb", "Medel", "Lugn"], shown, strict=True)
+        )
+
+    shown, data = chart("longest_runs"), expected["longest"]
+    if data is None:
+        # Shiny fails when no year has five sessions; then there is nothing to compare.
+        ok["longest"] = True
+    else:
+        steps = {
+            (y, s): v for y, s, v in zip(data["year"], data["segment"], data["km"], strict=True)
+        }
+        names = ["5:e längsta", "4:e", "3:e", "2:a", "1:a längsta"]
+        years = sorted(set(data["year"]))
+        ok["longest"] = all(
+            same_values(series, [[str(y), steps[y, name]] for y in years], 1e-4)
+            for name, series in zip(names, shown, strict=True)
+        )
+
+    shown, data = chart("season_pace"), expected["season"]
+    if data is None:
+        ok["season"] = not shown
+    else:
+        points_ = [list(r) for r in zip(data["woy"], data["mean_pace"], strict=True)]
+        good = same_values(shown[0], points_, 1e-5)
+        curve = expected["loess"]
+        if curve and len(shown) > 1:
+            span = max(data["mean_pace"]) - min(data["mean_pace"]) + 0.5
+            ys = [p[1] for p in shown[3]]
+            good &= close([p[0] for p in shown[3]], curve["x"], 1e-4)
+            good &= close(ys, curve["y"], 0.03 * span)
+            good &= close([p[1] / 2 for p in shown[2]], curve["half"], 0.03 * span)
+        else:
+            good &= (curve is None) == (len(shown) == 1)
+        ok["season"] = bool(good)
+
+    shown, data = chart("heatmap_km"), expected["heatmap"]
+    # Series: grey cells, filled cells, year names. Rows are the years in order.
+    cells = {}
+    if shown:
+        years = sorted({int(week[:4]) for week in data["week"]})
+        cells = {f"{years[int(v[2])]}-{int(v[0] + 0.5):02d}": v[4] for v in shown[1]}
+    reference = dict(zip(data["week"], data["km"], strict=True))
+    good = cells.keys() == reference.keys() and all(
+        abs(cells[k] - reference[k]) < 1e-4 for k in cells
+    )
+    # For running the cells are the bars of the weekly volume on Översikt.
+    if weekly is not None:
+        for row in weekly:
+            monday, km = row["date"], row["value"]
+            year, week, _ = date.fromisoformat(monday).isocalendar()
+            if year >= 2005:
+                good &= abs(cells.get(f"{year}-{week:02d}", -1) - km) < 1e-4
+    ok["heatmap"] = bool(good)
+
+    shown, data = chart("dist_pace_era"), expected["eras"]
+    if data is None:
+        ok["eras"] = not shown
+    else:
+        total = sum(v[4] for series in shown for v in series)
+        ok["eras"] = total == sum(data["count"]) and [
+            sorted(int(v[4]) for v in series) for series in shown
+        ] == [
+            sorted(n for e, n in zip(data["era"], data["count"], strict=True) if e == era)
+            for era in ["2022–2026", "2017–2021", "2011–2016", "2005–2010"]
+            if era in data["era"]
+        ]
+    return ok
+
+
+def compare_profile(page, ref, sports):
+    failed = 0
+    print(f"\n{'sport':<16}" + "".join(f"{c[:10]:>12}" for c in PROFILE))
+    for sport in sports:
+        expected = ref["profile"][sport]
+        show(page, "progress", sport=sport)
+        ok = check_progress(page, expected)
+        show(page, "profile", sport=sport)
+        weekly = ref["windows"][0]["volume"] if sport == "running" else None
+        ok |= check_profile(page, expected, weekly)
+        failed += sum(not ok[c] for c in PROFILE)
+        print(f"{sport:<16}" + "".join(f"{'ok' if ok[c] else 'FAIL':>12}" for c in PROFILE))
+    return failed
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -283,6 +545,8 @@ def main():
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         data_dir = data_copy(tmp, args.data_dir)
+        # The cache is keyed on the data and the day, not on the code.
+        (data_dir / "cache" / "overview.RData").unlink(missing_ok=True)
         env = r_env(tmp, data_dir)
         (tmp / "cases.json").write_text(json.dumps(cases))
         for cmd in (
@@ -329,6 +593,50 @@ def leave_mid_render(page, start, painted, to):
     page.wait_for_timeout(500)
 
 
+# Every text a drawn chart shows: canvas labels, a tooltip per series, the
+# labels of the zoom slider, and the page text around the charts.
+CHART_TEXTS = """() => {
+  const found = [...document.querySelectorAll('main *')]
+    .filter((e) => !e.childElementCount).map((e) => ['page', e.textContent]);
+  for (const node of document.querySelectorAll('.chart')) {
+    const chart = echarts.getInstanceByDom(node);
+    if (!chart || node.hidden) continue;
+    for (const shown of chart.getZr().storage.getDisplayList(true)) {
+      if (shown.style?.text != null) found.push([node.id, String(shown.style.text)]);
+    }
+    const option = chart.getOption();
+    option.series.forEach((series, seriesIndex) => {
+      if (!series.data?.length || series.silent) return;
+      chart.dispatchAction({ type: 'showTip', seriesIndex, dataIndex: series.data.length - 1 });
+      const tip = [...node.children].at(-1);
+      if (tip && !tip.querySelector('canvas')) found.push([node.id, tip.innerText]);
+    });
+    const [x] = option.xAxis;
+    const slider = option.dataZoom.find((z) => z.type === 'slider');
+    if (slider && x.type === 'value') {
+      found.push([node.id, String(slider.labelFormatter?.(1234.5) ?? '1234.5')]);
+    }
+  }
+  return found;
+}"""
+# A decimal point, or a comma between thousands ("0,039" is Swedish).
+ENGLISH = re.compile(r"(?<![\d,])[1-9]\d{0,2},\d{3}(?!\d)|\d\.\d")
+
+
+def check_numbers(page, sports):
+    """Numbers in English format, on every tab with the whole history."""
+    bad = {}
+    for sport in sports:
+        for tab in ["overview", "training", "progress", "profile"]:
+            show(page, tab, preset="all", sport=sport)
+            for where, text in page.evaluate(CHART_TEXTS):
+                if ENGLISH.search(text):
+                    bad.setdefault(f"{tab} {where}", text[:60])
+    for where, text in sorted(bad.items()):
+        print(f"English number: {where}: {text}")
+    return len(bad)
+
+
 def compare(url, cases, ref):
     failed = 0
     with sync_playwright() as p:
@@ -345,6 +653,8 @@ def compare(url, cases, ref):
         leave_mid_render(page, "training", "training-pmc", "overview")
         leave_mid_render(page, "overview", "overview-mini_readiness", "training")
         show(page, preset="6w")
+        leave_mid_render(page, "progress", "progress-monthstatus", "overview")
+        leave_mid_render(page, "profile", "profile-pace_ridges", "overview")
 
         print(f"{len(sports)} sport choices; cell = sports that match")
         print(f"{'window':<34}" + "".join(f"{c:>11}" for c in CELLS) + f"{'rows r/v':>12}")
@@ -368,7 +678,12 @@ def compare(url, cases, ref):
                 + f"{len(expected['readiness']):>7}/{len(expected['volume'])}"
             )
         failed += compare_training(page, cases, ref, sports)
-        total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING))
+        failed += compare_profile(page, ref, sports)
+        total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
+        english = check_numbers(page, ["running", "cycling", "all"])
+        print(f"{english} places with numbers in English format")
+        failed += english
+        total += english
         print(f"\n{total - failed} of {total} cells match; page errors: {errors or 'none'}")
         browser.close()
     return failed or len(errors)

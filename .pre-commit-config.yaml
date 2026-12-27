@@ -10,8 +10,7 @@
 #
 # There is deliberately no top-level `exclude`: it would also hide paths
 # from gitleaks and check-added-large-files, which need to see everything.
-# Nothing in this repo currently needs a per-hook exclude either — no
-# vendored/frozen fixtures under R/, python/, app/, or scripts/.
+# Per-hook excludes cover only the vendored files of app/dashboard/vendor/.
 #
 # The R hooks call the system R directly instead of
 # lorenzwalthert/precommit, whose renv lockfile does not build on this
@@ -53,6 +52,8 @@ repos:
         # reference point — empty on a clean CI checkout, so `--all-files`
         # would check nothing regardless of size.
         args: ["--maxkb=1000", "--enforce-all"]
+        # ECharts as released (1.1 MB); its heat maps and custom series.
+        exclude: '^app/dashboard/vendor/echarts\.min\.js$'
         stages: [pre-commit]
       - id: end-of-file-fixer
         # Vendored files stay byte for byte as released.

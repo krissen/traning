@@ -3,7 +3,8 @@
 
 #' Build the data files of the dashboard
 #'
-#' Writes \code{overview.json}, one \code{sport/<sport>.json} per sport choice,
+#' Writes \code{overview.json}, one \code{sport/<sport>.json} and \code{profile/<sport>.json} per sport
+#' choice,
 #' \code{theme.css} and, last, \code{meta.json} to \code{out_dir}. Each file is
 #' replaced atomically. If the source caches
 #' change while the build runs, it starts over, at most \code{attempts} times.
@@ -20,7 +21,9 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     data_dir, "cache",
     c("summaries.RData", "health_daily.RData")
   )
-  dir.create(file.path(out_dir, "sport"), recursive = TRUE, showWarnings = FALSE)
+  for (dir in c("sport", "profile")) {
+    dir.create(file.path(out_dir, dir), recursive = TRUE, showWarnings = FALSE)
+  }
   choices <- .sport_choices()
   for (i in seq_len(attempts)) {
     before <- file.mtime(sources)
@@ -37,6 +40,10 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     sports <- lapply(
       stats::setNames(nm = sport_values), .dashboard_sport,
       summaries = td@summaries, health_daily = td@health_daily
+    )
+    profiles <- lapply(
+      stats::setNames(nm = sport_values), .dashboard_profile,
+      summaries = td@summaries
     )
     if (identical(before, file.mtime(sources))) break
     message("Datakällorna ändrades under bygget, börjar om.")
@@ -59,6 +66,9 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
   .write_json(overview, file.path(out_dir, "overview.json"))
   for (sport in names(sports)) {
     .write_json(sports[[sport]], file.path(out_dir, "sport", paste0(sport, ".json")))
+  }
+  for (sport in names(profiles)) {
+    .write_json(profiles[[sport]], file.path(out_dir, "profile", paste0(sport, ".json")))
   }
   .write_json(meta, file.path(out_dir, "meta.json"))
   invisible(out_dir)
