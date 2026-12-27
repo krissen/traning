@@ -435,16 +435,18 @@ augment_summaries <- function(summaries, garmin_data,
 #'
 #' @param gc_dir Character. Path to the gconnect directory.
 #' @param cache_path Character. Path for the RData cache file.
-#'   Default: \code{file.path(dirname(gc_dir), "..", "..", "cache", "garmin_json.RData")}.
+#'   Default: \code{cache/garmin_json.RData} in the data directory, three
+#'   levels above \code{gc_dir}.
 #' @return Tibble identical to \code{import_garmin_json()} output.
 #' @export
 load_garmin_json <- function(gc_dir,
                              cache_path = NULL) {
   if (is.null(cache_path)) {
+    # Three levels up by name: ".." would follow a symlinked person
+    # directory out of the data directory (the test sandbox links it).
     cache_path <- file.path(
-      dirname(gc_dir), "..", "..", "cache", "garmin_json.RData"
+      dirname(dirname(dirname(gc_dir))), "cache", "garmin_json.RData"
     )
-    cache_path <- normalizePath(cache_path, mustWork = FALSE)
   }
 
   if (!file.exists(cache_path)) {
