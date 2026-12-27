@@ -366,13 +366,26 @@ def check_progress(page, expected):
             same_report(table("pace"), expected["yearstop"])
             and same_values(shown[2], median, 1e-5)
             and close([p[1] for p in shown[0]], pace["p25"], 1e-5)
+            # The longest session (the third mark) is of all sessions here, as
+            # in the bars of Löpprofil; Shiny takes it within the pace band.
             and same_values(
-                shown[3][:5],
-                [[y, v] for y, v in zip(marks["year"], marks["y_anchor"], strict=True)][:5],
+                [shown[3][i] for i in (0, 1, 3, 4)],
+                [[marks["year"][i], marks["y_anchor"][i]] for i in (0, 1, 3, 4)],
                 1e-5,
             )
             and past[shown[3][5][0]] == top
         )
+    # "Längsta pass" is one number in the pace chart and in Löpprofil's bars.
+    if expected["longest"] is not None and pace is not None:
+        text = page.evaluate("""() => echarts.getInstanceByDom(
+            document.getElementById('progress-pace')).getOption().series[3].data[2].text""")
+        # The bars are stacked steps, so a year's longest is their sum.
+        bars = expected["longest"]
+        totals = {y: 0.0 for y in bars["year"]}
+        for year, step in zip(bars["year"], bars["km"], strict=True):
+            totals[year] += step
+        km = f"{max(totals.values()):.1f}".replace(".", ",")
+        ok["pace_year"] &= f" {km} km (" in text
     return ok | {"datesum": check_datesum(page, expected["periods"])}
 
 

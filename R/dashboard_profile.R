@@ -48,7 +48,7 @@
       pace = I(as.numeric(of_sport$avgPaceMoving)),
       hr = I(as.numeric(of_sport$avgHeartRateMoving))
     ),
-    pace_year = .dashboard_pace_year(paced, yearstop),
+    pace_year = .dashboard_pace_year(paced, volume, yearstop),
     ridges = .dashboard_ridges(paced, yearstop),
     tertiles = .dashboard_tertiles(paced),
     longest = .dashboard_longest(volume),
@@ -75,7 +75,7 @@
   })
 }
 
-.dashboard_pace_year <- function(runs, yearstop) {
+.dashboard_pace_year <- function(runs, volume_runs, yearstop) {
   if (nrow(runs) == 0L) {
     return(NULL)
   }
@@ -98,7 +98,8 @@
   at <- function(year) median[match(year, years)]
   fastest <- runs[which.min(runs$pace), ]
   slowest <- runs[which.max(runs$pace), ]
-  longest <- runs[which.max(runs$km), ]
+  # Of all sessions, as "Längsta pass per år" counts them.
+  longest <- volume_runs[which.max(volume_runs$km), ]
   # Year volume as in the table below the chart.
   volume <- yearstop[yearstop$`År` %in% years, ]
   top <- volume[which.max(volume$`Km, tot`), ]
@@ -110,7 +111,8 @@
       mark("Snabbaste pass", fastest$year, fastest$pace, pace_text(fastest$pace)),
       mark("Långsammaste pass", slowest$year, slowest$pace, pace_text(slowest$pace)),
       mark(
-        "Längsta pass", longest$year, at(longest$year),
+        "Längsta pass", longest$year,
+        if (longest$year %in% years) at(longest$year) else high,
         paste(fmt_dec_sv(longest$km), "km")
       ),
       mark(

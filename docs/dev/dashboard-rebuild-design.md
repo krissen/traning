@@ -236,6 +236,7 @@ Slice 5, measured on the laptop: `--dashboard` takes about 12 s in R for all bui
 - Cumulative km counts every session in seven-day steps from 1 January, so that the current year ends at the total of the table under it; Shiny counts ISO weeks of sessions over 0.5 km and 5 minutes.
 - The heat map counts every session per ISO week and year, the same number as the week's bar on Översikt; Shiny filters short sessions and pairs ISO week with calendar year. Datumperiod labels its weeks by ISO year for the same reason.
 - "Mest km-år" and the colour of the pace densities use the year totals of the table; the pace milestones are written as m:ss, and "Denna månad" lists date, pace and columns as Översikt does.
+- "Längsta pass" in the pace chart is the longest of all sessions, as in "Längsta pass per år"; Shiny takes it among sessions of 2:30–10:00 min/km, which for cycling gives another number under the same name.
 - The longest session is in the distance and pace bins; in Shiny rounding drops it. Panels that fail in Shiny for some sports show what there is.
 - "Km/dag" is headed "Km/dag, snitt" (on Träning "Km/dag" is that day's distance) and "Km, med", a mean, "Km, medel".
 - Tables have 15 rows a page as in Shiny but cannot be sorted by column, and numbers have a decimal comma.
