@@ -18,6 +18,9 @@ if ! fetch_output=$("$VENV/traning" fetch garmin --login-method browser 2>&1); t
 fi
 echo "$fetch_output"
 
+# The login works, so end an ongoing login alert.
+"$VENV/python" -m traning_cli.server.notify_cli recovered traning-garmin.service || true
+
 # Check if anything new was fetched
 if grep -q "fetched 0" <<<"$fetch_output"; then
   exit 0
