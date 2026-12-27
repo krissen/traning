@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="data/theme.css">
   <link rel="stylesheet" href="style.css">
-  <script src="vendor/echarts.common.min.js" defer></script>
+  <script src="vendor/echarts.min.js" defer></script>
   <script src="app.js" type="module"></script>
 </head>
 <body>
@@ -16,7 +16,7 @@
     <nav id="tabs" aria-label="Flikar"></nav>
   </header>
   <div id="controls">
-    <label>Period <select id="preset"></select></label>
+    <label id="period">Period <select id="preset"></select></label>
     <span id="custom" hidden>
       <label>Från <input type="date" id="from"></label>
       <label>Till <input type="date" id="to"></label>
