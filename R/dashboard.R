@@ -3,8 +3,9 @@
 
 #' Build the data files of the dashboard
 #'
-#' Writes \code{overview.json}, \code{theme.css} and, last, \code{meta.json}
-#' to \code{out_dir}. Each file is replaced atomically. If the source caches
+#' Writes \code{overview.json}, one \code{sport/<sport>.json} per sport choice,
+#' \code{theme.css} and, last, \code{meta.json} to \code{out_dir}. Each file is
+#' replaced atomically. If the source caches
 #' change while the build runs, it starts over, at most \code{attempts} times.
 #'
 #' @param data_dir Data directory (default \code{TRANING_DATA}).
@@ -19,7 +20,8 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     data_dir, "cache",
     c("summaries.RData", "health_daily.RData")
   )
-  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(out_dir, "sport"), recursive = TRUE, showWarnings = FALSE)
+  choices <- .sport_choices()
   for (i in seq_len(attempts)) {
     before <- file.mtime(sources)
     td <- load_session_data(data_dir)
@@ -31,11 +33,15 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
         force = i > 1L
       )
     )
+    sport_values <- unlist(lapply(choices, unname), use.names = FALSE)
+    sports <- lapply(
+      stats::setNames(nm = sport_values), .dashboard_sport,
+      summaries = td@summaries, health_daily = td@health_daily
+    )
     if (identical(before, file.mtime(sources))) break
     message("Datakällorna ändrades under bygget, börjar om.")
   }
 
-  choices <- .sport_choices()
   meta <- list(
     built_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3%z"),
     sources = as.list(stats::setNames(
@@ -51,6 +57,9 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
 
   .write_text(traning_css_root(), file.path(out_dir, "theme.css"))
   .write_json(overview, file.path(out_dir, "overview.json"))
+  for (sport in names(sports)) {
+    .write_json(sports[[sport]], file.path(out_dir, "sport", paste0(sport, ".json")))
+  }
   .write_json(meta, file.path(out_dir, "meta.json"))
   invisible(out_dir)
 }
@@ -192,5 +201,62 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
         }
       )
     })
+  )
+}
+
+# The limits and words of the ACWR line in the notifications
+# (.insight_acwr_line, which holds them as literals; a test keeps the two equal).
+.ACWR_BANDS <- list(
+  list(low = 0, high = 0.8, label = "mindre än vanligt"),
+  list(low = 0.8, high = 1.3, label = "som vanligt"),
+  list(low = 1.3, high = 1.5, label = "mer än vanligt"),
+  list(low = 1.5, high = 10, label = "klart mer än vanligt")
+)
+
+# Träning, one file per sport: the whole history, rounded like report_pmc(),
+# report_acwr() and report_monotony(). The browser applies the date range.
+.dashboard_sport <- function(sport, summaries, health_daily) {
+  pmc <- compute_pmc(summaries, sport = sport, health_daily = health_daily)
+  acwr <- compute_acwr(summaries, sport = sport, health_daily = health_daily)
+  mono <- compute_monotony_strain(summaries, sport = sport)
+
+  # The sessions and filters of fetch.plot.pace_week_delta().
+  plain <- summaries
+  class(plain) <- setdiff(class(plain), "trackeRdataSummary")
+  runs <- .run_profile_runs(plain, sport = sport, pace_filter = FALSE)
+  runs <- runs[order(runs$date), ]
+
+  dates <- function(x) I(format(x))
+  num <- function(x, digits = 6) I(round(as.numeric(x), digits))
+
+  list(
+    pmc = list(
+      scope = .pmc_scope_subtitle(sport, health_daily),
+      date = dates(pmc$date),
+      trimp = num(pmc$daily_trimp, 1),
+      ctl = num(pmc$ctl, 1),
+      atl = num(pmc$atl, 1),
+      tsb = num(pmc$tsb, 1),
+      # Band of the unrounded value, as in the KPI card and the notices.
+      band = I(vapply(pmc$tsb, function(v) .tsb_band(v)$id, character(1))),
+      bands = lapply(c(20, 0, -10, -30), .tsb_band)
+    ),
+    acwr = list(
+      mode = attr(acwr, "mode"),
+      bands = .ACWR_BANDS,
+      date = dates(acwr$date),
+      day = num(acwr$daily_load, 1),
+      week = num(acwr$weekly_load, 1),
+      acwr = num(acwr$acwr, 2),
+      uncoupled = num(acwr$acwr_uncoupled, 3)
+    ),
+    monotony = list(
+      date = dates(mono$date),
+      km_day = num(mono$daily_km, 1),
+      km_week = num(mono$weekly_km, 1),
+      monotony = num(mono$monotony, 2),
+      strain = num(mono$strain, 1)
+    ),
+    runs = list(date = dates(runs$date), pace = num(runs$pace))
   )
 }

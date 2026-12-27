@@ -2,11 +2,14 @@
 // A new tab is a JSON file from build_dashboard(), a render function and a row
 // in TABS. A tab without a render function links to the Shiny app.
 import { renderOverview } from './overview.js';
+import { renderTraining } from './training.js';
 
 const SHINY_URL = '/';
 const TABS = [
-  { id: 'overview', label: 'Översikt', file: 'overview.json', render: renderOverview },
-  { id: 'training', label: 'Träning' },
+  { id: 'overview', label: 'Översikt', file: () => 'overview.json', render: renderOverview },
+  {
+    id: 'training', label: 'Träning', file: ({ sport }) => `sport/${sport}.json`, render: renderTraining,
+  },
   { id: 'progress', label: 'Utveckling' },
   { id: 'mix', label: 'Sport-mix' },
   { id: 'health', label: 'Hälsa' },
@@ -83,6 +86,18 @@ function notice(text, button) {
   node.hidden = false;
 }
 
+let shown = 0;
+let drawnTab;
+
+// Draw in a later frame. Dropped if show() has run since, so that no tab draws
+// into a view that has been replaced.
+export function later(draw) {
+  const turn = shown;
+  requestAnimationFrame(() => setTimeout(() => {
+    if (turn === shown) draw();
+  }));
+}
+
 async function show() {
   for (const link of $('tabs').querySelectorAll('a[data-tab]')) {
     link.toggleAttribute('aria-current', link.dataset.tab === state.tab);
@@ -93,8 +108,16 @@ async function show() {
   $('from').value = state.from;
   $('to').value = state.to;
   const tab = TABS.find((t) => t.id === state.tab);
+  const turn = ++shown;
   try {
-    tab.render($('view'), await load(tab.file), {
+    const data = await load(tab.file(state));
+    if (turn !== shown) return; // A later choice was made while loading.
+    if (drawnTab !== tab.id) {
+      for (const chart of document.querySelectorAll('.chart')) echarts.getInstanceByDom(chart)?.dispose();
+      $('view').replaceChildren();
+      drawnTab = tab.id;
+    }
+    tab.render($('view'), data, {
       range: dateRange(), sport: state.sport, palette: meta.palette,
     });
   } catch (error) {
