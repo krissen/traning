@@ -73,6 +73,7 @@
 # Each entry maps to: list of required data sources
 # s = summaries, m = myruns, h = health_daily, g = garmin augmentation,
 # z = zone cache, d = decoupling cache
+# z and d are computed from the recordings, so they always need m too.
 func_registry <- list(
   # Basic reports (summaries only)
   report_monthtop = "s",
@@ -131,7 +132,7 @@ func_registry <- list(
   fetch.plot.pmc = "sh",
   # Garmin-augmented plots
   fetch.plot.recovery_hr = "sg",
-  fetch.plot.hr_zones = "sgz",
+  fetch.plot.hr_zones = "smgz",
   fetch.plot.decoupling = "smgd",
   # Health plots
   fetch.plot.resting_hr = "sh",

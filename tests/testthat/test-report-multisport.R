@@ -97,6 +97,7 @@ test_that("report_runs_year_month returns sessions for any sport", {
 })
 
 test_that("report_insight uses sport-neutral labels", {
+  local_resting_hr()
   df <- .multisport_summaries()
   # Cycling should produce "Cykling …", not "Löpning …"
   txt_cyk <- report_insight(df, sport = "cycling")

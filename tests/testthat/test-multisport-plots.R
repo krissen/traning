@@ -55,6 +55,7 @@ test_that(".sport_mix_data metric=duration sums active minutes", {
 })
 
 test_that(".sport_mix_data metric=trimp picks up sessions with HR + duration > 10 min", {
+  local_resting_hr()
   df <- .fixture_multisport_plots()
   res <- traning:::.sport_mix_data(df,
     period_fmt = "%Y-%m",
@@ -130,6 +131,7 @@ test_that("plot_sport_mix builds without error when many periods crowd the x-axi
 # --- plot_sport_ctl_overlay -------------------------------------------------
 
 test_that("plot_sport_ctl_overlay produces a ggplot across sports", {
+  local_resting_hr()
   df <- .fixture_multisport_plots()
   p <- plot_sport_ctl_overlay(df, sports = c("running", "cycling", "all"))
   expect_s3_class(p, "ggplot")

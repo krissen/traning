@@ -33,9 +33,10 @@ test_that(".piecewise_score handles multi-segment breakpoints", {
 
 test_that(".score_hrv maps z-scores correctly", {
   expect_equal(traning:::.score_hrv(0), 75)
-  expect_equal(traning:::.score_hrv(-2), 0)
-  expect_equal(traning:::.score_hrv(1), 100)
-  expect_equal(traning:::.score_hrv(-1), 50)
+  # In SD from the baseline; the normal zone is half an SD each way.
+  expect_equal(traning:::.score_hrv(-1), 0)
+  expect_equal(traning:::.score_hrv(0.5), 100)
+  expect_equal(traning:::.score_hrv(-0.5), 50)
 })
 
 test_that(".score_sleep maps hours correctly", {
@@ -174,7 +175,8 @@ test_that("compute_readiness returns expected columns", {
 
   expected_cols <- c(
     "date", "readiness_score", "readiness_status",
-    "ln_rmssd", "hrv_z", "hrv_score", "hrv_flag",
+    "hrv_measure", "hrv_ms", "hrv_7d", "hrv_low", "hrv_high", "hrv_z",
+    "hrv_score", "hrv_flag",
     "resting_hr", "rhr_deviation", "rhr_score", "rhr_flag",
     "sleep_total", "sleep_score", "sleep_flag",
     "daily_trimp", "atl", "ctl", "tsb", "trimp_score",
@@ -240,10 +242,28 @@ test_that("compute_readiness(pmc=) returns identical results to the default path
   set.seed(42)
   hd <- make_test_health(30)
   s <- make_test_summaries(15)
-  pmc <- suppressWarnings(compute_pmc(s))
+  pmc <- suppressWarnings(compute_pmc(s, health_daily = hd))
   r_default <- suppressWarnings(compute_readiness(hd, s))
   r_injected <- suppressWarnings(compute_readiness(hd, s, pmc = pmc))
   expect_identical(r_default, r_injected)
+})
+
+test_that("compute_readiness scores the rest when a metric was never measured", {
+  days <- seq(as.Date("2026-04-01"), as.Date("2026-04-20"), by = "day")
+  hd <- tibble::tibble(
+    date = rep(days, 2),
+    metric = rep(c("resting_heart_rate", "heart_rate_variability"), each = 20),
+    value = c(50 + seq_len(20) %% 3, 60 + seq_len(20) %% 7), source = "test"
+  )
+  s <- tibble::tibble(
+    sessionStart = as.POSIXct("2026-04-10 08:00:00", tz = "UTC"),
+    sport = "running", distance = 8000, avgHeartRateMoving = 145,
+    durationMoving = as.difftime(48, units = "mins")
+  )
+  r <- compute_readiness(hd, s, before = as.Date("2026-04-20"))
+  last <- r[r$date == as.Date("2026-04-20"), ]
+  expect_true(is.na(last$sleep_score))
+  expect_false(is.na(last$readiness_score))
 })
 
 test_that("compute_readiness works when a metric has no data at all", {

@@ -626,15 +626,16 @@ compute_recovery_hr <- function(summaries, sport = "all") {
 #' \deqn{TRIMP = duration\_min \times \Delta HR \times 0.64 e^{1.92 \times \Delta HR}}
 #' where \eqn{\Delta HR = (avgHR - HRrest) / (HRmax - HRrest)}.
 #'
-#' HRrest is time-varying when Apple Watch data is available (via
-#' \code{get_hr_rest()}), otherwise a fixed value is used.
+#' HRrest is the measured 30-day baseline where there is one, see
+#' \code{get_hr_rest()}.
 #'
 #' @param summaries Summaries data frame.
 #' @param hr_max Numeric. Maximum heart rate (bpm).
 #' @param hr_rest Numeric vector or scalar. Resting heart rate(s). If a scalar,
 #'   the same value is used for all sessions. If a vector, must be the same
 #'   length as the number of qualifying sessions (matched by date order).
-#'   If NULL, \code{get_hr_rest()} is called for each session date.
+#'   If NULL, \code{get_hr_rest()} is called for each session date, with the
+#'   series from \code{health_daily} or, without it, from the health cache.
 #' @param sport Sport bucket (default \code{"all"}). TRIMP is purely
 #'   HR-based and works for any sport with HR data, so the default
 #'   sums load across every session with an HR reading. Pass
@@ -724,7 +725,7 @@ compute_trimp <- function(summaries, hr_max = NULL, hr_rest = NULL,
 
   # Resolve HRrest per session
   if (is.null(hr_rest)) {
-    hr_rest_vec <- get_hr_rest(runs$date)
+    hr_rest_vec <- get_hr_rest(runs$date, health_daily = health_daily)
   } else if (length(hr_rest) == 1) {
     hr_rest_vec <- rep(hr_rest, nrow(runs))
   } else {
@@ -1193,7 +1194,35 @@ compute_decoupling <- function(summaries, myruns,
   if (is.null(max_pace_min_km)) {
     max_pace_min_km <- .resolve_max_pace_min_km(sport)
   }
+  .decoupling_sessions(
+    summaries, myruns,
+    .decoupling_run_idx(summaries, sport, min_duration_min, max_pace_min_km),
+    warmup_sec, smooth_window, max_half_speed_diff_pct, cap_pct
+  ) %>%
+    dplyr::arrange(.data$session_key) %>%
+    .attach_decoupling_rolling() %>%
+    dplyr::select(-"session_key")
+}
+
+# Rows long and easy enough for decoupling to mean anything. Row indices
+# rather than dplyr::filter(), since myruns is indexed by summaries row.
+.decoupling_run_idx <- function(summaries, sport, min_duration_min,
+                                max_pace_min_km) {
+  which(
+    .sport_match_mask(summaries, sport) &
+      as.numeric(summaries$durationMoving, units = "mins") > min_duration_min &
+      as.numeric(summaries$avgPaceMoving) > max_pace_min_km
+  )
+}
+
+# Decoupling for the given summaries rows, one row per session that passes
+# the steady-state filter. `session_key` is the exact start in epoch
+# seconds; the cache is keyed on it, since a date can hold two sessions.
+.decoupling_sessions <- function(summaries, myruns, run_idx, warmup_sec,
+                                 smooth_window, max_half_speed_diff_pct,
+                                 cap_pct) {
   empty <- tibble::tibble(
+    session_key = numeric(0),
     sessionStart = as.Date(character(0)),
     distance_km = numeric(0),
     duration_min = numeric(0),
@@ -1205,15 +1234,6 @@ compute_decoupling <- function(summaries, myruns,
     decoupling_rolling28 = numeric(0),
     temperature = numeric(0),
     capped = logical(0)
-  )
-
-  # Filter qualifying sessions at summary level. We work with row indices
-  # (not dplyr::filter) because myruns is positionally aligned to
-  # summaries — losing positions would break the [[i]] lookup.
-  run_idx <- which(
-    .sport_match_mask(summaries, sport) &
-      as.numeric(summaries$durationMoving, units = "mins") > min_duration_min &
-      as.numeric(summaries$avgPaceMoving) > max_pace_min_km
   )
 
   if (length(run_idx) == 0) {
@@ -1348,6 +1368,7 @@ compute_decoupling <- function(summaries, myruns,
     if (is_capped) n_capped <- n_capped + 1L
 
     results[[k]] <- tibble::tibble(
+      session_key = as.numeric(summaries$sessionStart[[i]]),
       sessionStart = as.Date(summaries$sessionStart[[i]]),
       distance_km = as.numeric(summaries$distance[[i]]) / 1000,
       duration_min = as.numeric(summaries$durationMoving[[i]], units = "mins"),
@@ -1380,57 +1401,7 @@ compute_decoupling <- function(summaries, myruns,
     )
   }
 
-  per_run <- dplyr::bind_rows(results)
-
-  if (nrow(per_run) == 0) {
-    return(empty)
-  }
-
-  per_run <- dplyr::arrange(per_run, sessionStart)
-
-  # 28-day rolling mean on date spine \u2014 exclude capped sessions so a
-  # single -75 % artefact doesn't pull the trend line down for a month.
-  daily <- per_run %>%
-    dplyr::filter(!.data$capped) %>%
-    dplyr::group_by(sessionStart) %>%
-    dplyr::summarise(
-      daily_dc = mean(decoupling_pct, na.rm = TRUE),
-      .groups = "drop"
-    ) %>%
-    dplyr::arrange(sessionStart)
-
-  if (nrow(daily) == 0) {
-    # Every session was capped (only happens in synthetic test fixtures
-    # with extreme decoupling) \u2014 no rolling reference possible.
-    return(per_run %>%
-      dplyr::mutate(decoupling_rolling28 = NA_real_) %>%
-      dplyr::select(
-        sessionStart, distance_km, duration_min, avg_pace, avg_hr,
-        ratio_first, ratio_second, decoupling_pct, decoupling_rolling28,
-        temperature, capped
-      ))
-  }
-
-  date_spine <- tibble::tibble(
-    sessionStart = seq(min(daily$sessionStart), max(daily$sessionStart),
-      by = "day"
-    )
-  )
-
-  rolling <- date_spine %>%
-    dplyr::left_join(daily, by = "sessionStart") %>%
-    dplyr::mutate(
-      decoupling_rolling28 = .rolling_mean(daily_dc, window = 28)
-    ) %>%
-    dplyr::select(sessionStart, decoupling_rolling28)
-
-  per_run %>%
-    dplyr::left_join(rolling, by = "sessionStart") %>%
-    dplyr::select(
-      sessionStart, distance_km, duration_min, avg_pace, avg_hr,
-      ratio_first, ratio_second, decoupling_pct, decoupling_rolling28,
-      temperature, capped
-    )
+  dplyr::bind_rows(empty, results)
 }
 
 # Default cache path for decoupling
@@ -1497,11 +1468,7 @@ compute_decoupling <- function(summaries, myruns,
                                    max_pace_min_km, warmup_sec,
                                    smooth_window, max_half_speed_diff_pct,
                                    cap_pct, sport) {
-  empty <- list(
-    cached = NULL,
-    skipped = as.Date(character(0)),
-    valid = FALSE
-  )
+  empty <- list(cached = NULL, skipped = numeric(0))
   if (force || is.null(cache_path) || !file.exists(cache_path)) {
     return(empty)
   }
@@ -1520,17 +1487,19 @@ compute_decoupling <- function(summaries, myruns,
       max_half_speed_diff_pct
     ) ||
     !identical(decoupling_cache$cap_pct, cap_pct) ||
-    !identical(decoupling_cache$sport %||% NULL, sport)) {
+    !identical(decoupling_cache$sport %||% NULL, sport) ||
+    # Written before 2026-12-27, keyed on date.
+    !"session_key" %in% names(decoupling_cache$per_run)) {
     message("Decoupling-cache: parametrar ändrade, räknar om allt.")
     return(empty)
   }
   cached <- decoupling_cache$per_run
-  skipped <- decoupling_cache$skipped_dates %||% as.Date(character(0))
+  skipped <- decoupling_cache$skipped_keys
   message(
     "Decoupling-cache: ", nrow(cached), " sessioner (",
     length(skipped), " utan data)."
   )
-  list(cached = cached, skipped = skipped, valid = TRUE)
+  list(cached = cached, skipped = skipped)
 }
 
 # Recompute the 28-day rolling decoupling mean on merged data, excluding
@@ -1569,7 +1538,8 @@ compute_decoupling <- function(summaries, myruns,
 
   per_run %>%
     dplyr::select(-decoupling_rolling28) %>%
-    dplyr::left_join(rolling, by = "sessionStart")
+    dplyr::left_join(rolling, by = "sessionStart") %>%
+    dplyr::relocate(decoupling_rolling28, .after = decoupling_pct)
 }
 
 # Save half of load_decoupling(). Skipped for read_only callers (the
@@ -1582,7 +1552,7 @@ compute_decoupling <- function(summaries, myruns,
   }
   decoupling_cache <- list(
     per_run                 = per_run,
-    skipped_dates           = all_skipped,
+    skipped_keys            = all_skipped,
     min_duration_min        = params$min_duration_min,
     max_pace_min_km         = params$max_pace_min_km,
     warmup_sec              = params$warmup_sec,
@@ -1634,85 +1604,54 @@ load_decoupling <- function(summaries, myruns,
     min_duration_min, max_pace_min_km, warmup_sec, smooth_window,
     max_half_speed_diff_pct, cap_pct, sport
   )
-  cached <- cache_state$cached
-  cached_skipped_dates <- cache_state$skipped
-  cache_valid <- cache_state$valid
-
-  # Find qualifying sessions not already cached
-  run_idx <- which(
-    .sport_match_mask(summaries, sport) &
-      as.numeric(summaries$durationMoving, units = "mins") > min_duration_min &
-      as.numeric(summaries$avgPaceMoving) > max_pace_min_km
-  )
-  run_dates <- as.Date(summaries$sessionStart[run_idx])
-
-  if (cache_valid) {
-    known_dates <- c(cached$sessionStart, cached_skipped_dates)
-    new_mask <- !(run_dates %in% known_dates)
-    new_run_idx <- run_idx[new_mask]
-  } else {
-    new_run_idx <- run_idx
-  }
-
-  if (length(new_run_idx) == 0 && cache_valid) {
+  # Sessions not already cached, identified by their exact start.
+  run_idx <- .decoupling_run_idx(summaries, sport, min_duration_min, max_pace_min_km)
+  run_keys <- as.numeric(summaries$sessionStart[run_idx])
+  todo <- !(run_keys %in% c(cache_state$cached$session_key, cache_state$skipped))
+  if (!any(todo)) {
     message("Decoupling-cache: inga nya sessioner.")
-    per_run <- cached
   } else {
-    # Build a subset summaries + myruns for only the new sessions
-    if (cache_valid && length(new_run_idx) > 0) {
-      message(
-        "Ber\u00e4knar decoupling f\u00f6r ", length(new_run_idx),
-        " nya sessioner ..."
-      )
-    }
-
-    # Full recompute — compute_decoupling handles iteration internally
-    new_data <- compute_decoupling(
-      summaries, myruns,
-      min_duration_min = min_duration_min,
-      max_pace_min_km = max_pace_min_km,
-      warmup_sec = warmup_sec,
-      smooth_window = smooth_window,
-      max_half_speed_diff_pct = max_half_speed_diff_pct,
-      cap_pct = cap_pct,
-      sport = sport
-    )
-
-    if (cache_valid && nrow(cached) > 0) {
-      # Merge: keep cached entries, add new ones
-      per_run <- dplyr::bind_rows(cached, new_data) %>%
-        dplyr::distinct(sessionStart, .keep_all = TRUE) %>%
-        dplyr::arrange(sessionStart)
-    } else {
-      per_run <- new_data
-    }
-
-    # Track skipped dates for incremental cache
-    computed_dates <- per_run$sessionStart
-    all_skipped <- as.Date(setdiff(
-      as.character(run_dates),
-      as.character(computed_dates)
-    ))
+    message("Ber\u00e4knar decoupling f\u00f6r ", sum(todo), " nya sessioner ...")
   }
 
-  if (!exists("all_skipped")) all_skipped <- cached_skipped_dates
-
-  per_run <- .attach_decoupling_rolling(per_run)
-
-  .save_decoupling_cache(
-    cache_path, read_only, per_run, all_skipped,
-    list(
-      min_duration_min = min_duration_min,
-      max_pace_min_km = max_pace_min_km,
-      warmup_sec = warmup_sec,
-      smooth_window = smooth_window,
-      max_half_speed_diff_pct = max_half_speed_diff_pct,
-      cap_pct = cap_pct,
-      sport = sport
-    )
+  new_data <- .decoupling_sessions(
+    summaries, myruns, run_idx[todo],
+    warmup_sec, smooth_window, max_half_speed_diff_pct, cap_pct
   )
 
-  per_run
+  # Remembered as skipped: sessions whose recording was read and gave no
+  # value. One without a recording is tried again next time, and without
+  # myruns nothing is learnt and the cache is left as it was.
+  has_run <- vapply(
+    run_idx[todo],
+    function(i) i <= length(myruns) && !is.null(myruns[[i]]), logical(1)
+  )
+  new_skipped <- setdiff(run_keys[todo][has_run], new_data$session_key)
+
+  all_sessions <- dplyr::bind_rows(cache_state$cached, new_data) %>%
+    dplyr::arrange(.data$session_key)
+
+  if (nrow(new_data) > 0 || length(new_skipped) > 0) {
+    .save_decoupling_cache(
+      cache_path, read_only, all_sessions, c(cache_state$skipped, new_skipped),
+      list(
+        min_duration_min = min_duration_min,
+        max_pace_min_km = max_pace_min_km,
+        warmup_sec = warmup_sec,
+        smooth_window = smooth_window,
+        max_half_speed_diff_pct = max_half_speed_diff_pct,
+        cap_pct = cap_pct,
+        sport = sport
+      )
+    )
+  }
+
+  # The cache may still hold sessions that have left `summaries`. The
+  # rolling mean is computed last, on what is returned.
+  all_sessions %>%
+    dplyr::filter(.data$session_key %in% run_keys) %>%
+    .attach_decoupling_rolling() %>%
+    dplyr::select(-"session_key")
 }
 
 # Default cache path for the overview-page precache
@@ -1855,6 +1794,28 @@ load_overview_metrics <- function(summaries, health_daily = NULL,
   }
 
   overview_cache[c("pmc", "acwr_all", "volume_running", "readiness")]
+}
+
+
+# Rebuild the overview cache after an import, so that the next visitor does
+# not wait for it. The one place every import goes through: health from
+# import_health_export(), sessions (Garmin and Apple Watch) from
+# `cli.R --import`. A failure here must not fail the import. Everything is
+# reported on stderr, since notify_helper.R answers with JSON on stdout.
+.refresh_overview_cache <- function(summaries = NULL) {
+  tryCatch(
+    {
+      if (is.null(summaries)) {
+        db <- file.path(Sys.getenv("TRANING_DATA"), "cache", "summaries.RData")
+        summaries <- my_dbs_load(db, "", load_myruns = FALSE)$summaries
+      }
+      if (nrow(summaries) > 0) {
+        load_overview_metrics(summaries, load_health_data(), force = TRUE)
+      }
+    },
+    error = function(e) message("overview-cache: ", conditionMessage(e))
+  )
+  invisible(NULL)
 }
 
 
@@ -2181,6 +2142,7 @@ compute_race_readiness <- function(data, target_date,
 
   # Health components
   if (!is.null(health_daily) && nrow(health_daily) > 0L) {
+    health_daily <- .with_one_hrv(health_daily)
     .stability_component <- function(metric_name, good, bad,
                                      direction = "higher-is-better") {
       hd <- health_daily[health_daily$metric == metric_name, , drop = FALSE]
@@ -2206,7 +2168,7 @@ compute_race_readiness <- function(data, target_date,
         baseline_days = length(last28)
       )
     }
-    hrv <- .stability_component("heart_rate_variability",
+    hrv <- .stability_component("hrv",
       good = 0.5, bad = 3,
       direction = "higher-is-better"
     )

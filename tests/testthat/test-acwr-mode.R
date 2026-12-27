@@ -24,6 +24,7 @@
 }
 
 test_that("compute_acwr auto-mode=trimp for sport='all'", {
+  local_resting_hr()
   df <- .acwr_summaries()
   result <- compute_acwr(df, sport = "all")
   expect_equal(attr(result, "mode"), "trimp")
@@ -138,6 +139,7 @@ test_that("compute_trimp background-gate uses sport resolver", {
 })
 
 test_that("report_acwr column labels follow the resolved mode", {
+  local_resting_hr()
   df <- .acwr_summaries()
   km_tbl <- report_acwr(df, sport = "running")
   expect_true(all(c("Km/dag", "Km/vecka", "ACWR") %in% names(km_tbl)))

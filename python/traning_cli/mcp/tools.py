@@ -109,9 +109,13 @@ def get_hrv(
     before: str | None = None,
     plot: bool = False,
 ) -> Image | dict | list:
-    """Heart rate variability (HRV) from Apple Watch as Ln(RMSSD).
+    """Heart rate variability (HRV) from Apple Watch, in ms, one value per night.
 
-    Includes 7-day rolling baseline and standard deviation bands.
+    RMSSD from 2026-09-26, SDNN before that. They are different quantities:
+    never compare a value from one with a value from the other. The 7-day
+    mean is judged against a personal normal zone (`HRV z`, in SD from the
+    baseline; below -0.5 is flagged). `HRV z` is empty for the first weeks
+    after the change, until the new measure has a baseline.
 
     In data mode, the response may include a `device_changes_note`
     flagging an Apple Watch change within the period — a level shift
@@ -962,7 +966,12 @@ _HEALTH_METRIC_INFO: dict[str, tuple[str, str]] = {
     "body_temperature": ("Body", "Body temperature"),
     # Heart
     "heart_rate": ("Heart", "Heart rate (avg/min/max per day)"),
-    "heart_rate_variability": ("Heart", "HRV as Ln(RMSSD)"),
+    "heart_rate_variability": ("Heart", "HRV as SDNN (ms), night mean"),
+    "heart_rate_variability_rmssd": (
+        "Heart",
+        "HRV as RMSSD (ms), night mean, from 2026-09-26. "
+        "'hrv' gives the measure in use on each day, named per row",
+    ),
     "resting_heart_rate": ("Heart", "Resting heart rate"),
     "walking_heart_rate_average": ("Heart", "Walking heart rate average"),
     "cardio_recovery": ("Heart", "Cardio recovery HR after exercise"),
@@ -1056,7 +1065,7 @@ _METRIC_ALIASES: dict[str, str] = {
     "puls": "heart_rate",
     "hjärtfrekvens": "heart_rate",
     # HRV
-    "hrv": "heart_rate_variability",
+    "hrv": "hrv",  # the series in use on each day, see report_metric()
     # Resting HR
     "rhr": "resting_heart_rate",
     "resting_hr": "resting_heart_rate",

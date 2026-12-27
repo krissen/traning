@@ -618,6 +618,33 @@ test_that("doctor_run passes freshness_args through to the check", {
   expect_true(res$ok)
 })
 
+test_that("doctor_run fails when recordings sit on the wrong session", {
+  tmp <- withr::local_tempdir()
+  dir.create(file.path(tmp, "cache"))
+  start <- as.POSIXct("2026-01-01 08:00:00", tz = "UTC") + c(0, 86400)
+  summaries <- data.frame(sessionStart = start, source = "tcx")
+  save(summaries, file = file.path(tmp, "cache", "summaries.RData"))
+  run_at <- function(t) {
+    structure(list(structure(matrix(0), index = t, class = "zoo")),
+      class = c("trackeRdata", "list")
+    )
+  }
+
+  myruns <- list(run_at(start[2]), run_at(start[1]))
+  save(myruns, file = file.path(tmp, "cache", "myruns.RData"))
+  bad <- doctor_run(checks = "recordings", data_dir = tmp)
+  expect_equal(bad$results$recordings$status, "fail")
+  expect_match(bad$results$recordings$message, "2 of 2 recordings")
+
+  myruns <- rev(myruns)
+  save(myruns, file = file.path(tmp, "cache", "myruns.RData"))
+  good <- doctor_run(checks = "recordings", data_dir = tmp)
+  expect_equal(good$results$recordings$status, "ok")
+
+  missing <- doctor_run(checks = "recordings", data_dir = tempfile())
+  expect_equal(missing$results$recordings$status, "warn")
+})
+
 test_that("doctor_run uses injected r_version end-to-end", {
   pkgs <- make_pkg_matrix(list(
     list(

@@ -39,6 +39,19 @@ test_that("NULL function returns error", {
   expect_equal(out$type, "error")
 })
 
+test_that("everything computed from the recordings has them loaded", {
+  # The zone and decoupling loaders read myruns; without the "m" dependency
+  # the bridge hands them NULL.
+  env <- new.env()
+  sys.source(
+    file.path(testthat::test_path("..", ".."), "inst", "mcp_bridge_shared.R"), env
+  )
+  deps <- unlist(env$func_registry)
+  from_runs <- deps[grepl("[zd]", deps)]
+  expect_gt(length(from_runs), 0)
+  expect_equal(from_runs[!grepl("m", from_runs)], from_runs[0])
+})
+
 # --- Data mode ---
 
 test_that("report_monthstatus returns data JSON", {

@@ -98,37 +98,31 @@
   path
 }
 
-# Run `expr` with TRANING_DATA pointing at an isolated copy of the live
-# data directory. When TRANING_DATA is unset/empty or does not exist,
-# this is a no-op and `expr` sees the caller's environment unchanged.
-with_isolated_data <- function(expr) {
+# Point TRANING_DATA at an isolated copy of the live data directory and
+# return a function that undoes it. NULL, with nothing changed, when
+# TRANING_DATA is unset/empty, does not exist or is already a sandbox.
+.traning_enter_sandbox <- function() {
   live <- .traning_live_data_dir()
-  if (is.null(live)) {
-    return(eval(expr, envir = parent.frame()))
+  if (is.null(live) || startsWith(basename(live), "traning-test-data-")) {
+    return(NULL)
   }
 
   sandbox <- .traning_make_sandbox(live)
-  old <- Sys.getenv("TRANING_DATA", unset = NA_character_)
-  old_user_environ <- Sys.getenv("R_ENVIRON_USER", unset = NA_character_)
-  environ_file <- .traning_isolated_environ(old_user_environ)
+  old <- Sys.getenv(c("TRANING_DATA", "R_ENVIRON_USER"), unset = NA, names = TRUE)
+  environ_file <- .traning_isolated_environ(old[["R_ENVIRON_USER"]])
   Sys.setenv(TRANING_DATA = sandbox, R_ENVIRON_USER = environ_file)
-  on.exit(
-    {
-      if (is.na(old)) {
-        Sys.unsetenv("TRANING_DATA")
-      } else {
-        Sys.setenv(TRANING_DATA = old)
-      }
-      if (is.na(old_user_environ)) {
-        Sys.unsetenv("R_ENVIRON_USER")
-      } else {
-        Sys.setenv(R_ENVIRON_USER = old_user_environ)
-      }
-      unlink(c(sandbox, environ_file), recursive = TRUE)
-    },
-    add = TRUE
-  )
+  function() {
+    Sys.unsetenv(names(old)[is.na(old)])
+    do.call(Sys.setenv, as.list(old[!is.na(old)]))
+    unlink(c(sandbox, environ_file), recursive = TRUE)
+  }
+}
 
+# Run `expr` inside the sandbox. Without a live data directory `expr`
+# sees the caller's environment unchanged.
+with_isolated_data <- function(expr) {
+  leave <- .traning_enter_sandbox()
+  if (!is.null(leave)) on.exit(leave(), add = TRUE)
   eval(expr, envir = parent.frame())
 }
 

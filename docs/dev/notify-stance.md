@@ -24,7 +24,6 @@ Samma invarianter gäller hela prosan från `health_insight_readiness()` och `he
 |---|---|
 | Belastningskomponent | Flaggad: gårdagens belastning mot dagssnittet. Annars träningsbalansen (TSB) med talet och i ord: lättare period (över +5), i balans, tyngre period (under -5) |
 | Veckan mot fyraveckorssnittet (ACWR) | Endast fakta. Under 80 % tiger raden när gårdagens volym är flaggad |
-| HRV-trend | "ta det lugnt idag" endast vid Gul eller Röd |
 | Alkohol, "inte sämre än vanligt" | Utelämnas vid Gul eller Röd |
 
 Invarianterna testas i `tests/testthat/test-notify-stance.R`. Loggen kan mätas med `Rscript scripts/analysis/notify_stance/measure.R [notifications.jsonl]`.

@@ -52,7 +52,7 @@ page_performance_server <- function(id, data, dates, is_mobile, sport, data_vers
     # `data` directly.
     perf_bundle <- shiny::reactive({
       b <- data
-      b@myruns <- load_myruns()
+      b@myruns <- load_myruns(summaries = b@summaries)
       b@decoupling_data <- load_decoupling(b@summaries, b@myruns,
         read_only = TRUE
       )

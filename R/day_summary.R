@@ -785,9 +785,7 @@
   # The morning states the figure and stops — nothing in
   # health_insight_readiness() derives an instruction from status or
   # score; it lists the components behind the verdict and names the
-  # missing ones inline. (The one imperative that can appear in that
-  # notification, the HRV-downtrend line, is computed from HRV history
-  # and not from the verdict at all.) The evening attaches an
+  # missing ones inline. The evening attaches an
   # instruction to the same figure: the Röd branch below tells the
   # reader to rest or go easy tomorrow.
   #

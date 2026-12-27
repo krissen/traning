@@ -8,6 +8,7 @@ dietary_energy / alcohol_consumption (DrinkControl), 2026-08-21..09-05.
 import json
 
 import pytest
+from traning_cli.metric_taxonomy import load_taxonomy
 from traning_cli.server.storage import (
     canonicalize_paths,
     save_health_push,
@@ -775,3 +776,15 @@ def test_whole_day_push_supersedes_a_half_filled_minute(tmp_path):
     )
     assert sorted(s["qty"] for s in doc["samples"]) == [12.0, 44.4]
     assert doc["daily_total"] == pytest.approx(56.4)
+
+
+def test_both_hrv_measures_are_stored_apart(tmp_path):
+    """RMSSD arrives beside SDNN from watchOS 27 and must keep its own files."""
+    ts = "2026-09-26 00:05:00 +0200"
+    metrics = load_taxonomy()["hrv_metrics"]
+    for name, qty in zip(metrics.values(), (12, 25.75), strict=True):
+        save_health_push(_payload(name, "ms", [_aggregate(ts, qty, "Watch")]), tmp_path)
+    for name, qty in zip(metrics.values(), (12, 25.75), strict=True):
+        doc = _canonical(tmp_path, name, "2026-09-26")
+        assert [s["qty"] for s in doc["samples"]] == [qty]
+        assert "daily_total" not in doc

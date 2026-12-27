@@ -167,3 +167,11 @@ test_that("with_isolated_data handles a live data dir with no cache", {
   }), "ran")
   expect_false(dir.exists(seen$sandbox))
 })
+
+test_that("the suite runs on a sandbox however it was started", {
+  skip_without_runner()
+  skip_if(Sys.getenv("TRANING_DATA") == "", "TRANING_DATA not set")
+  expect_match(basename(Sys.getenv("TRANING_DATA")), "^traning-test-data-")
+  # Already inside one, so a second is not made.
+  expect_null(.traning_enter_sandbox())
+})

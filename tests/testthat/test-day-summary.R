@@ -74,6 +74,7 @@ test_that("day_summary_prose annotates pass-count for repeat sports", {
 })
 
 test_that(".day_state_line: Röd readiness overrides TSB form claim", {
+  local_resting_hr()
   # Regression: 2026-05-09 morning notification flagged Röd
   # (HRV 32 ms, -56 vs 7d) but day-summary said "Form på topp"
   # because TSB was +11. Readiness must override the TSB phrasing.
@@ -103,6 +104,7 @@ test_that(".day_state_line: Röd readiness overrides TSB form claim", {
 })
 
 test_that(".day_state_line: Gul readiness prepends to TSB text", {
+  local_resting_hr()
   d <- as.Date("2026-05-08")
   s <- tibble::tibble(
     sessionStart = as.POSIXct("2026-05-06 18:00", tz = "UTC"),
@@ -122,6 +124,7 @@ test_that(".day_state_line: Gul readiness prepends to TSB text", {
 })
 
 test_that(".day_state_line: Grön readiness keeps TSB phrasing", {
+  local_resting_hr()
   d <- as.Date("2026-05-08")
   s <- tibble::tibble(
     sessionStart = as.POSIXct("2026-05-06 18:00", tz = "UTC"),
@@ -176,6 +179,7 @@ quality_summaries <- function() {
 }
 
 test_that("full quality leaves the verdict phrased exactly as before", {
+  local_resting_hr()
   d <- as.Date("2026-05-08")
   full <- readiness_at("Röd", 40, "full",
     present = c("hrv", "sleep", "rhr", "load")
@@ -194,6 +198,7 @@ test_that("full quality leaves the verdict phrased exactly as before", {
 })
 
 test_that("partial quality keeps the verdict but says what is missing", {
+  local_resting_hr()
   d <- as.Date("2026-05-08")
   partial <- readiness_at("Gul", 55, "partial",
     present = c("hrv", "rhr", "load")
@@ -206,6 +211,7 @@ test_that("partial quality keeps the verdict but says what is missing", {
 })
 
 test_that("partial quality still carries the Röd advice", {
+  local_resting_hr()
   # Partial is thin, not untrustworthy — the advice stands.
   d <- as.Date("2026-05-08")
   partial <- readiness_at("Röd", 35, "partial",
@@ -220,6 +226,7 @@ test_that("partial quality still carries the Röd advice", {
 })
 
 test_that("minimal quality withholds the verdict, the score and the advice", {
+  local_resting_hr()
   d <- as.Date("2026-05-08")
   minimal <- readiness_at("Röd", 21, "minimal", present = "load")
   txt <- .day_state_line(quality_summaries(),
@@ -234,6 +241,7 @@ test_that("minimal quality withholds the verdict, the score and the advice", {
 })
 
 test_that("minimal quality keeps the TSB narrative it falls back on", {
+  local_resting_hr()
   d <- as.Date("2026-05-08")
   minimal <- readiness_at("Röd", 21, "minimal", present = "load")
   txt <- .day_state_line(quality_summaries(),
@@ -347,6 +355,7 @@ energy_series <- function(today, n = 40, rest = 1900, workout = 4000,
 }
 
 test_that("day_summary_prose keeps 'Vilodag.' when the workout feed is fresh", {
+  local_resting_hr()
   fresh <- day_freshness(received = 2, workouts = 3)
   expect_true(fresh$ok)
   txt <- day_summary_prose(rest_day_summaries(),
@@ -357,6 +366,7 @@ test_that("day_summary_prose keeps 'Vilodag.' when the workout feed is fresh", {
 })
 
 test_that("a stale metric feed alone does not rewrite a genuine rest day", {
+  local_resting_hr()
   # Metrics degrade the readiness half of the summary, but they say
   # nothing about whether a session happened.
   fr <- day_freshness(received = 24 * 10, workouts = 3)
@@ -445,6 +455,7 @@ test_that("a stale workout flow drops the TSB state line — no advice beside in
 })
 
 test_that("an emptied queue leaves a genuine rest day alone", {
+  local_resting_hr()
   # The distinction is undelivered work *now*, not a flush that
   # recently completed — otherwise every rest day after an import
   # would read as suspect.
@@ -472,9 +483,13 @@ test_that("a genuine rest day still keeps its TSB state line", {
   )
   fresh <- day_freshness(received = 2, workouts = 2)
   expect_true(fresh$flows$workouts$ok)
-  txt <- day_summary_prose(s,
-    date = Sys.Date(),
-    health_daily = tibble::tibble(), freshness = fresh
+  # No health data at all, so the load is computed on the fallback pulse.
+  expect_warning(
+    txt <- day_summary_prose(s,
+      date = Sys.Date(),
+      health_daily = tibble::tibble(), freshness = fresh
+    ),
+    "Vilopuls saknas"
   )
   expect_match(txt, "^Vilodag\\.")
   expect_match(txt, "Låg träningsbelastning") # no dagsform: no push to race
@@ -516,6 +531,7 @@ test_that("day_summary_prose flags a dead workout feed on empty summaries too", 
 })
 
 test_that("day_summary_prose leaves an actual training day untouched", {
+  local_resting_hr()
   # The guard only applies to zero-session days — a stale feed must
   # not rewrite a day that does have sessions.
   s <- tibble::tibble(
@@ -626,6 +642,7 @@ test_that(".day_energy_verdict classifies high, rest and insufficient", {
 })
 
 test_that("an injected verdict does not escape the historical date gate", {
+  local_resting_hr()
   # The gate is unconditional: a supplied freshness list is a test
   # seam, not a way past the invariant that only today is guarded.
   stale <- day_freshness(received = 2, workouts = 24 * 49)
@@ -655,6 +672,7 @@ test_that(".day_freshness_guard never signals when the probe blows up", {
 })
 
 test_that("day_summary_prose returns 'Vilodag.' when no sessions on the date", {
+  local_resting_hr()
   # Sessions exist on other days but not on the requested date.
   s <- tibble::tibble(
     sessionStart = as.POSIXct("2026-05-06 10:00", tz = "UTC"),

@@ -84,14 +84,7 @@ page_health_server <- function(id, data, dates, is_mobile, data_version) {
       }),
       report_fn = shiny::reactive({
         shiny::req(health_daily)
-        health_daily |>
-          dplyr::filter(metric == "heart_rate_variability") |>
-          dplyr::mutate(
-            ln_rmssd = round(log(value), 2),
-            value = round(value, 1)
-          ) |>
-          dplyr::select(date, RMSSD = value, Ln_RMSSD = ln_rmssd) |>
-          dplyr::arrange(dplyr::desc(date))
+        report_metric(data, "hrv", n = Inf)
       }),
       is_mobile = is_mobile
     )

@@ -1275,14 +1275,13 @@ test_that("the weekly line runs on Monday only and only with drinks in it", {
 test_that("the alcohol line is additive, not a context-chain candidate", {
   f <- alcohol_fixture()
   hd <- f$health_daily
-  # A steep HRV downtrend: the context chain has something to say, and
-  # the alcohol line must still appear beside it rather than lose the
-  # single slot. An energy figure is due after every logged evening.
-  window <- hd$metric == "heart_rate_variability" & hd$date > f$on_date - 7
-  hd$value[window] <- seq(60, 40, length.out = sum(window))
+  # The context chain has something to say, and the alcohol line must
+  # still appear beside it rather than lose the single slot. An energy
+  # figure is due after every logged evening.
+  local_mocked_bindings(.insight_acwr_line = function(...) "Kontextrad.")
 
   ctx <- traning:::.insight_context_line(NULL, hd, f$on_date)
-  expect_match(ctx, "HRV sjunkande trend")
+  expect_identical(ctx, "Kontextrad.")
   expect_false(grepl("glas", ctx))
 
   alcohol_line <- traning:::.insight_alcohol_line(f$alcohol, hd, f$on_date)
@@ -1437,15 +1436,12 @@ readiness_summaries <- function(today) {
   )
 }
 
-test_that("the alcohol line follows the verdict and any advice, never splits them", {
-  # The existing context line can carry an imperative ("ta det lugnt
-  # idag"). That belongs to the readiness verdict, and the alcohol line
-  # must not land between the two and be read as part of the advice.
+test_that("the alcohol line follows the verdict and the context line", {
+  # The context line belongs to the readiness verdict, and the alcohol
+  # line must not land between the two.
   today <- as.Date("2026-04-20")
   hd <- readiness_health(today)
-  # Force the HRV-downtrend context line, which is the imperative one.
-  idx <- hd$metric == "heart_rate_variability" & hd$date > today - 7
-  hd$value[idx] <- seq(80, 55, length.out = sum(idx))
+  local_mocked_bindings(.insight_acwr_line = function(...) "Kontextrad.")
 
   dates <- sort(unique(hd$date))
   a <- set_night(fake_nights(dates), today, units = 6, kcal = 422.6)
@@ -1464,14 +1460,9 @@ test_that("the alcohol line follows the verdict and any advice, never splits the
 
   verdict_at <- regexpr("Dagsform", out$prosa, fixed = TRUE)
   alcohol_at <- regexpr("I går:", out$prosa, fixed = TRUE)
-  expect_lt(verdict_at, alcohol_at)
-
-  advice_at <- regexpr("ta det lugnt idag", out$prosa, fixed = TRUE)
-  if (advice_at > 0) {
-    # When the advice fires, the alcohol line sits after it, not between
-    # the verdict and it.
-    expect_lt(advice_at, alcohol_at)
-  }
+  context_at <- regexpr("Kontextrad.", out$prosa, fixed = TRUE)
+  expect_lt(verdict_at, context_at)
+  expect_lt(context_at, alcohol_at)
 })
 
 # --- Reports -----------------------------------------------------------------

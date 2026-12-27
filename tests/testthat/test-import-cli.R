@@ -365,3 +365,14 @@ test_that("--import reports a rename as a rename, not as an import", {
   expect_equal(nrow(after$summaries), 1)
   expect_equal(basename(after$summaries$file), "renamed.tcx")
 })
+
+test_that("--import says so when the only new Apple Watch file is unreadable", {
+  tmp <- withr::local_tempdir()
+  setup_swap_cache(tmp)
+  run_cli_import(tmp)
+  hae_dir <- file.path(tmp, "kristian", "health_export", "workouts")
+  dir.create(hae_dir, recursive = TRUE)
+  writeLines("{\"data\": ", file.path(hae_dir, "broken.json"))
+
+  expect_match(run_cli_import(tmp), "HAE-workouts: 1 fil\\(er\\) gick inte att läsa")
+})

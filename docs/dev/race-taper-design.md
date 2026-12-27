@@ -119,7 +119,8 @@ Four components, each producing a 0–100 sub-score:
 3. **HRV stability (autonomic)** — compare 7-day mean HRV against the
    28-day mean (or as many days as the cache holds — the actual
    baseline-window length is surfaced in the component output and the
-   prose). Scoring is a *linear ramp* between 100 at "good" and 0 at
+   prose), within the HRV measure in use now (`hrv-definition.md`).
+   Scoring is a *linear ramp* between 100 at "good" and 0 at
    "bad" (see `.score_stability()`):
    - ≥ -0.5 ms (within band or rising): 100.
    - ≤ -3 ms (well below): 0.

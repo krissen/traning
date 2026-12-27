@@ -26,7 +26,9 @@
     "e01f5fa7cfdbbed5ef6be22068d4805095f04caa78078d98290d68227b0348db"
 )
 
-.VALID_DOCTOR_CHECKS <- c("packages", "services", "configs", "freshness")
+.VALID_DOCTOR_CHECKS <- c(
+  "packages", "services", "configs", "freshness", "recordings"
+)
 
 # --- Built-tag parsing ---------------------------------------------------
 
@@ -439,6 +441,47 @@ check_data_freshness <- function(health_daily = NULL,
   )
 }
 
+# Recordings on the wrong session raise no error anywhere: the zones and the
+# decoupling are simply another session's. Measured on the files themselves,
+# since my_dbs_load() corrects what it hands out.
+check_recordings <- function(data_dir = Sys.getenv("TRANING_DATA")) {
+  pairing <- tryCatch(
+    .measure_myruns_pairing(file.path(data_dir, "cache")),
+    error = function(e) conditionMessage(e)
+  )
+  if (!is.list(pairing)) {
+    # Could not be measured: warn, as the freshness check does.
+    return(.check_result(
+      "recordings", "warn",
+      paste(c("Workout cache could not be read", pairing), collapse = ": ")
+    ))
+  }
+  details <- pairing[c(
+    "n_runs", "n_paired", "n_mispaired", "n_rows_without_run"
+  )]
+  if (pairing$n_mispaired > 0) {
+    return(.check_result(
+      "recordings", "fail",
+      sprintf(
+        paste(
+          "%d of %d recordings sit on the wrong session.",
+          "Run scripts/myruns_pairing.R --apply."
+        ),
+        pairing$n_mispaired, pairing$n_runs
+      ),
+      details
+    ))
+  }
+  .check_result(
+    "recordings", "ok",
+    sprintf(
+      "All %d recordings sit on their own session (%d Garmin sessions have none).",
+      pairing$n_runs, pairing$n_rows_without_run
+    ),
+    details
+  )
+}
+
 # --- Orchestration -------------------------------------------------------
 
 doctor_run <- function(checks = .VALID_DOCTOR_CHECKS,
@@ -454,6 +497,7 @@ doctor_run <- function(checks = .VALID_DOCTOR_CHECKS,
                        freshness_status_payload = NULL,
                        freshness_status_fetch = .receiver_status,
                        freshness_args = list(),
+                       data_dir = Sys.getenv("TRANING_DATA"),
                        now = Sys.time()) {
   invalid <- setdiff(checks, .VALID_DOCTOR_CHECKS)
   if (length(invalid) > 0L) {
@@ -491,6 +535,9 @@ doctor_run <- function(checks = .VALID_DOCTOR_CHECKS,
       ),
       freshness_args
     ))
+  }
+  if ("recordings" %in% checks) {
+    results$recordings <- check_recordings(data_dir)
   }
 
   statuses <- vapply(results, `[[`, character(1), "status")

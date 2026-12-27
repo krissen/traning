@@ -85,7 +85,7 @@ test_that("the whole morning push keeps the same invariants", {
   today <- as.Date("2026-05-11")
   hd <- tibble::tibble(
     metric = "heart_rate_variability", date = today - (6:0),
-    value = 70:64, source = "AW" # downtrend, so the HRV line can speak
+    value = 70:64, source = "AW"
   )
   s <- tibble::tibble(
     sessionStart = as.POSIXct("2026-05-09 10:00", tz = "UTC"),
@@ -107,11 +107,12 @@ test_that("the whole morning push keeps the same invariants", {
           row = data.frame(
             date = today, readiness_status = x$status, readiness_score = 55,
             data_quality = x$quality, sleep_total = 6, resting_hr = 55,
-            rhr_deviation = 0, hrv_score = 50, sleep_score = 50,
+            rhr_deviation = 0, hrv_ms = 64, hrv_7d = 60, hrv_base = 67,
+            hrv_low = 62, hrv_high = 72, hrv_score = 50, sleep_score = 50,
             rhr_score = 50, trimp_score = 50, tsb = 12,
             load_flag = x$load_flag, trimp_yesterday = 156, atl = 55
           ),
-          hrv_ms = 64, hrv_ms_7d = 67, hrv_ms_7d_sd = 2, sleep_7d = 7
+          sleep_7d = 7
         )
       }
     )
