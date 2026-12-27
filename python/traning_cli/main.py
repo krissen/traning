@@ -364,7 +364,7 @@ def _commit_data(data_dir, n: int) -> None:
     )
     if committed:
         log.info("Committed %d new activities to data repo", n)
-    else:
+    elif committed is False:
         log.debug("No new Garmin activities to commit")
 
 

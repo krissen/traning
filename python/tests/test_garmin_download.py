@@ -293,3 +293,14 @@ def test_download_killed_midway_leaves_no_summary(gc_tc_dirs):
         dl._download_activity(Killed(), ACTIVITY, gc_dir, tc_dir)
 
     assert dl.get_existing_activity_ids(gc_dir) == set()
+
+
+def test_activity_list_raises_when_rate_limited_out(monkeypatch):
+    monkeypatch.setattr(dl.time, "sleep", lambda _s: None)
+
+    class Limited:
+        def get_activities(self, start, limit):
+            raise RuntimeError("429 Too Many Requests")
+
+    with pytest.raises(RuntimeError, match="rate limit"):
+        dl._fetch_activity_list(Limited(), 0, 100)

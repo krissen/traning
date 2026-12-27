@@ -233,8 +233,8 @@ def _fetch_activity_list(client: Garmin, start: int, limit: int) -> list[dict]:
                 time.sleep(delay)
             else:
                 raise
-    log.error("Max retries exceeded fetching activity list at offset %d", start)
-    return []
+    # An empty list would read as "no new activities".
+    raise RuntimeError(f"Garmin rate limit: gave up fetching activities at offset {start}")
 
 
 def _notify_giveup(activity_id: int, activity: dict, attempts: int) -> None:

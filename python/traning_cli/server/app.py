@@ -857,12 +857,17 @@ def create_app() -> FastAPI:
                 / "bin"
                 / "traning"
             )
-            result = subprocess.run(
-                [str(traning_bin), "fetch", "garmin"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
+            try:
+                result = subprocess.run(
+                    [str(traning_bin), "fetch", "garmin"],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+            except subprocess.TimeoutExpired:
+                log.warning("Garmin fetch timed out")
+                _notify_garmin("Garmin-hämtning: timeout efter 2 min")
+                return
             log.info("Garmin fetch: %s", result.stdout.strip())
             if result.returncode != 0:
                 log.warning("Garmin fetch stderr: %s", result.stderr.strip())

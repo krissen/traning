@@ -12,6 +12,7 @@ attribute with a built FastAPI instance.
 """
 
 import importlib
+import subprocess
 from datetime import UTC, datetime
 
 import pytest
@@ -354,3 +355,21 @@ def test_push_is_logged_once(client, caplog):
     with caplog.at_level("INFO", logger=app_mod.log.name):
         client.post("/v1/health", json=body, headers=HEADERS)
     assert caplog.text.count("/v1/health push from") == 1
+
+
+@pytest.mark.parametrize(("outcome", "expected"), [("timeout", "timeout"), (1, "MISSLYCKADES")])
+def test_failed_manual_garmin_fetch_is_notified(client, monkeypatch, outcome, expected):
+    sent = []
+
+    def run(cmd, **kw):
+        if outcome == "timeout":
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return subprocess.CompletedProcess(cmd, outcome, "", "auth")
+
+    monkeypatch.setattr(app_mod.subprocess, "run", run)
+    monkeypatch.setattr(app_mod, "notify", lambda t, m: sent.append(m) or True)
+    monkeypatch.setattr(app_mod, "log_notification", lambda *a: None)
+
+    client.post("/v1/trigger/garmin", headers=HEADERS)
+
+    assert len(sent) == 1 and expected in sent[0]

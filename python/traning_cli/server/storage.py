@@ -775,10 +775,11 @@ def save_workout_push(payload: dict, data_dir: Path | None = None) -> int:
 
 def commit_health_data(
     data_dir: Path | None = None, n_metrics: int = 0, n_workouts: int = 0
-) -> bool:
+) -> bool | None:
     """Git add + commit new health metric files.
 
-    Returns True if commit succeeded.
+    Returns True if a commit was made, False if there was nothing new and
+    None if git failed.
     """
     if data_dir is None:
         data_dir = get_data_dir()
@@ -801,6 +802,6 @@ def commit_health_data(
     )
     if committed:
         log.info("Committed health data: %s", desc)
-    else:
+    elif committed is False:
         log.info("No new health data to commit")
     return committed
