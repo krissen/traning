@@ -696,7 +696,8 @@ def check_datesum(page, periods):
         bars = page.evaluate(READ_CHART, "progress-datesum")
         report = period["table"]
         good &= same_report(got, report)
-        good &= same_values(bars[0] if bars else [], rows_of(period["bars"]), 1e-5)
+        # A month of "Allt" sums hundreds of rounded distances.
+        good &= same_values(bars[0] if bars else [], rows_of(period["bars"]), 1e-4)
     return bool(good)
 
 
