@@ -1120,10 +1120,8 @@ import_health_export <- function(path = NULL, cache_path = NULL,
   }
 
   # HRV is not taken from one file at a time: a night spans two of them and
-  # needs the sleep times. It is computed at the end, from all of them.
-  touches_nights <- any(
-    new_data$metric %in% c(.hrv_metrics, "sleep_sleepStart")
-  )
+  # needs the sleep times. It is computed at the end, from all of them, also
+  # when no HRV came in: a night can have ended since the last import.
   without_hrv <- function(d) {
     if (nrow(d) == 0) d else d[!d$metric %in% .hrv_metrics, ]
   }
@@ -1170,7 +1168,7 @@ import_health_export <- function(path = NULL, cache_path = NULL,
     cat("Filtrerade bort", n_dropped, "rader (oanv\u00e4nda metrics)\n")
   }
   health_daily <- health_daily[keep, ]
-  if (touches_nights && nzchar(Sys.getenv("TRANING_DATA"))) {
+  if (nzchar(Sys.getenv("TRANING_DATA"))) {
     health_daily <- .with_hrv_nights(health_daily)
   }
 

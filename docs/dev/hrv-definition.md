@@ -11,7 +11,7 @@ Decided by the product owner 2026-12-27. The sources are read and quoted in `res
 ## Definition
 
 1. The window runs from falling asleep to waking in the night's sleep record. A night belongs to the date of the morning. One record is used per night, the best source that saw at least half of the longest sleep.
-2. A night without a sleep record uses 01:00 to 05:00, once 05:00 has passed.
+2. A night without a sleep record uses 01:00 to 05:00, once the clock has passed 05:00.
 3. Exports before the watch change added the day's mean as a sample at 00:00:00. It is removed.
 4. The week is the last 7 days and needs 4 nights. The baseline is the 42 days before that week and needs 14 nights. The normal zone is the baseline mean plus or minus 0.5 SD of ln(ms).
 5. The score is 50 at the lower edge of the zone, 75 at the baseline and 100 at the upper edge. HRV is flagged below the zone.

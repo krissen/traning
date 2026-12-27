@@ -105,10 +105,11 @@
 #'
 #' @param samples Output of \code{.read_hrv_samples()}.
 #' @param windows Output of \code{.sleep_windows()}.
+#' @param now The time of the import.
 #' @return Tibble with \code{date}, \code{value} (ms, the exponential of the
 #'   mean) and \code{source}.
 #' @keywords internal
-.hrv_night_values <- function(samples, windows) {
+.hrv_night_values <- function(samples, windows, now = Sys.time()) {
   unrecorded <- unique(as.Date(format(samples$at, "%Y-%m-%d")))
   unrecorded <- as.Date(setdiff(unrecorded, windows$date))
   clock <- tibble::tibble(
@@ -116,7 +117,7 @@
     from = .clock_time(unrecorded, rep(1, length(unrecorded))),
     to = .clock_time(unrecorded, rep(5, length(unrecorded)))
   )
-  clock <- clock[clock$to < max(samples$at, as.POSIXct(0)), ]
+  clock <- clock[clock$to <= now, ]
   dplyr::inner_join(
     samples, dplyr::bind_rows(windows, clock),
     by = dplyr::join_by(dplyr::between("at", "from", "to"))

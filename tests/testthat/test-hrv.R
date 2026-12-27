@@ -19,8 +19,8 @@
 }
 
 # The night values of one directory of files.
-.nights <- function(dir, sleep) {
-  v <- .hrv_night_values(.read_hrv_samples(dir), .sleep_windows(sleep))
+.nights <- function(dir, sleep, ...) {
+  v <- .hrv_night_values(.read_hrv_samples(dir), .sleep_windows(sleep), ...)
   stats::setNames(round(v$value, 1), v$date)
 }
 
@@ -58,8 +58,16 @@ test_that("a night without sleep data uses 01-05 once it has passed", {
     paste("2026-11-05", c("00:30:00", "02:00:00", "04:00:00", "06:00:00"), "+0100"),
     c(500, 40, 90, 500)
   )
+  # The last measurement of all is from before 05:00.
   .hrv_file(dir, "2026-11-06", "2026-11-06 02:00:00 +0100", 40)
-  expect_identical(.nights(dir, .no_sleep), c("2026-11-05" = 60))
+  at <- function(time) as.POSIXct(paste("2026-11-06", time), tz = .hrv_tz)
+  expect_identical(
+    .nights(dir, .no_sleep, now = at("04:30")), c("2026-11-05" = 60)
+  )
+  both <- c("2026-11-05" = 60, "2026-11-06" = 40)
+  expect_identical(.nights(dir, .no_sleep, now = at("08:00")), both)
+  # Long afterwards, when nothing more was ever measured.
+  expect_identical(.nights(dir, .no_sleep), both)
 })
 
 test_that("the nights when the clocks change keep their clock times", {
