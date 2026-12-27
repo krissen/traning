@@ -1714,13 +1714,8 @@ health_insight_delta <- function(before, after) {
   }
   if (name == "load") {
     sign_str <- if (!is.na(c$value) && c$value > 0) "+" else ""
-    meaning <- if (c$value > 5) {
-      "l\u00e4ttare period \u00e4n vanligt"
-    } else if (c$value < -5) {
-      "tyngre period \u00e4n vanligt"
-    } else {
-      "i balans"
-    }
+    # The same bands and words as the notifications.
+    meaning <- tolower(.tsb_band(c$value)$short)
     return(paste0(
       "tr\u00e4ningsbalans (", sign_str, val_str, ", ", meaning, ")"
     ))
