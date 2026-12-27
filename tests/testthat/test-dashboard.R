@@ -22,6 +22,7 @@ dashboard_dir <- function(summaries, health_daily, env = parent.frame()) {
 }
 
 test_that("build_dashboard writes the three files with the expected content", {
+  withr::local_envvar(HR_MAX = "185")
   dates <- seq(Sys.Date() - 40, Sys.Date() - 1, by = "day")
   summaries <- data.frame(
     sessionStart = as.POSIXct(paste(dates, "12:00:00")),

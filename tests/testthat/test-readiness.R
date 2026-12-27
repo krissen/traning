@@ -247,6 +247,7 @@ test_that("compute_readiness(pmc=) returns identical results to the default path
 })
 
 test_that("compute_readiness works when a metric has no data at all", {
+  withr::local_envvar(HR_MAX = "185")
   dates <- seq(Sys.Date() - 20, Sys.Date() - 1, by = "day")
   health_daily <- data.frame(
     date = dates, metric = "resting_heart_rate", value = 50, source = "test"
