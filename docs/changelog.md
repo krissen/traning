@@ -1,5 +1,12 @@
 # tRäning — Changelog
 
+## 2026-12-27 — Ny dashboard, flikarna Hälsa och Prestation
+
+- **Hälsa i den nya sidan.** Dagsformen med samma text som notisen, beredskap i fyra paneler, vilopuls, HRV, sömn och VO2max, med klockbyten utmärkta. Fliken ritas på 0,4 s mot 3,6 s i Shiny.
+- **HRV visas som två mått.** SDNN före 26 september och RMSSD efter ritas som skilda linjer, och nätter som inte kan bedömas är gråmarkerade med förklaring.
+- **Prestation i den nya sidan.** Efficiency Factor, Heart Rate Efficiency, aerob decoupling, pulszoner och recovery HR per sport. Fliken ritas på 0,2 s mot 2,7 s i Shiny.
+- **Översikten räknar om efter en uppdatering av koden.** Sparade nyckeltal från en äldre version används inte längre.
+
 ## 2026-12-27 — HRV-grafen ritas igen
 
 - **HRV-grafen kraschade när perioden innehöll ett klockbyte.** Felet kom med omläggningen av HRV samma dag och gällde Shiny-appens hälsoflik.
