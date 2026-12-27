@@ -227,7 +227,8 @@ Slices 1 and 2 are built. Measured on the laptop with slice 2: `--dashboard` tak
 ### Differences from Shiny
 
 - The PMC chart takes its TSB bands and their names from `.tsb_band()`, as the KPI card and the notifications do: four bands, against the five zones and other names of `fetch.plot.pmc`.
-- The ACWR zones are labelled background bands; the line is not coloured by zone.
+- The ACWR zones are labelled background bands; the line is not coloured by zone. Their words are those of the notification line (mindre än, som, mer än, klart mer än vanligt), not Shiny's Underbelastning, Optimalt, Varning and Överbelastning, which are injury thresholds not validated for recreational running. A line under the chart says so.
+- The CTL, TSB and ACWR cards say that they cover all sports and open the Träning tab with that sport choice, so that card and chart show the same number. The chart titles name the sport and, for ACWR, the unit.
 - A window without data says so in place of the chart, also where Shiny draws empty axes or an R error.
 - Tables have 15 rows a page as in Shiny but cannot be sorted by column, and numbers have a decimal comma.
 

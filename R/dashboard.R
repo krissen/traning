@@ -204,6 +204,15 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
   )
 }
 
+# The limits and words of the ACWR line in the notifications
+# (.insight_acwr_line, which holds them as literals; a test keeps the two equal).
+.ACWR_BANDS <- list(
+  list(low = 0, high = 0.8, label = "mindre än vanligt"),
+  list(low = 0.8, high = 1.3, label = "som vanligt"),
+  list(low = 1.3, high = 1.5, label = "mer än vanligt"),
+  list(low = 1.5, high = 10, label = "klart mer än vanligt")
+)
+
 # Träning, one file per sport: the whole history, rounded like report_pmc(),
 # report_acwr() and report_monotony(). The browser applies the date range.
 .dashboard_sport <- function(sport, summaries, health_daily) {
@@ -234,6 +243,7 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     ),
     acwr = list(
       mode = attr(acwr, "mode"),
+      bands = .ACWR_BANDS,
       date = dates(acwr$date),
       day = num(acwr$daily_load, 1),
       week = num(acwr$weekly_load, 1),

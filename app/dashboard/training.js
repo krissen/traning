@@ -69,11 +69,7 @@ function drawAcwr(acwr, range, palette) {
   const shown = daily(acwr.date, range).filter((i) => acwr.acwr[i] != null);
   const points = (values) => shown.map((i) => [acwr.date[i], values[i]]);
   const load = acwr.mode === 'trimp' ? 'Veckobelastning (TRIMP)' : 'Veckokilometer';
-  // Zone limits of fetch.plot.acwr().
-  const zones = [
-    [0, 0.8, 'orange', 'Underbelastning'], [0.8, 1.3, 'green', 'Optimalt'],
-    [1.3, 1.5, 'yellow', 'Varning'], [1.5, 10, 'red', 'Överbelastning'],
-  ];
+  const shade = ['orange', 'green', 'yellow', 'red'];
   draw('training-acwr', shown, panels(['ACWR', load], [
     {
       name: 'ACWR',
@@ -86,8 +82,8 @@ function drawAcwr(acwr, range, palette) {
       markArea: {
         silent: true,
         label: { position: 'insideTopLeft', fontSize: 10, color: palette.text_dark },
-        data: zones.map(([low, high, name, text]) => [
-          { yAxis: low, name: text, itemStyle: { color: palette.traffic_bg[name], opacity: 0.1 } },
+        data: acwr.bands.map(({ low, high, label }, i) => [
+          { yAxis: low, name: label, itemStyle: { color: palette.traffic_bg[shade[i]], opacity: 0.1 } },
           { yAxis: high },
         ]),
       },
@@ -184,7 +180,10 @@ function layout(view) {
       note('TSB-trösklar är coaching-heuristik, ej validerade för motionslöpning.'),
       dataTable('training-pmc-data', [['Datum'], ['TRIMP', 1], ['CTL', 1], ['ATL', 1], ['TSB', 1]]),
     ]),
-    chartCard('training-acwr', 'ACWR (Belastningskvot)', [element('details', { id: 'training-acwr-data' })]),
+    chartCard('training-acwr', 'ACWR (Belastningskvot)', [
+      note('ACWR-gränserna är coaching-heuristik, ej validerade för motionslöpning.'),
+      element('details', { id: 'training-acwr-data' }),
+    ]),
     chartCard('training-monotony', 'Monotoni & Strain', [
       dataTable('training-monotony-data',
         [['Datum'], ['Km/dag', 1], ['Km/vecka', 1], ['Monotoni', 2], ['Belastning', 1]]),
@@ -211,6 +210,13 @@ export function renderTraining(view, data, { range, palette }) {
   acwrData.open = previous.open;
   previous.replaceWith(acwrData);
   document.getElementById('training-scope').textContent = pmc.scope;
+  // The same name can stand for two numbers, so the titles say which sport.
+  const sport = document.getElementById('sport').selectedOptions[0].text;
+  const title = (id, text) => {
+    document.getElementById(id).parentElement.querySelector('h2').textContent = `${text}: ${sport}`;
+  };
+  title('training-pmc', 'PMC (Fitness / Trötthet / Form)');
+  title('training-acwr', `ACWR (Belastningskvot, ${unit})`);
 
   // One card per frame, so the first is visible before the last is drawn.
   const turn = ++latest;

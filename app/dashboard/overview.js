@@ -10,11 +10,14 @@ function layout(view, data) {
   const cards = data.kpi.map((card) => element('a', {
     className: `kpi ${card.status}`,
     id: `overview-vb_${card.id}`,
-    href: TRAINING_CARDS.includes(card.id) ? '#tab=training' : '/',
+    href: TRAINING_CARDS.includes(card.id) ? '#tab=training&sport=all' : '/',
     title: TRAINING_CARDS.includes(card.id)
       ? 'Öppna Träning'
       : `Öppna detaljvy för ${card.title} i den gamla appen`,
-  }, [element('span', { textContent: card.title }), element('strong', { textContent: card.value })]));
+  }, [element('span', {
+    // These three cover all sports; the training tab has them per sport too.
+    textContent: TRAINING_CARDS.includes(card.id) ? `${card.title}, alla sporter` : card.title,
+  }), element('strong', { textContent: card.value })]));
 
   const rows = data.runs.map((run) => element('tr', {}, RUN_COLUMNS.map(
     (column) => element('td', { textContent: run[column] ?? '—' }),

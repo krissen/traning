@@ -71,6 +71,18 @@ test_that("build_dashboard writes the data files with the expected content", {
   expect_identical(swim$pmc$date, list())
   expect_identical(swim$monotony$strain, list())
   expect_identical(swim$runs$pace, list())
+  # The three training cards show the latest day of the all-sports series.
+  all <- read_sport("all")
+  kpi <- jsonlite::fromJSON(file.path(out, "overview.json"))$kpi
+  today <- function(x) x[[length(x)]]
+  expect_equal(
+    kpi$value[kpi$id == "acwr"],
+    fmt_dec_sv(today(all$acwr$acwr), digits = 2)
+  )
+  expect_equal(
+    kpi$value[kpi$id == "ctl"],
+    as.character(round(today(all$pmc$ctl)))
+  )
   overview <- jsonlite::fromJSON(file.path(out, "overview.json"))
   expect_equal(
     overview$kpi$id, c("readiness", "weekly_km", "ctl", "tsb", "acwr")
@@ -141,4 +153,24 @@ test_that("a rebuild after a source change recomputes the overview metrics", {
   )
   suppressMessages(build_dashboard(root))
   expect_identical(forced, c(FALSE, TRUE))
+})
+
+test_that("the ACWR bands of the chart are those of the notification line", {
+  today <- Sys.Date()
+  line <- function(ratio) {
+    testthat::local_mocked_bindings(
+      compute_acwr = function(...) data.frame(date = today, acwr = ratio)
+    )
+    .insight_acwr_line(data.frame(x = 1), today)
+  }
+  words <- function(ratio) gsub("^.*snittet(, )?|\\.$", "", line(ratio))
+  high <- .ACWR_BANDS[[3]]
+  top <- .ACWR_BANDS[[4]]
+  expect_equal(words(high$low + 0.01), high$label)
+  expect_equal(words(top$low + 0.01), top$label)
+  expect_equal(words(top$low), high$label)
+  expect_null(line(high$low))
+  # Below the lower limit the line states the figure without a word.
+  expect_equal(words(.ACWR_BANDS[[1]]$high - 0.01), "")
+  expect_null(line(.ACWR_BANDS[[1]]$high))
 })
