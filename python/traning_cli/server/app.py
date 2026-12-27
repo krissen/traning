@@ -117,6 +117,11 @@ def _compose_garmin_message(import_summary: str, insight: str) -> str:
     return f"{import_summary} {insight}"
 
 
+def _notify_garmin(message: str) -> None:
+    sent = notify("tRäning", message)
+    log_notification("garmin", "tRäning", message, sent)
+
+
 _import_lock = threading.Lock()
 
 
@@ -861,6 +866,8 @@ def create_app() -> FastAPI:
             log.info("Garmin fetch: %s", result.stdout.strip())
             if result.returncode != 0:
                 log.warning("Garmin fetch stderr: %s", result.stderr.strip())
+                _notify_garmin("Garmin-hämtning: MISSLYCKADES")
+                return
 
             # No new activities → no notification, no re-import needed.
             if "fetched 0" in result.stdout:
@@ -868,16 +875,13 @@ def create_app() -> FastAPI:
 
             import_summary, import_error = _run_import_garmin()
             if import_error:
-                msg = f"Garmin import: {import_error}"
-                sent = notify("tRäning", msg)
-                log_notification("garmin", "tRäning", msg, sent)
+                _notify_garmin(f"Garmin import: {import_error}")
                 return
 
             insight = _run_insight_garmin()
             msg = _compose_garmin_message(import_summary, insight)
             if msg:
-                sent = notify("tRäning", msg)
-                log_notification("garmin", "tRäning", msg, sent)
+                _notify_garmin(msg)
 
         background_tasks.add_task(_run_fetch)
         return {"status": "ok", "message": "Garmin fetch triggered"}

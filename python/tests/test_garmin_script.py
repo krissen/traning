@@ -1,0 +1,43 @@
+"""scripts/garmin_fetch_import.sh must fail loudly and stay quiet about it."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "garmin_fetch_import.sh"
+
+
+def _stub(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    ("fetch", "r_import", "code", "notified"),
+    [
+        ("echo 'Error: Authentication failed'; exit 1", "exit 0", 1, False),
+        ("echo 'Done — fetched 1 new activities'", "echo boom; exit 1", 1, False),
+        ("echo 'Done — fetched 0 new activities'", "exit 1", 0, False),
+        ("echo 'Done — fetched 1 new activities'", "echo nothing", 0, True),
+    ],
+)
+def test_exit_code_and_notification(tmp_path, fetch, r_import, code, notified):
+    script = tmp_path / "scripts" / SCRIPT.name
+    script.parent.mkdir()
+    shutil.copy(SCRIPT, script)
+    venv = tmp_path / "python" / ".venv" / "bin"
+    _stub(venv / "traning", fetch)
+    _stub(venv / "python", f"echo called >> {tmp_path}/notified")
+    _stub(tmp_path / "bin" / "Rscript", r_import)
+
+    result = subprocess.run(
+        ["bash", str(script)],
+        env={"PATH": f"{tmp_path}/bin:/usr/bin:/bin"},
+        capture_output=True,
+    )
+
+    assert result.returncode == code
+    assert (tmp_path / "notified").exists() is notified
