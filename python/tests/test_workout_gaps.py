@@ -201,3 +201,14 @@ def test_failed_fetch_leaves_the_day_open(receiver, traning_data_dir, monkeypatc
     with pytest.raises(RuntimeError, match="expected one workout"):
         missing_workouts.fill_gaps(receiver, "t", [], echo=lambda s: None)
     assert receiver.lost_days() == [D]
+
+
+def test_undelivered_closing_push_is_retried(tmp_path, outbox, monkeypatch):
+    state_file = tmp_path / gap_nag.STATE_FILENAME
+    state_file.write_text('{"open": true}')
+    _ledger(tmp_path, date(2026, 1, 1), covered=[date(2026, 1, 1)])
+    monkeypatch.setattr(gap_nag, "notify", lambda t, m: False)
+
+    gap_nag.run(tmp_path, datetime(2026, 1, 2, 12))
+
+    assert state_file.exists()
