@@ -8,7 +8,7 @@ copy, serves it with the receiver and reads the drawn page in Chromium. The
 reference is scripts/dashboard_reference.R on the same copy. Exit 1 on any
 mismatch. Needs playwright; the receiver runs from python/.venv.
 
-Only Översikt exists so far; a new tab adds its cells here.
+Översikt and Träning exist so far; a new tab adds its cells here.
 """
 
 import argparse
@@ -16,6 +16,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from datetime import date, timedelta
 from pathlib import Path
 
 from measure_app_perf import ROOT, data_copy, r_env, start_app, stop
@@ -49,6 +50,145 @@ READ_PAGE = """() => {
 }"""
 
 
+TRAINING = [
+    "pmc_table",
+    "pmc_chart",
+    "acwr_table",
+    "acwr_chart",
+    "mono_table",
+    "mono_chart",
+    "pace",
+]
+
+READ_TRAINING = """() => {
+  const chart = (id) => {
+    const node = document.getElementById(id);
+    if (node.hidden) return {};
+    return Object.fromEntries(echarts.getInstanceByDom(node).getOption().series.map(
+      (s) => [s.name, s.data.map((p) => p.value ?? p).filter((p) => p[1] != null)]));
+  };
+  const table = (id) => {
+    const node = document.getElementById(id);
+    return {
+      head: [...node.querySelectorAll('th')].map((e) => e.textContent),
+      rows: node.rows,
+      page: [...node.querySelectorAll('tbody tr')].map((tr) => [...tr.cells].map((td) => td.textContent)),
+    };
+  };
+  return {
+    pmc_table: table('training-pmc-data'),
+    acwr_table: table('training-acwr-data'),
+    mono_table: table('training-monotony-data'),
+    pmc_chart: chart('training-pmc'),
+    acwr_chart: chart('training-acwr'),
+    mono_chart: chart('training-monotony'),
+    pace: chart('training-pace_week_delta')['Δ mediantempo'] ?? [],
+  };
+}"""
+
+DECIMALS = {
+    "TRIMP": 1,
+    "CTL": 1,
+    "ATL": 1,
+    "TSB": 1,
+    "Km/dag": 1,
+    "Km/vecka": 1,
+    "TRIMP/dag": 1,
+    "TRIMP/vecka": 1,
+    "ACWR": 2,
+    "Monotoni": 2,
+    "Belastning": 1,
+}
+
+
+def same_values(shown, expected, tolerance=1e-6):
+    """Two lists of rows: equal texts, numbers within the tolerance."""
+    return len(shown) == len(expected) and all(
+        len(a) == len(b)
+        and all(
+            x == y if x is None or y is None or isinstance(x, str) else abs(x - y) <= tolerance
+            for x, y in zip(a, b, strict=True)
+        )
+        for a, b in zip(shown, expected, strict=True)
+    )
+
+
+def same_table(table, report):
+    """Headers, every row, and the text of the first page."""
+    head = list(report)
+    rows = [list(row) for row in zip(*report.values(), strict=True)]
+    text = [
+        [
+            "—" if v is None else v if h == "Datum" else f"{v:.{DECIMALS[h]}f}".replace(".", ",")
+            for h, v in zip(head, row, strict=True)
+        ]
+        for row in rows[:15]
+    ]
+    return table["head"] == head and same_values(table["rows"], rows) and table["page"] == text
+
+
+def points(report, window, column, keep=None):
+    """[date, value] of the days in the window, oldest first, as a chart draws them."""
+    low, high = window
+    return [
+        [day, value]
+        for i, (day, value) in enumerate(zip(report["Datum"], report[column], strict=True))
+        if value is not None
+        and (low is None or day >= low)
+        and (high is None or day <= high)
+        and (keep is None or keep(i, day))
+    ][::-1]
+
+
+def check_training(got, expected, full, band, window):
+    """One result per name in TRAINING."""
+    pmc, acwr, mono = full["pmc"], full["acwr"], full["monotony"]
+    bands = {
+        "Låg belastning": "low",
+        "I balans": "balance",
+        "Tyngre period": "heavy",
+        "Djup belastning": "deep",
+    }
+    shown = got["pmc_chart"]
+    pmc_series = {
+        "Fitness (CTL)": points(pmc, window, "CTL"),
+        "Trötthet (ATL)": points(pmc, window, "ATL"),
+        "TRIMP": points(pmc, window, "TRIMP"),
+        **{
+            name: points(pmc, window, "TSB", lambda _, day, key=key: band[day] == key)
+            for name, key in bands.items()
+        },
+    }
+    ratio = lambda i, _: acwr["ACWR"][i] is not None  # noqa: E731
+    unit = "TRIMP" if "TRIMP/vecka" in acwr else "Km"
+    load = "Veckobelastning (TRIMP)" if unit == "TRIMP" else "Veckokilometer"
+    acwr_series = {
+        "ACWR": points(acwr, window, "ACWR"),
+        load: points(acwr, window, f"{unit}/vecka", ratio),
+    }
+    mono_series = {
+        "Monotoni": points(mono, window, "Monotoni"),
+        "Belastning": points(mono, window, "Belastning"),
+    }
+
+    def same_chart(shown, series, has_rows):
+        if not has_rows:
+            return not shown
+        return all(same_values(shown.get(name, []), values) for name, values in series.items())
+
+    pace = expected["pace"]
+    return [
+        same_table(got["pmc_table"], expected["pmc"]),
+        same_chart(shown, pmc_series, pmc_series["TRIMP"]),
+        same_table(got["acwr_table"], expected["acwr"]),
+        same_chart(got["acwr_chart"], acwr_series, acwr_series["ACWR"]),
+        same_table(got["mono_table"], expected["monotony"]),
+        # A range with days but no monotony still draws the panel.
+        same_chart(got["mono_chart"], mono_series, points(mono, window, "Km/dag")),
+        same_values(got["pace"], [list(r) for r in zip(*pace.values(), strict=True)], 1e-4),
+    ]
+
+
 def same_series(shown, expected, decimals):
     """Dates equal, values equal once the page value is rounded like the report."""
     return len(shown) == len(expected) and all(
@@ -71,16 +211,62 @@ def same_runs(shown, expected):
     )
 
 
-def show(page, **state):
-    """Set the URL state and wait until the second chart has been drawn again."""
-    hash_ = "&".join(f"{k}={v}" for k, v in {"tab": "overview", **state}.items())
+def show(page, tab="overview", **state):
+    """Set the URL state and wait until the last chart of the tab is drawn again."""
+    last = {"overview": "overview-mini_volume", "training": "training-pace_week_delta"}[tab]
+    hash_ = "&".join(f"{k}={v}" for k, v in {"tab": tab, **state}.items())
     before = page.evaluate("window.__perf.length")
     if page.evaluate("location.hash.slice(1)") == hash_:
         return
     page.evaluate("h => { location.hash = h }", hash_)
     page.wait_for_function(
-        "n => window.__perf.slice(n).some((e) => e.name === 'overview-mini_volume')", arg=before
+        "([n, last]) => window.__perf.slice(n).some((e) => e.name === last)", arg=[before, last]
     )
+
+
+def window_of(case):
+    """The ISO dates of a case, as mod_date_preset.R computes them."""
+    days = {"7d": 7, "4w": 28, "6w": 42, "3m": 90, "6m": 182, "12m": 365, "2y": 730, "5y": 1826}
+    today = date.today()
+    name = case["name"]
+    if name == "all":
+        return None, None
+    if name == "ytd":
+        return f"{today.year}-01-01", today.isoformat()
+    if name in days:
+        return (today - timedelta(days=days[name])).isoformat(), today.isoformat()
+    return case["from"], case["to"]
+
+
+def compare_training(page, cases, ref, sports):
+    failed = 0
+    print(f"\n{'window':<34}" + "".join(f"{c:>11}" for c in TRAINING) + f"{'pmc rows':>10}")
+    for index, case in enumerate(cases):
+        ok = [0] * len(TRAINING)
+        rows = 0
+        state = {"preset": case["name"]}
+        if "from" in case:
+            state = {"preset": "custom", "from": case["from"], "to": case["to"]}
+        for sport in sports:
+            show(page, "training", **state, sport=sport)
+            expected = ref["training"][sport]
+            window = expected["windows"][index]
+            results = check_training(
+                page.evaluate(READ_TRAINING),
+                window,
+                expected["full"],
+                expected["band"],
+                window_of(case),
+            )
+            ok = [n + bool(r) for n, r in zip(ok, results, strict=True)]
+            rows += len(window["pmc"]["Datum"])
+        failed += sum(len(sports) - n for n in ok)
+        print(
+            f"{case['name']:<34}"
+            + "".join(f"{f'{n}/{len(sports)}':>11}" for n in ok)
+            + f"{rows:>10}"
+        )
+    return failed
 
 
 def main():
@@ -147,7 +333,8 @@ def compare(url, cases, ref):
                 + "".join(f"{f'{ok[c]}/{len(sports)}':>11}" for c in CELLS)
                 + f"{len(expected['readiness']):>7}/{len(expected['volume'])}"
             )
-        total = len(cases) * len(sports) * len(CELLS)
+        failed += compare_training(page, cases, ref, sports)
+        total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING))
         print(f"\n{total - failed} of {total} cells match; page errors: {errors or 'none'}")
         browser.close()
     return failed or len(errors)

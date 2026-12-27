@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# What Översikt must show, computed by R without the dashboard build.
+# What Översikt and Träning must show, computed by R without the dashboard build.
 # Used by scripts/check_dashboard_parity.py:
 #   Rscript scripts/dashboard_reference.R CASES.json OUT.json
 # CASES.json: [{"name": "6w", "from": null, "to": null}, ...]; from/to are only
@@ -92,8 +92,47 @@ kpi <- c(
   fmt_dec_sv(round(latest(acwr, "acwr"), 2), digits = 2)
 )
 
+# Träning: the tables are report_*() as the Shiny app calls them; the charts
+# show the same reports over every day of the window.
+columns <- function(df) {
+  lapply(as.list(df), function(x) I(if (inherits(x, "Date")) format(x) else x))
+}
+reports <- function(sport, from, to) {
+  list(
+    pmc = columns(report_pmc(td, from = from, to = to, sport = sport)),
+    acwr = columns(report_acwr(td, from = from, to = to, sport = sport)),
+    monotony = columns(report_monotony(td, from = from, to = to, sport = sport))
+  )
+}
+sports <- unlist(lapply(.sport_choices(), unname), use.names = FALSE)
+training <- lapply(stats::setNames(nm = sports), function(sport) {
+  pmc <- compute_pmc(summaries, sport = sport, health_daily = td@health_daily)
+  band <- ifelse(pmc$tsb > 10, "low", ifelse(pmc$tsb >= -5, "balance",
+    ifelse(pmc$tsb >= -20, "heavy", "deep")
+  ))
+  list(
+    full = reports(sport, as.Date("1900-01-01"), NULL),
+    band = as.list(stats::setNames(band, format(pmc$date))),
+    windows = lapply(cases, function(case) {
+      w <- window_of(case)
+      # The data of the Shiny chart itself; an empty chart has none.
+      pace <- fetch.plot.pace_week_delta(summaries,
+        from = w$from, to = w$to, sport = sport
+      )$data
+      if (!is.data.frame(pace) || !"delta" %in% names(pace)) {
+        pace <- data.frame(week_start = as.Date(character(0)), delta = numeric(0))
+      }
+      c(
+        reports(sport, w$from, w$to),
+        list(pace = columns(pace[c("week_start", "delta")]))
+      )
+    })
+  )
+})
+
 jsonlite::write_json(
   list(
+    training = training,
     windows = windows,
     kpi = kpi,
     runs = data.frame(
