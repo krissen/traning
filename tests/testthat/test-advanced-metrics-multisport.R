@@ -150,6 +150,7 @@ test_that("compute_monotony_strain honours sport filter", {
 })
 
 test_that("compute_trimp sport='cycling' computes from cycling HR data", {
+  local_resting_hr()
   df <- .metrics_summaries()
   trimp_run <- compute_trimp(df, sport = "running")
   trimp_cyc <- compute_trimp(df, sport = "cycling")
@@ -161,6 +162,7 @@ test_that("compute_trimp sport='cycling' computes from cycling HR data", {
 })
 
 test_that("compute_pmc with sport='all' gives larger CTL than running-only", {
+  local_resting_hr()
   df <- .metrics_summaries()
   pmc_run <- compute_pmc(df, sport = "running")
   pmc_all <- compute_pmc(df, sport = "all")
@@ -174,11 +176,13 @@ test_that("compute_pmc with sport='all' gives larger CTL than running-only", {
 })
 
 test_that("compute_trimp default aggregates across all sports", {
+  local_resting_hr()
   df <- .metrics_summaries()
   expect_equal(compute_trimp(df), compute_trimp(df, sport = "all"))
 })
 
 test_that("compute_pmc default aggregates across all sports", {
+  local_resting_hr()
   df <- .metrics_summaries()
   expect_equal(compute_pmc(df), compute_pmc(df, sport = "all"))
 })

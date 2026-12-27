@@ -135,6 +135,7 @@ test_that(".insight_streak_line tolerates NA sessionStart rows", {
 }
 
 test_that(".insight_acwr_line returns NULL when ACWR is in normal band", {
+  local_resting_hr()
   today <- as.Date("2026-05-11")
   s <- .fixture_acwr_summaries(today, weekly_km = 30)
   # Steady baseline → ACWR ≈ 1.0 → no commentary
@@ -143,6 +144,7 @@ test_that(".insight_acwr_line returns NULL when ACWR is in normal band", {
 })
 
 test_that(".insight_acwr_line warns on elevated ACWR", {
+  local_resting_hr()
   today <- as.Date("2026-05-11")
   # Steady 30 km/w baseline then a spike week pushes ACWR up.
   s <- .fixture_acwr_summaries(today, weekly_km = 30)
@@ -192,6 +194,7 @@ test_that(".insight_context_line returns streak before ACWR", {
 })
 
 test_that(".insight_context_line returns NULL when everything is quiet", {
+  local_resting_hr()
   today <- as.Date("2026-05-11")
   s <- .fixture_acwr_summaries(today, weekly_km = 30)
   expect_null(traning:::.insight_context_line(s, NULL, today))

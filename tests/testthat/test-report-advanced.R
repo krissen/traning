@@ -76,6 +76,7 @@ test_that("report_acwr gives identical output for bundle and bare-summaries call
 })
 
 test_that("report_acwr threads health_daily from the bundle into TRIMP mode", {
+  local_resting_hr()
   hd <- tibble::tibble(
     date = seq(min(as.Date(test_summaries$sessionStart)),
       max(as.Date(test_summaries$sessionStart)),
@@ -107,6 +108,7 @@ test_that("report_monotony returns tibble with expected columns", {
 
 # --- report_pmc ---
 test_that("report_pmc returns tibble with expected columns", {
+  local_resting_hr()
   withr::local_envvar(HR_MAX = "185")
   result <- report_pmc(test_summaries)
   expect_s3_class(result, "tbl_df")
@@ -114,6 +116,7 @@ test_that("report_pmc returns tibble with expected columns", {
 })
 
 test_that("report_pmc gives identical output for bundle and bare-summaries calls", {
+  local_resting_hr()
   withr::local_envvar(HR_MAX = "185")
   bundle <- traning_data(summaries = test_summaries)
   expect_identical(report_pmc(bundle), report_pmc(test_summaries))

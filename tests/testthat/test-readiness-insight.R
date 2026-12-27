@@ -520,6 +520,7 @@ test_that(".weekly_sport_aggregate tolerates NA dates in daily_trimp", {
 })
 
 test_that(".weekly_line_for_date threads hr_max/hr_rest into the TRIMP comparison", {
+  local_resting_hr()
   # When the caller passes explicit anchors the recap should read off
   # those — not silently recompute its own HR_max from `summaries` —
   # so the load delta in the Monday push stays on the same scale as
@@ -542,6 +543,7 @@ test_that(".weekly_line_for_date threads hr_max/hr_rest into the TRIMP compariso
 })
 
 test_that(".weekly_line_for_date fires only on Monday", {
+  local_resting_hr()
   s <- .fixture_multisport(today = as.Date("2026-04-22"))
   # Mid-week → silent
   expect_null(traning:::.weekly_line_for_date(s, as.Date("2026-04-22")))
