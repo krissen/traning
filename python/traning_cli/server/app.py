@@ -28,8 +28,8 @@ from .state import (
     load_pending_state,
     mark_morning_sent,
     mark_update_sent,
-    save_notify_state,
     save_pending_state,
+    update_notify_state,
 )
 from .storage import commit_health_data, save_health_push, save_workout_push
 
@@ -233,12 +233,9 @@ def _import_and_notify(files: list, _kind: str = "health") -> bool:
         # Only what reached the user counts as reported; otherwise the next
         # flush tries again.
         if sent and result_dict and result_dict.get("kind") in ("readiness", "update"):
+            mark = mark_morning_sent if result_dict["kind"] == "readiness" else mark_update_sent
             try:
-                if result_dict.get("kind") == "readiness":
-                    mark_morning_sent(state, result_dict)
-                else:
-                    mark_update_sent(state, result_dict)
-                save_notify_state(state)
+                update_notify_state(lambda fresh: mark(fresh, result_dict))
             except Exception:
                 log.exception("notify_helper: failed to update notify state")
 

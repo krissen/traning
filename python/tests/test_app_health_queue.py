@@ -102,3 +102,19 @@ def test_state_is_marked_only_when_the_notification_went_out(
     app_mod._flush_pending_health()
 
     assert state.load_notify_state()[key] == (expected if sent else state.empty_state()[key])
+
+
+def test_day_summary_flag_set_during_an_import_survives(tmp_path, monkeypatch):
+    _queued_file(tmp_path)
+
+    def run(cmd, **kw):
+        state.update_notify_state(state.mark_day_summary_sent)  # the 21:30 timer
+        reply = json.dumps({"kind": "readiness", "prosa": "Pigg."})
+        return subprocess.CompletedProcess(cmd, 0, reply, "")
+
+    monkeypatch.setattr(app_mod.subprocess, "run", run)
+
+    app_mod._flush_pending_health()
+
+    saved = state.load_notify_state()
+    assert saved["morning_sent"] and saved["day_summary_sent"]

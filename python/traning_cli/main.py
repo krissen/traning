@@ -1011,7 +1011,7 @@ def insight_day(ref_date, push, force):
     from .server.state import (
         load_notify_state,
         mark_day_summary_sent,
-        save_notify_state,
+        update_notify_state,
     )
 
     state = load_notify_state()
@@ -1022,8 +1022,7 @@ def insight_day(ref_date, push, force):
     sent = notify("tRäning", msg)
     log_notification("day_summary", "tRäning", msg, sent)
     if sent:
-        mark_day_summary_sent(state)
-        save_notify_state(state)
+        update_notify_state(mark_day_summary_sent)
     click.echo(msg)
 
 
