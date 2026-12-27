@@ -103,6 +103,9 @@ test_that("the day's mean that some exports added is not a measurement", {
   # A real measurement can fall at midnight too.
   .hrv_file(dir, "2026-02-05", at, c(30, 40, 90))
   expect_equal(nrow(.read_hrv_samples(dir)), 3)
+  # Not when the others are timed to the second.
+  .hrv_file(dir, "2026-02-05", sub("02:00:00", "02:00:17", at), c(30, 40, 90))
+  expect_equal(nrow(.read_hrv_samples(dir)), 2)
   # An export of daily means holds nothing else.
   .hrv_file(dir, "2026-02-05", at[1], 65)
   expect_equal(nrow(.read_hrv_samples(dir)), 0)

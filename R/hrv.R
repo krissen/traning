@@ -75,7 +75,8 @@
 
 # The measurements among one day's samples. Some exports hold the day's mean
 # as a sample at 00:00:00. It is not a measurement, and is told apart from
-# one by its value, or by being all there is.
+# one by its value, by being all there is, or by the other samples having
+# seconds. (The mean can be of other samples than those that are here.)
 .hrv_measurements <- function(samples) {
   if (length(samples) == 0) {
     return(NULL)
@@ -85,8 +86,9 @@
   }, character(1))
   ms <- .sample_numbers(samples, "qty")
   midnight <- substr(text, 12, 19) == "00:00:00"
-  is_mean <- midnight &
-    (all(midnight) | abs(ms - mean(ms[!midnight])) < 0.5)
+  has_seconds <- any(substr(text, 18, 19) != "00", na.rm = TRUE)
+  is_mean <- midnight & (all(midnight) | has_seconds |
+    abs(ms - mean(ms[!midnight])) < 0.5)
   keep <- !(is_mean %in% TRUE) & is.finite(ms) & ms > 0
   list(
     text = text[keep], ms = ms[keep], source = .sample_sources(samples)[keep]
