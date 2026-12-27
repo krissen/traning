@@ -1,5 +1,9 @@
 # tRäning — Changelog
 
+## 2026-12-27 — HRV-grafen ritas igen
+
+- **HRV-grafen kraschade när perioden innehöll ett klockbyte.** Felet kom med omläggningen av HRV samma dag och gällde Shiny-appens hälsoflik.
+
 ## 2026-12-27 — Dagsformen räknar på rätt data
 
 - **Vilopulsen jämförs med den egna.** På servern saknades filen med vilopulshistorik, så dagsformen jämförde mot fast 50 slag. Nu hämtas baslinjen ur hälsodatan (snitt 54,7). 87 av de senaste 365 dagarna byter färg, 78 av dem från gul till grön.

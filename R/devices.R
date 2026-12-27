@@ -485,6 +485,8 @@ device_changes <- function(log, platform = NULL, after = NULL, before = NULL) {
     ),
     ggplot2::geom_text(
       data = labelled, ggplot2::aes(x = .x, y = Inf, label = .label),
+      # The host plot's aesthetics name columns the device log does not have.
+      inherit.aes = FALSE,
       angle = 90, hjust = 1.1, vjust = -0.3, size = 2.6,
       colour = traning_palette$secondary
     )
