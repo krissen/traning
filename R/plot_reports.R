@@ -36,6 +36,9 @@
 # x = År (integer), y = Km, tot (numeric)
 .plot_year_bars <- function(data, title, x_col = "År", y_col = "Km, tot",
                             fill = traning_palette$accent) {
+  if (nrow(data) == 0) {
+    return(.empty_plot(paste0(title, " — ingen data")))
+  }
   data %>%
     ggplot2::ggplot(
       ggplot2::aes(x = as.integer(.data[[x_col]]), y = .data[[y_col]])
@@ -60,6 +63,9 @@ plot_monthtop <- function(data, from = NULL, to = NULL,
                           sport = "running") {
   td <- .as_traning_data(data)
   plot_data <- report_monthtop(td, from = from, to = to, sport = sport)
+  if (nrow(plot_data) == 0) {
+    return(.empty_plot())
+  }
 
   plot_data <- plot_data %>%
     dplyr::mutate(
@@ -269,6 +275,9 @@ plot_datesum <- function(data, do_datesum_from, do_datesum_to,
     )
 
   title <- stringr::str_glue("Distans {do_datesum_from} \u2014 {do_datesum_to}")
+  if (nrow(plot_data) == 0) {
+    return(.empty_plot(paste0(title, " — ingen data")))
+  }
 
   plot_data %>%
     ggplot2::ggplot(ggplot2::aes(x = period, y = km)) +

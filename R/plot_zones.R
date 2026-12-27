@@ -107,17 +107,18 @@ fetch.plot.hr_zones <- function(data, from = NULL, to = NULL,
     x_title <- "Zonf\u00f6rdelning per vecka (Seiler 3-zon)"
   } else {
     # Monthly aggregation (original behaviour)
+    # sprintf(), as paste0() turns no months into the date "-01".
     monthly <- zone_data$monthly
     if (!is.null(from)) {
       monthly <- monthly %>%
-        dplyr::filter(as.Date(paste0(year_month, "-01")) >= as.Date(from))
+        dplyr::filter(as.Date(sprintf("%s-01", year_month)) >= as.Date(from))
     }
     if (!is.null(to)) {
       monthly <- monthly %>%
-        dplyr::filter(as.Date(paste0(year_month, "-01")) <= as.Date(to))
+        dplyr::filter(as.Date(sprintf("%s-01", year_month)) <= as.Date(to))
     }
     agg <- monthly %>%
-      dplyr::mutate(period = as.Date(paste0(year_month, "-01")))
+      dplyr::mutate(period = as.Date(sprintf("%s-01", year_month)))
     bar_width <- 25
     x_title <- "Zonf\u00f6rdelning per m\u00e5nad (Seiler 3-zon)"
   }
@@ -216,7 +217,7 @@ fetch.plot.polarization <- function(summaries, from = NULL, to = NULL,
   pi_data <- compute_polarization_index(zone_data)
 
   pi_data <- pi_data %>%
-    dplyr::mutate(year_month = as.Date(paste0(year_month, "-01"))) %>%
+    dplyr::mutate(year_month = as.Date(sprintf("%s-01", year_month))) %>%
     dplyr::filter(!is.na(pi))
 
   if (!is.null(from)) {
@@ -224,6 +225,10 @@ fetch.plot.polarization <- function(summaries, from = NULL, to = NULL,
   }
   if (!is.null(to)) {
     pi_data <- pi_data %>% dplyr::filter(year_month <= as.Date(to))
+  }
+
+  if (nrow(pi_data) == 0) {
+    return(.empty_plot("Inget polariseringsindex i intervallet"))
   }
 
   # Determine x limits for background rectangles

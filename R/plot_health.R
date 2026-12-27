@@ -29,8 +29,7 @@ fetch.plot.resting_hr <- function(data, from = NULL, to = NULL, show_devices = T
   if (!is.null(to)) rhr <- rhr |> dplyr::filter(date <= as.Date(to))
 
   if (nrow(rhr) == 0) {
-    message("Ingen vilopulsdata i intervallet")
-    return(ggplot2::ggplot())
+    return(.empty_plot("Ingen vilopulsdata i intervallet"))
   }
 
   span_days <- .compute_span_days(from, to)
@@ -122,8 +121,7 @@ fetch.plot.hrv <- function(data, from = NULL, to = NULL, show_devices = TRUE) {
   if (!is.null(to)) hrv <- hrv |> dplyr::filter(date <= as.Date(to))
 
   if (nrow(hrv) == 0) {
-    message("Ingen HRV-data i intervallet")
-    return(ggplot2::ggplot())
+    return(.empty_plot("Ingen HRV-data i intervallet"))
   }
 
   span_days <- .compute_span_days(from, to)
@@ -193,8 +191,7 @@ fetch.plot.sleep <- function(data, from = NULL, to = NULL, show_devices = TRUE) 
   if (!is.null(to)) sleep <- sleep |> dplyr::filter(date <= as.Date(to))
 
   if (nrow(sleep) == 0) {
-    message("Ingen sömndata i intervallet")
-    return(ggplot2::ggplot())
+    return(.empty_plot("Ingen sömndata i intervallet"))
   }
 
   span_days <- .compute_span_days(from, to)
@@ -344,8 +341,7 @@ fetch.plot.vo2max <- function(data, from = NULL, to = NULL, show_devices = TRUE)
   }
 
   if (nrow(vo2) == 0 && is.null(garmin_vo2)) {
-    message("Ingen VO2max-data i intervallet")
-    return(ggplot2::ggplot())
+    return(.empty_plot("Ingen VO2max-data i intervallet"))
   }
 
   span_days <- .compute_span_days(from, to)
@@ -501,8 +497,7 @@ fetch.plot.readiness_score <- function(data, hr_max = NULL, hr_rest = NULL,
   )
 
   if (nrow(r) == 0) {
-    message("Ingen readiness-data i intervallet")
-    return(ggplot2::ggplot())
+    return(.empty_plot("Ingen readiness-data i intervallet"))
   }
 
   if (!requireNamespace("patchwork", quietly = TRUE)) {

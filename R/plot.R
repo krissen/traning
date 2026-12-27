@@ -22,6 +22,24 @@
   fallback_days
 }
 
+# What a panel returns when nothing is left to draw. The reader must see
+# that there is no data; an empty chart, or an axis without a range, either
+# says nothing or fails when it is rendered.
+.empty_plot <- function(msg = "Ingen data i intervallet") {
+  ggplot2::ggplot() +
+    ggplot2::ggtitle(msg)
+}
+
+# Remove the layers that got no rows. ggplot2 skips them, but
+# plotly::ggplotly() stops on them.
+.drop_empty_layers <- function(p) {
+  has_rows <- vapply(p$layers, function(l) {
+    !is.data.frame(l$data) || nrow(l$data) > 0
+  }, logical(1))
+  p$layers <- p$layers[has_rows]
+  p
+}
+
 # Single source of truth for break/label/rotation choice per span. The
 # adaptive helpers below build a scale_x_date() / scale_x_datetime() on
 # top of this spec. Targets ≤ ~8 visible labels per panel at typical
@@ -384,6 +402,9 @@ fetch.plot.acwr <- function(data, from = NULL, to = NULL,
 
   acwr_window <- filter_by_daterange(acwr_data, list(from = from, to = to), date_col = "date", closed_upper = TRUE) %>%
     dplyr::filter(!is.na(acwr))
+  if (nrow(acwr_window) == 0) {
+    return(.empty_plot("Ingen ACWR-data i intervallet"))
+  }
 
   # Assign each observation to an ACWR zone for colouring
   # Hulin (2016): sweet spot 0.8-1.3; below 0.8 = underloading
@@ -509,7 +530,7 @@ fetch.plot.acwr <- function(data, from = NULL, to = NULL,
       size = 2, alpha = 0.7, colour = "grey30"
     )
   }
-  return(p)
+  .drop_empty_layers(p)
 }
 
 #' Dual-panel plot of Training Monotony and Strain
@@ -533,6 +554,9 @@ fetch.plot.monotony <- function(data, from = NULL, to = NULL,
   ms_data <- compute_monotony_strain(summaries, sport = sport)
 
   ms_window <- filter_by_daterange(ms_data, list(from = from, to = to), date_col = "date", closed_upper = TRUE)
+  if (all(is.na(ms_window$monotony) & is.na(ms_window$strain))) {
+    return(.empty_plot("Ingen data om monotoni i intervallet"))
+  }
   span <- .compute_span_days(from, to, data_dates = ms_window$date)
 
   # Build long format for facet_grid — one panel per metric
@@ -622,6 +646,9 @@ fetch.plot.pmc <- function(data, hr_max = NULL, hr_rest = NULL,
   }
 
   pmc_window <- filter_by_daterange(pmc_data, list(from = from, to = to), date_col = "date", closed_upper = TRUE)
+  if (nrow(pmc_window) == 0) {
+    return(.empty_plot("Ingen TRIMP-data i intervallet"))
+  }
   span <- .compute_span_days(from, to, data_dates = pmc_window$date)
 
   # Panel 1: CTL + ATL lines
@@ -1091,9 +1118,8 @@ fetch.plot.decoupling <- function(data, from = NULL, to = NULL,
 }
 
 # Empty-state placeholder when filters strip the data to zero rows.
-.run_profile_empty <- function(msg = "Ingen data i intervallet") {
-  ggplot2::ggplot() +
-    ggplot2::ggtitle(msg) +
+.run_profile_empty <- function(...) {
+  .empty_plot(...) +
     .theme_run_profile()
 }
 
@@ -1223,6 +1249,7 @@ fetch.plot.pace_week_delta <- function(summaries, from = NULL, to = NULL,
   # delta is computed on the bucket's own pace distribution, so the
   # 2.5-10 min/km running band would otherwise zero out every other
   # sport on the global selector.
+  summaries <- .as_traning_data(summaries)@summaries
   runs <- .run_profile_runs(summaries, sport = sport, pace_filter = FALSE)
   runs <- .run_profile_filter_range(runs, from, to)
   if (nrow(runs) < 4) {
@@ -1304,6 +1331,11 @@ fetch.plot.pace_year_ridges <- function(data, from = NULL, to = NULL,
     return(.run_profile_empty())
   }
 
+  # A density needs three sessions; ggridges drops years with fewer.
+  if (max(table(runs$year)) < 3) {
+    return(.run_profile_empty("F\u00f6r f\u00e5 pass per \u00e5r f\u00f6r en t\u00e4thetskurva"))
+  }
+
   runs <- runs %>%
     dplyr::group_by(year) %>%
     dplyr::mutate(yr_total_km = sum(km)) %>%
@@ -1377,14 +1409,18 @@ fetch.plot.pace_tertile_share <- function(data, from = NULL, to = NULL,
 
   yb <- .year_breaks_int(stream_km_norm$year)
 
+  # An area needs two years to have a width; a single year is a bar.
+  share_layer <- if (dplyr::n_distinct(stream_km_norm$year) > 1) {
+    ggplot2::geom_area
+  } else {
+    ggplot2::geom_col
+  }
+
   ggplot2::ggplot(
     stream_km_norm,
     ggplot2::aes(x = year, y = km, fill = intensity)
   ) +
-    ggplot2::geom_area(
-      position = ggplot2::position_fill(reverse = TRUE),
-      alpha = 0.92
-    ) +
+    share_layer(position = ggplot2::position_fill(reverse = TRUE), alpha = 0.92) +
     ggplot2::scale_x_continuous(breaks = yb) +
     ggplot2::scale_y_continuous(labels = scales::percent) +
     ggplot2::scale_fill_manual(
@@ -1428,15 +1464,13 @@ fetch.plot.longest_runs_year <- function(data, from = NULL, to = NULL,
     dplyr::ungroup()
 
   segs5 <- top5 %>%
+    # All five columns, also when no year has five sessions.
+    dplyr::mutate(rank = factor(rank, levels = 1:5)) %>%
     dplyr::select(year, rank, km) %>%
     tidyr::pivot_wider(
       names_from = rank, values_from = km,
-      names_prefix = "k"
+      names_prefix = "k", names_expand = TRUE, values_fill = 0
     ) %>%
-    dplyr::mutate(dplyr::across(
-      dplyr::starts_with("k"),
-      ~ replace(., is.na(.), 0)
-    )) %>%
     dplyr::mutate(
       seg5 = pmin(k1, k2, k3, k4, k5),
       seg4 = pmax(k4, k5) - seg5,
@@ -1711,6 +1745,9 @@ fetch.plot.cumulative_km <- function(data, from = NULL, to = NULL,
     dplyr::filter(woy <= 52) %>%
     dplyr::group_by(year, woy) %>%
     dplyr::summarise(km = sum(km), .groups = "drop")
+  if (nrow(weekly_raw) == 0) {
+    return(.run_profile_empty())
+  }
 
   # Complete each year to weeks 1..52 with km = 0, so cumulative km
   # stays flat across gaps instead of linearly interpolating between
@@ -1740,7 +1777,7 @@ fetch.plot.cumulative_km <- function(data, from = NULL, to = NULL,
 
   weekly_split <- weekly %>% dplyr::mutate(is_current = year == current_year)
 
-  ggplot2::ggplot(
+  p <- ggplot2::ggplot(
     weekly_split,
     ggplot2::aes(x = woy, y = cumkm, group = year)
   ) +
@@ -1772,6 +1809,8 @@ fetch.plot.cumulative_km <- function(data, from = NULL, to = NULL,
       x = NULL, y = "Kumulerad km"
     ) +
     .theme_run_profile()
+  # No session this year, or none before it.
+  .drop_empty_layers(p)
 }
 
 #' Distans \u00d7 tempo som bin-densitet per epok
