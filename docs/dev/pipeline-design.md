@@ -441,7 +441,7 @@ Calls HA REST API `script.traning_notify` on:
 kailash) fans out to two channels:
 1. `notify.mobile_app_anandavani` (iOS push, legacy notify service —
    supports `title` + `message`)
-2. `notify.send_message` targeting `notify.telegram_bot_752463669_284213061`
+2. `notify.send_message` targeting `notify.telegram_kristian`
    (personal Telegram DM, modern notify entity — title prefixed into the
    message text)
 
