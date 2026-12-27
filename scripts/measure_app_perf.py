@@ -9,6 +9,11 @@ Against a running app (read-only, nothing is started or restarted):
 
     .venv/bin/python scripts/measure_app_perf.py --url https://host/
 
+--app dashboard measures the page in app/dashboard instead, served by the
+receiver (python/.venv); with --url, give the address of /app/. The dashboard
+is built from the data copy before the first run. It notes its own draw times
+in window.__perf, under the same output names as tRanat.
+
 Needs `pip install playwright && playwright install chromium`. Times are
 seconds. "session 1" is the first session of a fresh R process (empty
 bindCache), "session 2" the next one. A tab time runs from the click to the
@@ -59,7 +64,9 @@ document.addEventListener('DOMContentLoaded', () => {
 """
 
 SETTLED = """([since, quiet]) => {
-  const last = window.__perf.length ? window.__perf[window.__perf.length - 1].t : since;
+  // Right after a reload the dashboard has not created the list yet.
+  if (!window.__perf?.length) return false;
+  const last = window.__perf[window.__perf.length - 1].t;
   return !document.documentElement.classList.contains('shiny-busy')
     && ![...document.querySelectorAll('.recalculating')].some(e => e.offsetParent)
     && performance.now() - Math.max(last, since) > quiet;
@@ -113,9 +120,30 @@ def step(page, res, group, label, action, ws, opts):
         page.screenshot(path=f"{opts.screenshots}/{group}_{label}.png", full_page=True)
 
 
+# What differs between the two apps: how to see that the first card is there
+# and how to pick a date preset. The dashboard has no other tabs yet.
+APPS = {
+    "shiny": {
+        "path": "/",
+        "ready": "#overview-vb_readiness .bslib-value-box",
+        "preset": "v => document.getElementById('dates-preset').selectize.setValue(v)",
+        "tabs": TABS,
+    },
+    "dashboard": {
+        "path": "/app/",
+        "ready": "#overview-vb_readiness",
+        "preset": "v => { const e = document.getElementById('preset'); e.value = v;"
+        " e.dispatchEvent(new Event('change')) }",
+        "tabs": [],
+    },
+}
+
+
 def session(browser, url, res, group, opts):
+    app = APPS[opts.app]
     context = browser.new_context(viewport={"width": 1440, "height": 900})
-    context.add_init_script(HOOK)
+    if opts.app == "shiny":
+        context.add_init_script(HOOK)
     page = context.new_page()
     ws = [0]
     responses = []
@@ -125,7 +153,7 @@ def session(browser, url, res, group, opts):
     page.on("response", responses.append)
 
     page.goto(url, wait_until="commit")
-    page.wait_for_selector("#overview-vb_readiness .bslib-value-box", timeout=TIMEOUT_MS)
+    page.wait_for_selector(app["ready"], timeout=TIMEOUT_MS)
     wait_settled(page, 0)
     events = page.evaluate("window.__perf")
     kpi = next(e["t"] for e in events if e["name"].startswith("overview-vb_"))
@@ -156,13 +184,11 @@ def session(browser, url, res, group, opts):
             res,
             group,
             f"preset {opts.preset}",
-            lambda: page.evaluate(
-                "v => document.getElementById('dates-preset').selectize.setValue(v)", opts.preset
-            ),
+            lambda: page.evaluate(app["preset"], opts.preset),
             ws,
             opts,
         )
-    for tab in TABS:
+    for tab in app["tabs"]:
         link = page.locator(f'#main_nav a[data-value="{tab}"]')
         step(page, res, group, f"tab {tab}", link.click, ws, opts)
 
@@ -183,9 +209,9 @@ def session(browser, url, res, group, opts):
     context.close()
 
 
-def data_copy(tmp):
+def data_copy(tmp, source=None):
     """Copy the R caches so the app never touches the real data directory."""
-    source = os.environ.get("TRANING_DATA")
+    source = source or os.environ.get("TRANING_DATA")
     if not source:
         for line in (ROOT / ".Renviron").read_text().splitlines():
             if line.startswith("TRANING_DATA="):
@@ -206,10 +232,13 @@ def r_env(tmp, data_dir):
     return {**os.environ, "R_ENVIRON_USER": str(renviron), "TRANING_DATA": str(data_dir)}
 
 
-def start_app(env, port, log):
+def start_app(env, port, log, app="shiny"):
+    command = ["Rscript", "-e", f"shiny::runApp('app/tRanat', host='127.0.0.1', port={port})"]
+    if app == "dashboard":
+        command = ["python/.venv/bin/traning", "serve", "--host", "127.0.0.1", "--port", str(port)]
     start = time.monotonic()
     proc = subprocess.Popen(
-        ["Rscript", "-e", f"shiny::runApp('app/tRanat', host='127.0.0.1', port={port})"],
+        command,
         cwd=ROOT,
         env=env,
         stdout=log,
@@ -219,7 +248,8 @@ def start_app(env, port, log):
         if proc.poll() is not None:
             raise SystemExit(f"app exited, see {log.name}")
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=60):
+            url = f"http://127.0.0.1:{port}{APPS[app]['path']}"
+            with urllib.request.urlopen(url, timeout=60):
                 return proc, time.monotonic() - start
         except OSError:
             time.sleep(0.1)
@@ -239,6 +269,7 @@ def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    ap.add_argument("--app", choices=APPS, default="shiny")
     ap.add_argument("--url", help="measure an already running app instead of starting one")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--port", type=int, default=8499)
@@ -263,13 +294,17 @@ def main():
         else:
             data_dir = args.data_dir or data_copy(tmp)
             env = r_env(tmp, data_dir)
+            if args.app == "dashboard":
+                subprocess.run(
+                    ["Rscript", "inst/cli.R", "--dashboard"], cwd=ROOT, env=env, check=True
+                )
             with open(args.log or os.devnull, "w") as log:
                 for i in range(args.runs):
                     print(f"process {i + 1}/{args.runs}", flush=True)
-                    proc, cold = start_app(env, args.port, log)
+                    proc, cold = start_app(env, args.port, log, args.app)
                     try:
                         res.add("process", "cold start to HTTP 200 (s)", cold)
-                        url = f"http://127.0.0.1:{args.port}/"
+                        url = f"http://127.0.0.1:{args.port}{APPS[args.app]['path']}"
                         session(browser, url, res, "session 1", args)
                         session(browser, url, res, "session 2", args)
                     finally:
