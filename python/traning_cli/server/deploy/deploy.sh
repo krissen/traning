@@ -128,6 +128,7 @@ cmd_secrets() {
 TRANING_DATA=/home/krisse/dokument/traning-data
 TRANING_OPEN=false
 R_LIBS_USER=~/R/library
+BIRTH_YEAR=1981
 LANG=sv_SE.utf8
 RENV"
 
