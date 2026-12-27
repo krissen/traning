@@ -1427,7 +1427,7 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
 #'
 #' Their own switch, \code{TRANING_ALCOHOL_NOTIFY}. They used to sit
 #' behind \code{TRANING_NOTIFY_CONTEXT}, which exists to silence the
-#' streak, ACWR and HRV-trend lines: a different feature with a different
+#' streak and ACWR lines: a different feature with a different
 #' rationale, and silencing those should not silence the energy account.
 #' Defaults to on, like the other notification switches.
 #'

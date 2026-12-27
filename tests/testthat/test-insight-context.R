@@ -169,63 +169,6 @@ test_that(".insight_acwr_line warns on elevated ACWR", {
 })
 
 
-# --- HRV trend --------------------------------------------------------------
-
-test_that(".insight_hrv_trend_line fires on a clear downtrend", {
-  today <- as.Date("2026-05-11")
-  hd <- tibble::tibble(
-    metric = "heart_rate_variability",
-    date   = today - (6:0),
-    # Drop ~1 ms/day over the week
-    value  = c(70, 69, 68, 67, 66, 65, 64),
-    source = "AW"
-  )
-  line <- traning:::.insight_hrv_trend_line(hd, today)
-  expect_match(line, "sjunkande trend")
-})
-
-test_that(".insight_hrv_trend_line names a high day inside a downtrend", {
-  today <- as.Date("2026-05-11")
-  hd <- tibble::tibble(
-    metric = "heart_rate_variability",
-    date   = today - (6:0),
-    # Week slopes down, but today sits just above the earlier mean.
-    value  = c(76, 74, 72, 70, 68, 66, 72),
-    source = "AW"
-  )
-  line <- traning:::.insight_hrv_trend_line(hd, today)
-  expect_match(line, "sjunkande trend")
-  expect_match(line, "\\+1 ms \u00f6ver 7d-snittet")
-  expect_match(line, "veckolutvecklingen pekar ned\u00e5t")
-})
-
-test_that(".insight_hrv_trend_line uses the component's 7d baseline", {
-  today <- as.Date("2026-05-11")
-  hd <- tibble::tibble(
-    metric = "heart_rate_variability",
-    date   = today - (7:0),
-    # Today is above the six earlier slope-window days but below the
-    # preceding seven-day mean the HRV component uses (-3 vs 7d).
-    value  = c(100, 76, 74, 72, 70, 68, 66, 72),
-    source = "AW"
-  )
-  line <- traning:::.insight_hrv_trend_line(hd, today)
-  expect_match(line, "sjunkande trend")
-  expect_false(grepl("\u00f6ver 7d-snittet", line, fixed = TRUE))
-})
-
-test_that(".insight_hrv_trend_line silent when flat", {
-  today <- as.Date("2026-05-11")
-  hd <- tibble::tibble(
-    metric = "heart_rate_variability",
-    date   = today - (6:0),
-    value  = rep(65, 7),
-    source = "AW"
-  )
-  expect_null(traning:::.insight_hrv_trend_line(hd, today))
-})
-
-
 # --- Composer priority ------------------------------------------------------
 
 test_that(".insight_context_line returns streak before ACWR", {
@@ -252,4 +195,25 @@ test_that(".insight_context_line returns NULL when everything is quiet", {
   today <- as.Date("2026-05-11")
   s <- .fixture_acwr_summaries(today, weekly_km = 30)
   expect_null(traning:::.insight_context_line(s, NULL, today))
+})
+
+test_that("a falling HRV week gets no line of its own", {
+  # The HRV component judges the week; a second line contradicted it.
+  today <- as.Date("2026-05-11")
+  hd <- tibble::tibble(
+    metric = "heart_rate_variability", date = today - (69:0),
+    value = c(rep(c(68, 72), length.out = 63), seq(76, 40, length.out = 7)),
+    source = "AW"
+  )
+  hd <- dplyr::bind_rows(
+    hd, dplyr::mutate(hd, metric = "resting_heart_rate", value = 50)
+  )
+  s <- .fixture_acwr_summaries(today, weekly_km = 30)
+  expect_null(traning:::.insight_context_line(s, hd, today))
+  prosa <- health_insight_readiness(
+    traning_data(summaries = s, health_daily = hd),
+    hr_max = 185, hr_rest = 50, on_date = today
+  )$prosa
+  expect_match(prosa, "svag HRV")
+  expect_no_match(prosa, "trend|ta det lugnt")
 })
