@@ -470,6 +470,39 @@ def compare_mix(page, cases, ref):
     return failed
 
 
+READ_RACE = """() => ({
+  rows: [...document.querySelectorAll('#race-plan tbody tr')].map(
+    (tr) => [...tr.cells].map((td) => td.textContent)),
+  prose: document.querySelector('#race-plan pre').textContent,
+  title: document.querySelector('#race-readiness p').textContent,
+  readiness: document.querySelector('#race-readiness pre').textContent,
+})"""
+
+
+def compare_race(page, ref):
+    """Fill in the form as a user does; one cell per input."""
+    ok = 0
+    show(page, "race")
+    for case in ref["race"]:
+        page.fill("#race-date", case["date"])
+        page.fill("#race-distance", str(case["distance"]).replace(".", ","))
+        page.fill("#race-weeks", str(case["weeks"]))
+        page.evaluate("window.__perf = []")
+        page.click("form button")
+        page.wait_for_function("window.__perf.some((p) => p.name === 'race-results')")
+        rows = [
+            [week, phase, f"{km:.1f}".replace(".", ","), f"{share:.0f}"]
+            for week, phase, km, share in case["rows"]
+        ]
+        expected = {"rows": rows} | {k: case[k] for k in ("prose", "title", "readiness")}
+        got = page.evaluate(READ_RACE)
+        ok += got == expected
+        if got != expected:
+            print("race", case["date"], {k: got[k] for k in got if got[k] != expected[k]})
+    print(f"\nrace: {ok}/{len(ref['race'])} inputs match, {len(ref['race'][0]['rows'])} weeks")
+    return len(ref["race"]) - ok
+
+
 def show(page, tab="overview", **state):
     """Set the URL state and wait until the last chart of the tab is drawn again."""
     last = {
@@ -480,6 +513,7 @@ def show(page, tab="overview", **state):
         "health": "health-vo2",
         "performance": "perf-recovery",
         "mix": "mix-calendar",
+        "race": "race-results",
     }[tab]
     hash_ = "&".join(f"{k}={v}" for k, v in {"tab": tab, **state}.items())
     before = page.evaluate("window.__perf.length")
@@ -884,7 +918,16 @@ def check_numbers(page, sports):
     """Numbers in English format, on every tab with the whole history."""
     bad = {}
     for sport in sports:
-        for tab in ["overview", "training", "progress", "profile", "health", "performance", "mix"]:
+        for tab in [
+            "overview",
+            "training",
+            "progress",
+            "profile",
+            "health",
+            "performance",
+            "mix",
+            "race",
+        ]:
             show(page, tab, preset="all", sport=sport)
             for where, text in page.evaluate(CHART_TEXTS):
                 if ENGLISH.search(DEVICE.sub("", text)):
@@ -944,9 +987,10 @@ def compare(url, cases, ref):
         failed += compare_health(page, cases, ref)
         failed += compare_performance(page, cases, ref, sports)
         failed += compare_mix(page, cases, ref)
+        failed += compare_race(page, ref)
         total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
         total += len(cases) * (len(HEALTH) + len(sports) * len(PERFORMANCE))
-        total += len(cases) * len(ref["mix"]) * len(MIX)
+        total += len(cases) * len(ref["mix"]) * len(MIX) + len(ref["race"])
         english = check_numbers(page, ["running", "cycling", "all"])
         print(f"{english} places with numbers in English format")
         failed += english

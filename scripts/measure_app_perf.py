@@ -235,7 +235,13 @@ def r_env(tmp, data_dir):
     # R lets .Renviron override the environment, so point it at our own file.
     renviron = tmp / "Renviron"
     renviron.write_text(f"TRANING_DATA={data_dir}\n")
-    return {**os.environ, "R_ENVIRON_USER": str(renviron), "TRANING_DATA": str(data_dir)}
+    return {
+        **os.environ,
+        "R_ENVIRON_USER": str(renviron),
+        "TRANING_DATA": str(data_dir),
+        # The receiver's R bridge must run this checkout, not an installed package.
+        "TRANING_BRIDGE_LOADER": "load_all",
+    }
 
 
 def start_app(env, port, log, app="shiny"):

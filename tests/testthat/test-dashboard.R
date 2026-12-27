@@ -282,3 +282,19 @@ test_that("Sport-mix holds the daily values and one CTL per offered sport", {
   )
   expect_identical(ls(cache), c("all all", "cycling", "running"))
 })
+
+test_that("Tävling answers with what compute_taper_plan() and readiness give", {
+  dates <- seq(Sys.Date() - 89, Sys.Date() - 1, by = "day")
+  summaries <- data.frame(
+    sessionStart = as.POSIXct(paste(dates, "12:00:00")),
+    sport = "running", distance = 10000, avgHeartRateMoving = 150,
+    durationMoving = as.difftime(rep(50, 89), units = "mins")
+  )
+  race <- Sys.Date() + 30
+  out <- suppressWarnings(suppressMessages(report_race(summaries, race, 21.1, 2)))
+  plan <- compute_taper_plan(summaries, race, 21.1, 2)
+  expect_identical(out$prose, render_taper_plan_prose(plan))
+  expect_identical(out$plan$`Mål (km)`, plan$target_km)
+  expect_identical(tail(out$plan$Fas, 1), "Tävling")
+  expect_true(out$readiness$status %in% c("Klar", "Tveksam", "Inte klar"))
+})

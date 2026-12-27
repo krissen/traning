@@ -4,16 +4,22 @@ import { chartCard, draw, element, swedish } from './chart.js';
 
 const RUN_COLUMNS = ['Datum', 'Km', 'Tempo', 'HR', 'Tid'];
 const TRAINING_CARDS = ['ctl', 'tsb', 'acwr'];
+// The tab each card opens, as kpi_targets in app/tRanat/app.R.
+const TARGETS = {
+  readiness: ['health', 'Hälsa'],
+  weekly_km: ['progress', 'Utveckling'],
+  ctl: ['training&sport=all', 'Träning'],
+  tsb: ['training&sport=all', 'Träning'],
+  acwr: ['training&sport=all', 'Träning'],
+};
 
 // Built once; later calls only redraw what depends on the date range.
 function layout(view, data) {
   const cards = data.kpi.map((card) => element('a', {
     className: `kpi ${card.status}`,
     id: `overview-vb_${card.id}`,
-    href: TRAINING_CARDS.includes(card.id) ? '#tab=training&sport=all' : '/',
-    title: TRAINING_CARDS.includes(card.id)
-      ? 'Öppna Träning'
-      : `Öppna detaljvy för ${card.title} i den gamla appen`,
+    href: `#tab=${TARGETS[card.id][0]}`,
+    title: `Öppna ${TARGETS[card.id][1]}`,
   }, [element('span', {
     // These three cover all sports; the training tab has them per sport too.
     textContent: TRAINING_CARDS.includes(card.id) ? `${card.title}, alla sporter` : card.title,

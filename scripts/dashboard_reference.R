@@ -467,8 +467,33 @@ mix <- lapply(stats::setNames(nm = sport_bucket_names()), function(bucket) {
   })
 })
 
+# Tävling: the calls of page_race.R. The page must show what they give.
+race <- lapply(
+  list(c(42, 21.1, 2), c(0, 10, 1), c(200, 42.2, 4), c(5, 5, 3)),
+  function(input) {
+    date <- Sys.Date() + input[[1]]
+    plan <- compute_taper_plan(td,
+      race_date = date, distance_km = input[[2]], taper_weeks = input[[3]]
+    )
+    ready <- compute_race_readiness(td, target_date = date, taper_weeks = input[[3]])
+    table <- .race_plan_table(plan)
+    list(
+      date = format(date), distance = input[[2]], weeks = input[[3]],
+      rows = unname(Map(list, table$Vecka, table$Fas, table[[3]], table[[4]])),
+      prose = render_taper_plan_prose(plan),
+      title = paste0(ready$status, " · ", if (is.na(ready$score)) {
+        "—"
+      } else {
+        sprintf("%d/100", as.integer(round(ready$score)))
+      }),
+      readiness = ready$prose
+    )
+  }
+)
+
 jsonlite::write_json(
   list(
+    race = race,
     mix = mix,
     performance = performance,
     health = health,
