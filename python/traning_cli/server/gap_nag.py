@@ -114,11 +114,11 @@ def run(data_dir: Path, now: datetime) -> str | None:
     state = _load_state(path)
 
     title = TITLE
-    if not gaps.lost and state:
+    closing_due = not gaps.lost and bool(state)
+    if closing_due:
         closing = "Alla dagar med saknade pass är ifyllda."
         message = f"{closing}\n\n{message}" if message else closing
         title = "tRäning"
-        path.unlink(missing_ok=True)
     elif message is None:
         return None
     elif gaps.lost:
@@ -131,4 +131,7 @@ def run(data_dir: Path, now: datetime) -> str | None:
 
     sent = notify(title, message)
     log_notification("workout_gap_nag", title, message, sent)
+    # Forgotten only once the closing push is out; otherwise it is retried.
+    if closing_due and sent:
+        path.unlink(missing_ok=True)
     return message

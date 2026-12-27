@@ -653,8 +653,8 @@ test_that(".render_component load: flagged day names acute volume, not TSB", {
   out <- traning:::.render_component("load", comp, kind = "neg")
 
   expect_match(out, "^h\u00f6g akut volym")
-  expect_match(out, "TRIMP 250")
-  expect_match(out, "ATL 100")
+  expect_match(out, "g\u00e5rdagens belastning 250")
+  expect_match(out, "dagssnittet 100")
   expect_false(grepl("TSB", out, fixed = TRUE))
 })
 
@@ -663,7 +663,7 @@ test_that(".render_component load: unflagged day keeps the TSB reading", {
 
   out <- traning:::.render_component("load", comp, kind = "ok")
 
-  expect_match(out, "belastning \\(TSB \\+9,4\\)")
+  expect_match(out, "tr\u00e4ningsbalans \\(\\+9,4")
 })
 
 test_that(".render_component hrv: shows the week against the normal zone", {

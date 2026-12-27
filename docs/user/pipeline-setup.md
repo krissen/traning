@@ -390,6 +390,12 @@ The `traning-garmin.timer` is the sole Garmin trigger. (The former
 Strava-webhook trigger was retired when Strava paywalled its API — see
 the Overview note.)
 
+## Dashboard
+
+The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration.
+
+The reverse proxy must forward `/app` and `/app/*` to the receiver, for tailnet clients only; the tabs that are not rebuilt yet link to `/`, which stays with tRanat. `/app` has no API key.
+
 ## Sensitive files
 
 | File | Contains | Synced via |

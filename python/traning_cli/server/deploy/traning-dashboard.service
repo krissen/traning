@@ -1,0 +1,13 @@
+[Unit]
+Description=tRäning dashboard data files (cli.R --dashboard)
+OnFailure=traning-notify@%n.service
+
+[Service]
+Type=oneshot
+User=krisse
+EnvironmentFile=/etc/traning/env
+WorkingDirectory=/home/krisse/dev/traning
+ExecStart=/usr/bin/Rscript inst/cli.R --dashboard
+TimeoutStartSec=300
+StandardOutput=journal
+StandardError=journal

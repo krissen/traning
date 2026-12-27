@@ -21,6 +21,7 @@ from ..r_import import parse_import_summary, run_r_import
 from ..settings import get_settings
 from .auth import require_api_key
 from .coverage import days_covered_by_push, find_gaps, load_ledger, mark_covered
+from .dashboard import mount_dashboard
 from .models import CoveredDaysPayload, HealthPayload, WorkoutsPayload
 from .notify import log_notification, notify
 from .state import (
@@ -28,8 +29,8 @@ from .state import (
     load_pending_state,
     mark_morning_sent,
     mark_update_sent,
-    save_notify_state,
     save_pending_state,
+    update_notify_state,
 )
 from .storage import commit_health_data, save_health_push, save_workout_push
 
@@ -117,11 +118,18 @@ def _compose_garmin_message(import_summary: str, insight: str) -> str:
     return f"{import_summary} {insight}"
 
 
+def _notify_garmin(message: str) -> None:
+    sent = notify("tRäning", message)
+    log_notification("garmin", "tRäning", message, sent)
+
+
 _import_lock = threading.Lock()
 
 
-def _import_and_notify(files: list, _kind: str = "health"):
+def _import_and_notify(files: list, _kind: str = "health") -> bool:
     """Import files via R and emit a state-aware notification.
+
+    Returns False when the import failed, so the caller keeps the files.
 
     First flush of the day → readiness/state notification.
     Subsequent flushes → silent unless an update trigger fires (re-render
@@ -129,8 +137,9 @@ def _import_and_notify(files: list, _kind: str = "health"):
     Errors always notify.
     """
     if not files:
-        return
+        return True
 
+    ok = False
     with _import_lock:
         state = load_notify_state()
 
@@ -170,6 +179,7 @@ def _import_and_notify(files: list, _kind: str = "health"):
                 log.warning("notify_helper failed (%ds): %s", elapsed, result.stderr.strip()[-300:])
                 message = f"Hälsoimport: MISSLYCKADES ({elapsed}s)"
             else:
+                ok = True  # unless the helper reports an error below
                 stdout = result.stdout.strip()
                 if not stdout:
                     log.info("notify_helper: empty output (%ds)", elapsed)
@@ -180,6 +190,7 @@ def _import_and_notify(files: list, _kind: str = "health"):
                         log.warning("notify_helper: failed to parse JSON: %.300s", stdout)
                     if result_dict:
                         kind_field = result_dict.get("kind")
+                        ok = kind_field != "error"
                         if kind_field == "error":
                             err = result_dict.get("error", "okänt fel")
                             log.warning("notify_helper R error: %s", err)
@@ -215,7 +226,7 @@ def _import_and_notify(files: list, _kind: str = "health"):
                 message="",
                 sent=False,
             )
-            return
+            return ok
 
         sent = notify(title, message)
         log_notification(
@@ -225,16 +236,16 @@ def _import_and_notify(files: list, _kind: str = "health"):
             sent=sent,
         )
 
-        # Update state if R returned a structured result
-        if result_dict and result_dict.get("kind") in ("readiness", "update"):
+        # Only what reached the user counts as reported; otherwise the next
+        # flush tries again.
+        if sent and result_dict and result_dict.get("kind") in ("readiness", "update"):
+            mark = mark_morning_sent if result_dict["kind"] == "readiness" else mark_update_sent
             try:
-                if result_dict.get("kind") == "readiness":
-                    mark_morning_sent(state, result_dict)
-                else:
-                    mark_update_sent(state, result_dict)
-                save_notify_state(state)
+                update_notify_state(lambda fresh: mark(fresh, result_dict))
             except Exception:
                 log.exception("notify_helper: failed to update notify state")
+
+    return ok
 
 
 # --- Debounced health import ------------------------------------------------
@@ -253,6 +264,10 @@ def _import_and_notify(files: list, _kind: str = "health"):
 
 _DEBOUNCE_SECS = get_settings().traning_health_debounce
 _pending_files: set[str] = set()
+# Batches being imported right now. Persisted together with the pending set,
+# so a restart mid-import does not lose them.
+_inflight_files: list[set[str]] = []
+_persist_lock = threading.Lock()
 _pending_timer: threading.Timer | None = None
 _pending_lock = threading.Lock()
 
@@ -265,32 +280,47 @@ def _persist_pending_state() -> None:
     mutation, to keep lock hold times short) so a receiver restart can
     resume queued work via ``_resume_pending_state``.
     """
-    with _pending_lock:
-        files = sorted(_pending_files)
-    with _workouts_lock:
-        count = _pending_workouts_count
-        ok_ts = _last_workouts_import_ok_ts
-    save_pending_state(
-        {
-            "pending_files": files,
-            "pending_workouts_count": count,
-            "last_workouts_import_ok": ok_ts.isoformat() if ok_ts else None,
-        }
-    )
+    with _persist_lock:
+        with _pending_lock:
+            files = sorted(_pending_files.union(*_inflight_files))
+        with _workouts_lock:
+            count = _pending_workouts_count
+            ok_ts = _last_workouts_import_ok_ts
+        save_pending_state(
+            {
+                "pending_files": files,
+                "pending_workouts_count": count,
+                "last_workouts_import_ok": ok_ts.isoformat() if ok_ts else None,
+            }
+        )
 
 
 def _flush_pending_health() -> None:
-    """Run the accumulated import. Called by the debounce timer."""
+    """Run the accumulated import. Called by the debounce timer.
+
+    Files stay queued until the import succeeds; after a failure the next
+    push (or a restart) retries them.
+    """
     global _pending_timer, _last_import_ts, _last_import_files
     with _pending_lock:
-        files = list(_pending_files)
+        # A queued sleep file may since have been merged into a new one.
+        batch = {f for f in _pending_files if os.path.exists(f)}
         _pending_files.clear()
         _pending_timer = None
-    _persist_pending_state()
-    if files:
-        _import_and_notify(files, "health")
-        _last_import_ts = datetime.now(UTC)
-        _last_import_files = len(files)
+        _inflight_files.append(batch)
+    ok = False
+    try:
+        _persist_pending_state()
+        if batch:
+            ok = _import_and_notify(list(batch), "health")
+            _last_import_ts = datetime.now(UTC)
+            _last_import_files = len(batch)
+    finally:
+        with _pending_lock:
+            _inflight_files.remove(batch)
+            if not ok:
+                _pending_files.update(batch)
+        _persist_pending_state()
 
 
 def _schedule_health_import(files: list[str]) -> None:
@@ -772,7 +802,8 @@ def create_app() -> FastAPI:
         # The backfill command sends only the workouts that were missing,
         # so its push says nothing about yesterday. It reports the days it
         # has checked to /v1/workouts/covered instead.
-        if not x_traning_backfill:
+        # A push with a lost workout must not close its days either.
+        if not x_traning_backfill and n == len(body["data"]["workouts"]):
             _record_workout_coverage(body["data"]["workouts"])
         if n > 0:
             commit_health_data(n_workouts=n)
@@ -827,15 +858,22 @@ def create_app() -> FastAPI:
                 / "bin"
                 / "traning"
             )
-            result = subprocess.run(
-                [str(traning_bin), "fetch", "garmin"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
+            try:
+                result = subprocess.run(
+                    [str(traning_bin), "fetch", "garmin"],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+            except subprocess.TimeoutExpired:
+                log.warning("Garmin fetch timed out")
+                _notify_garmin("Garmin-hämtning: timeout efter 2 min")
+                return
             log.info("Garmin fetch: %s", result.stdout.strip())
             if result.returncode != 0:
                 log.warning("Garmin fetch stderr: %s", result.stderr.strip())
+                _notify_garmin("Garmin-hämtning: MISSLYCKADES")
+                return
 
             # No new activities → no notification, no re-import needed.
             if "fetched 0" in result.stdout:
@@ -843,18 +881,17 @@ def create_app() -> FastAPI:
 
             import_summary, import_error = _run_import_garmin()
             if import_error:
-                msg = f"Garmin import: {import_error}"
-                sent = notify("tRäning", msg)
-                log_notification("garmin", "tRäning", msg, sent)
+                _notify_garmin(f"Garmin import: {import_error}")
                 return
 
             insight = _run_insight_garmin()
             msg = _compose_garmin_message(import_summary, insight)
             if msg:
-                sent = notify("tRäning", msg)
-                log_notification("garmin", "tRäning", msg, sent)
+                _notify_garmin(msg)
 
         background_tasks.add_task(_run_fetch)
         return {"status": "ok", "message": "Garmin fetch triggered"}
+
+    mount_dashboard(application)
 
     return application

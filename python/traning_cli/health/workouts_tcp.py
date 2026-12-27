@@ -17,6 +17,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ..fsutil import atomic_write
 from .hae_client import HAEError, HAEWorkoutsError, query_hae
 from .utils import health_workouts_dir
 
@@ -77,8 +78,7 @@ def _save_workout(w: dict, workouts_dir: Path) -> bool:
     if filepath.exists():
         return False
     workouts_dir.mkdir(parents=True, exist_ok=True)
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump({"data": {"workouts": [w]}}, f, ensure_ascii=False)
+    atomic_write(filepath, json.dumps({"data": {"workouts": [w]}}, ensure_ascii=False))
     return True
 
 

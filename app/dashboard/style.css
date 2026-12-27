@@ -1,0 +1,37 @@
+/* Colours come from data/theme.css, which R writes from traning_palette. */
+body { margin: 0; background: var(--bg-warm); color: var(--text-dark); font-family: var(--font-sans); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; padding: 0.4rem 1rem;
+  background: var(--bg-header); border-bottom: 2px solid var(--accent-warm); font-family: var(--font-mono); }
+h1 { margin: 0; font-size: 1.1rem; color: var(--accent-warm); }
+nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+nav a { color: var(--text-on-dark); font-size: 0.85rem; text-decoration: none; padding: 0.4rem 0; }
+nav a:hover, nav a[aria-current] { color: var(--accent-warm); }
+nav a[aria-current] { border-bottom: 2px solid var(--accent-warm); }
+#controls { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem 0; }
+#controls label { font-size: 0.85rem; color: var(--text-muted); }
+select, input, button { font: inherit; color: var(--text-dark); background: var(--bg-card);
+  border: 1px solid var(--border-warm); border-radius: 4px; padding: 0.25rem 0.4rem; }
+#notice { margin: 0.75rem 1rem 0; padding: 0.5rem 0.75rem; background: var(--bg-card);
+  border: 1px solid var(--accent); border-radius: 4px; }
+main { padding: 0.75rem 1rem; display: grid; gap: 0.75rem; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+.kpi, .card, details { background: var(--bg-card); border: 1px solid var(--border-warm); border-radius: 4px; }
+.kpi { display: grid; gap: 0.25rem; padding: 0.75rem; color: var(--text-dark); text-decoration: none;
+  border-left: 4px solid var(--border-warm); }
+.kpi span { font-size: 0.8rem; color: var(--text-muted); }
+.kpi strong { font-size: 1.5rem; font-family: var(--font-mono); }
+.kpi.green { border-left-color: var(--status-green); }
+.kpi.yellow { border-left-color: var(--status-yellow); }
+.kpi.red { border-left-color: var(--status-red); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0.75rem; }
+.card { min-width: 0; }
+.card h2 { margin: 0; padding: 0.5rem 0.75rem; font: 0.85rem var(--font-mono);
+  background: var(--bg-header); color: var(--text-on-dark); }
+.chart { height: 260px; }
+.empty { height: 260px; margin: 0; display: grid; place-content: center; color: var(--text-muted); }
+[hidden] { display: none !important; }
+details { padding: 0.5rem 0.75rem; overflow-x: auto; }
+summary { cursor: pointer; font: 0.85rem var(--font-mono); }
+table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--border-warm); }
+@media (max-width: 30rem) { .charts { grid-template-columns: 1fr; } }

@@ -13,6 +13,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from ..fsutil import atomic_write
 from .utils import health_canonical_dir
 
 log = logging.getLogger(__name__)
@@ -60,8 +61,7 @@ def _write_canonical(
         "units": units,
         "samples": samples,
     }
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(doc, f, ensure_ascii=False)
+    atomic_write(path, json.dumps(doc, ensure_ascii=False))
 
 
 # -- Withings -----------------------------------------------------------------

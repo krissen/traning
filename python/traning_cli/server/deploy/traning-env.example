@@ -5,6 +5,10 @@
 TRANING_DATA=/home/krisse/dokument/traning-data
 TRANING_API_KEY=<generate: openssl rand -hex 32>
 
+# Used for HRmax (Tanaka). Must be the same for every service, or zones and
+# load differ between Vayu, the dashboard and the notifications.
+BIRTH_YEAR=1981
+
 # Garmin Connect credentials
 GARMIN_EMAIL=
 GARMIN_PASSWORD=

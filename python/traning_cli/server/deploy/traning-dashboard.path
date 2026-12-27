@@ -1,0 +1,9 @@
+[Unit]
+Description=Rebuild the dashboard when an import has written the caches
+
+[Path]
+PathChanged=/home/krisse/dokument/traning-data/cache/summaries.RData
+PathChanged=/home/krisse/dokument/traning-data/cache/health_daily.RData
+
+[Install]
+WantedBy=multi-user.target

@@ -55,8 +55,12 @@ repos:
         args: ["--maxkb=1000", "--enforce-all"]
         stages: [pre-commit]
       - id: end-of-file-fixer
+        # Vendored files stay byte for byte as released.
+        exclude: '^app/dashboard/vendor/'
         stages: [pre-commit]
       - id: trailing-whitespace
+        # Vendored files stay byte for byte as released.
+        exclude: '^app/dashboard/vendor/'
         stages: [pre-commit]
 
   - repo: https://github.com/shellcheck-py/shellcheck-py

@@ -981,6 +981,18 @@ compute_background_trimp <- function(health_daily,
   bg
 }
 
+# CTL on the row closest to `date` (tolerates gaps), NA on an empty PMC.
+.ctl_near <- function(pmc, date) {
+  idx <- which.min(abs(pmc$date - date))
+  if (length(idx) == 1L) pmc$ctl[[idx]] else NA_real_
+}
+
+# Has CTL held up? A fall of at most 2 points counts as unchanged. A project
+# convention, not an established threshold.
+.ctl_held <- function(delta_ctl) {
+  delta_ctl >= -2
+}
+
 #' Compute Performance Management Chart (ATL, CTL, TSB)
 #'
 #' Uses exponentially weighted moving averages (EWMA) of daily TRIMP:
@@ -2085,13 +2097,10 @@ compute_race_readiness <- function(data, target_date,
 
   if (!is.null(pmc) && nrow(pmc) > 0L) {
     ctl_today <- tail(pmc$ctl, 1L)
-    baseline_date <- Sys.Date() - 28L
-    # Pick the row closest to 28d ago (handles missing days in the spine)
-    idx <- which.min(abs(pmc$date - baseline_date))
-    if (length(idx) == 1L) {
-      ctl_baseline <- pmc$ctl[[idx]]
+    ctl_baseline <- .ctl_near(pmc, Sys.Date() - 28L)
+    if (!is.na(ctl_baseline)) {
       delta_ctl <- ctl_today - ctl_baseline
-      score <- if (delta_ctl >= -2) {
+      score <- if (.ctl_held(delta_ctl)) {
         100
       } else if (delta_ctl <= -10) {
         0

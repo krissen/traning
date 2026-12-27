@@ -144,7 +144,7 @@
   pct <- round(z2_frac_90d * 100)
   paste0(
     "Mellanzon-andelen senaste 90 dagarna ", pct,
-    "% — överväg fler riktigt lugna pass eller skarpare intervaller."
+    "% — överväg att köra de lugna passen lugnare."
   )
 }
 
@@ -166,44 +166,64 @@
   NULL
 }
 
-# ---- TSB context (optional 3rd line) ---------------------------------------
+# ---- Day stance and TSB context (optional 3rd line) ------------------------
 
-# Decision tree from tsb-narrative__implications.md §Recommendations.
-# Inputs: today's TSB and CTL, plus prior TSB for trend.
-# Sources cited per branch (numeric thresholds = TrainingPeaks practitioner
-# convention, not validated for runners — labelled as such in the primer).
-.line_tsb_context <- function(pmc_today, pmc_prev = NULL) {
-  if (is.null(pmc_today)) {
-    return(NULL)
+# Every input is weighed into ONE stance, and the state text is rendered
+# from it, so two sentences in a notification cannot advise opposite
+# things. Table: docs/dev/notify-stance.md.
+#   status    "Grön"/"Gul"/"Röd", or NA when there is no trustworthy verdict
+#   tsb       today's TSB, or NA
+#   rest_day  TRUE only when no session is registered for the day
+# Returns "gasa", "håll", "lugnt" or "okänt".
+.day_stance <- function(status, tsb, rest_day) {
+  if (status %in% "Röd" || isTRUE(tsb < -20)) {
+    return("lugnt")
   }
-  tsb <- pmc_today$tsb
-  ctl <- pmc_today$ctl
-  if (!is.finite(tsb) || !is.finite(ctl)) {
-    return(NULL)
+  if (status %in% "Gul") {
+    return("håll")
   }
-
-  ctl_delta_str <- if (!is.null(pmc_prev) && is.finite(pmc_prev$ctl)) {
-    d <- ctl - pmc_prev$ctl
-    if (abs(d) >= 0.1) {
-      sprintf(" CTL %s.", fmt_dec_sv(d, signed = TRUE))
-    } else {
-      ""
-    }
-  } else {
-    ""
+  if (!status %in% "Grön") {
+    return("okänt")
   }
+  if (rest_day && isTRUE(tsb > 10)) "gasa" else "håll"
+}
 
-  ctl_rising <- !is.null(pmc_prev) && is.finite(pmc_prev$ctl) &&
-    (ctl - pmc_prev$ctl) > 0
-
-  # Bands from tsb-narrative__implications.md §Recommended notification
-  # language. Numeric cutoffs are TrainingPeaks coaching convention
-  # (not in Coggan2003); evidentiary status flagged in primer.
-  base <- if (tsb > 10) {
-    "Form på topp — bra läge för kvalitet eller tävling."
+# The TSB bands, shared by the notification text and the form card so that
+# one number gets one reading. `short` is the card's name for the band.
+.tsb_band <- function(tsb) {
+  if (tsb > 10) {
+    list(id = "low", short = "Låg belastning", status = "neutral")
   } else if (tsb >= -5) {
-    "I balans mellan träning och form."
+    list(id = "balance", short = "I balans", status = "green")
   } else if (tsb >= -20) {
+    list(id = "heavy", short = "Tyngre period", status = "yellow")
+  } else {
+    list(id = "deep", short = "Djup belastning", status = "red")
+  }
+}
+
+# TSB as words, one band per sentence. Only "gasa" may urge quality or
+# racing, and only when CTL has held up (ctl_held); CTL's direction is used
+# solely where it changes the message.
+# Bands from tsb-narrative__implications.md §Recommended notification
+# language. Numeric cutoffs are TrainingPeaks coaching convention
+# (not in Coggan2003); evidentiary status flagged in primer.
+.line_tsb_context <- function(stance, tsb, ctl_rising = FALSE,
+                              ctl_held = TRUE) {
+  if (!is.finite(tsb)) {
+    return(NULL)
+  }
+  if (stance == "gasa") {
+    if (ctl_held) {
+      "Utvilad — bra läge för kvalitet eller tävling."
+    } else {
+      "Utvilad, men träningsbelastningen har minskat de senaste veckorna."
+    }
+  } else if (.tsb_band(tsb)$id == "low") {
+    "Låg träningsbelastning på sistone."
+  } else if (.tsb_band(tsb)$id == "balance") {
+    "I balans mellan träning och form."
+  } else if (.tsb_band(tsb)$id == "heavy") {
     if (ctl_rising) "Produktiv bygg-fas." else "Bär trötthet utan att forma."
   } else {
     # TSB < -20: the "deeply negative" zone. Per Carrard2021 the term
@@ -213,7 +233,6 @@
     # tsb-narrative__implications.md §Caveats #4.
     "Djup belastning — överväg vila om mönstret hålls."
   }
-  paste0(base, ctl_delta_str)
 }
 
 # ---- Main entry ------------------------------------------------------------

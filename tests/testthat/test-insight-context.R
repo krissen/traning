@@ -165,7 +165,7 @@ test_that(".insight_acwr_line warns on elevated ACWR", {
   s_spike <- dplyr::bind_rows(s, spike)
   line <- traning:::.insight_acwr_line(s_spike, today)
   expect_false(is.null(line))
-  expect_match(line, "ACWR")
+  expect_match(line, "% av fyraveckorssnittet")
 })
 
 

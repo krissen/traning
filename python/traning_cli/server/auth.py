@@ -1,5 +1,7 @@
 """API key authentication middleware."""
 
+import hmac
+
 from fastapi import HTTPException, Security
 from fastapi.security import APIKeyHeader
 
@@ -19,6 +21,6 @@ def get_api_key() -> str:
 async def require_api_key(api_key: str = Security(_header)) -> str:
     """FastAPI dependency that validates the X-API-Key header."""
     expected = get_api_key()
-    if not api_key or api_key != expected:
+    if not api_key or not hmac.compare_digest(api_key.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
     return api_key

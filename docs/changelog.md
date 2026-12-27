@@ -1,5 +1,48 @@
 # tRäning — Changelog
 
+## 2026-12-27 — Dagsformen räknar på rätt data
+
+- **Vilopulsen jämförs med den egna.** På servern saknades filen med vilopulshistorik, så dagsformen jämförde mot fast 50 slag. Nu hämtas baslinjen ur hälsodatan (snitt 54,7). 87 av de senaste 365 dagarna byter färg, 78 av dem från gul till grön.
+- **HRV mäts som i litteraturen.** Från 2026-09-26, när klockan började leverera RMSSD, används det måttet; dessförinnan SDNN, som en egen serie som aldrig blandas med den nya. Dygnsvärdet är nattens medel i stället för dygnets första mätning, och dagsformen bedömer veckans medel mot den egna normalzonen. De första 20 dygnen efter bytet saknar HRV i poängen. Det som tidigare kallades RMSSD i kod och svar var SDNN; namnen är rättade. Definitionen och vad som är belagt står i `docs/dev/hrv-definition.md`.
+- **Raden "HRV sjunkande trend" är borta.** HRV-delen bedömer själv veckan, och trendraden larmade oftast när HRV inte var flaggad.
+- **Sömnen tas från en källa per natt.** När flera appar rapporterat samma natt blev sömnen ett medelvärde av dem, klockslagen inräknade; en natt på 5,5 timmar och en tupplur kunde bli 3,2 timmars sömn. 52 nätter det senaste året ändras.
+- **Passens sekunddata hör till rätt pass.** Inspelningarna låg förskjutna mot passlistan sedan i våras, så pulszoner och pulsdrift räknades på fel pass för nästan hela historiken. Uppgiften från augusti om att en förskjuten cache rättas vid nästa inläsning stämde inte. `scripts/myruns_pairing.R` parar om dem efter starttid, och `traning doctor run --check recordings` larmar om det händer igen.
+- **Zoner och pulsdrift följer passet, inte radnumret**, så en ny import mitt i historiken flyttar dem inte.
+- **Dygnssummor räknas en gång.** Minuter som två källor levererat, till exempel steg från klocka och telefon, summerades dubbelt. Nu räknas den största källan per minut. `scripts/health_day_totals.R` jämför cachen med dygnsfilerna.
+- **Diagram utan data säger det.** 189 av 2 028 kombinationer av panel, period och sport gav ett fel i stället för ett diagram, och fem hälsopaneler en tom yta. Alla säger nu att data saknas.
+- **Översikten är färsk efter varje import**, också efter en hälsopush; förut räknades den om först vid nästa besök.
+- **En hälsopush utan nya data ger svar.** Den skrev text där mottagaren väntade JSON, så svaret kastades och ingen notis kunde skickas.
+- **Testerna rör inte den riktiga datakatalogen.**
+
+## 2026-12-27 — Ny dashboard, första fliken: Översikt
+
+- **Översikt visas direkt.** Den nya sidan under `/app` läser färdigräknade datafiler i stället för att låta R räkna vid varje besök. Översikt ritas på 0,2–0,3 s mot knappt 3 s i Shiny, och byte av period tar några hundradelar. Sidan är 317 kB vid första besöket mot 1,5 MB.
+- **Diagrammen går att zooma och panorera.** Period och sport väljs som förut, och egna datumspann fungerar. Övriga flikar länkar till Shiny tills de är ombyggda; Import-fliken utgår.
+- **Datafilerna byggs om av sig själva** efter varje import och vid midnatt (`cli.R --dashboard`).
+- **Formkortet säger samma sak som notiserna.** Kortet för träningsbalans har samma indelning och ordval som tillståndsraden i notiserna, i både den nya sidan och Shiny.
+- **Långa pass visar hela tiden.** Ett pass över en timme visades utan timmarna (2:19:21 som "19:21") i passlistan. Rättat i både Shiny och den nya sidan.
+- **Dagsformen räknas även när ett hälsomått aldrig mätts**, i stället för att falla.
+- **Mätverktyg.** `scripts/measure_app_perf.py` tar tid på varje vy i båda apparna, och `scripts/check_dashboard_parity.py` jämför det sidan visar med R för varje period och sport.
+
+## 2026-12-27 — Notiserna ger ett besked, inte två
+
+- **Tillståndsraden skrivs ur en enda hållning.** Dagsform, träningsbalans och dagstyp vägs ihop innan något sägs, så en gul dagsform står inte längre bredvid "bra läge för kvalitet eller tävling". Uppmaningen till kvalitet kräver grön dagsform på en vilodag. Gäller kvällssummeringen och passnotisen.
+- **Interna beteckningar skrivs inte ut.** "(partial)" är borta; det som saknas namnges ("sömn saknas än"). CTL-talet står inte längre i raden.
+- **Utvilad är inte samma sak som otränad.** Har träningsmängden minskat över fyra veckor säger notisen det i stället för att föreslå tävling. "Bygg-fas" bedöms vecka mot vecka, så en enstaka vilodag ändrar inte beskedet.
+- **Morgonnotisen motsäger inte sin egen dom.** Belastningsraden säger hur senaste veckan förhåller sig till fyraveckorssnittet, utan utsaga om återhämtning och utan skadetröskel. Rådet "ta det lugnt idag" vid sjunkande HRV ges bara när dagsformen är gul eller röd, och alkoholradens jämförelse utelämnas då.
+- **Träningstermer i ord.** "Träningsbalans" och "gårdagens belastning mot dagssnittet" ersätter TSB, TRIMP och ATL i morgonnotisen.
+
+## 2026-12-27 — Mottagaren tappar inte data och döljer inte fel
+
+- **Datafiler skrivs atomiskt.** Ett avbrott mitt i en skrivning lämnar inte längre en halv dygnsfil efter sig, och ett dygn som inte går att läsa fäller inte resten av leveransen.
+- **Hälsofiler ligger kvar i kön tills importen lyckats.** Tidigare försvann de om importen föll eller mottagaren startades om under tiden.
+- **En notis räknas som skickad först när den gått fram.** Morgonnotisen uteblir inte längre för dagen om Home Assistant var nere just då, och kvällssummeringen och mottagaren skriver inte över varandras tillstånd.
+- **Ett halvhämtat Garmin-pass hämtas igen**, och pass som hunnit hämtas före en hastighetsgräns importeras ändå.
+- **Fel syns som fel.** Garmin-timern, kvällssummeringen och nattens push larmar när de faller, och timern skickar inte längre en gammal passanalys efter en misslyckad hämtning. `traning sync all` avslutas med felkod när ett steg misslyckas.
+- **`traning sync` importerar alltid**, även när datan kom via `git pull`.
+- **Samma HRmax-modell överallt.** `BIRTH_YEAR` ligger i den gemensamma miljöfilen, så dashboard och notiser räknar som Vayu.
+- **Indata som blir sökvägar kontrolleras**, och API-nyckeln jämförs i konstant tid.
+
 ## 2026-12-15 — Saknade passdagar påminner tills de är ifyllda
 
 - **Påminnelser när en dags pass inte kommit fram.** Health Auto Export skickar bara pass från i går och i dag, så en dag går förlorad när telefonen är tyst hela dagen efter. Kl. 22 kommer en enda uppmaning att öppna appen, om dagen ännu går att rädda. Saknas dagen ändå kommer en notis varannan timme och mail morgon och kväll, tills den är ifylld.

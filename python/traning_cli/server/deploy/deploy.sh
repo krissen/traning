@@ -85,9 +85,12 @@ cmd_code() {
   ssh "$REMOTE" "sudo cp \
         $REMOTE_CODE/python/traning_cli/server/deploy/traning-*.service \
         $REMOTE_CODE/python/traning_cli/server/deploy/traning-*.timer \
+        $REMOTE_CODE/python/traning_cli/server/deploy/traning-*.path \
         /etc/systemd/system/ && \
         sudo systemctl daemon-reload"
   enable_timers
+  _info "Enabling the dashboard path unit ..."
+  ssh "$REMOTE" "sudo systemctl enable --now traning-dashboard.path"
 
   _info "Installing pacman post-upgrade hook ..."
   # /etc/pacman.d/hooks/ is optional on Arch; create it before
@@ -102,6 +105,10 @@ cmd_code() {
         sudo systemctl restart traning-shiny.service && \
         sudo systemctl restart traning-vayu.service"
 
+  # The path unit only fires on the next import; build from the new code now.
+  _info "Building the dashboard data files ..."
+  ssh "$REMOTE" "sudo systemctl start traning-dashboard.service"
+
   _info "Code deployed"
 }
 
@@ -113,10 +120,13 @@ cmd_secrets() {
   fi
 
   _info "Copying env file to $REMOTE:/etc/traning/env ..."
-  scp "$env_local" "$REMOTE:/tmp/traning-env"
-  ssh "$REMOTE" "sudo mkdir -p /etc/traning && \
-        sudo mv /tmp/traning-env /etc/traning/env && \
-        sudo chmod 600 /etc/traning/env"
+  # mktemp creates the file with mode 600, so the secrets are never
+  # readable by others on the way. It stays owned by the login user,
+  # which cmd_check needs.
+  # shellcheck disable=SC2016 # $tmp expands on the remote side
+  ssh "$REMOTE" 'tmp=$(mktemp) && cat >"$tmp" && \
+        sudo mkdir -p /etc/traning && \
+        sudo mv "$tmp" /etc/traning/env' <"$env_local"
 
   # Create .Renviron on kailash pointing to the env file
   _info "Creating .Renviron on $REMOTE (sources /etc/traning/env) ..."
@@ -125,6 +135,7 @@ cmd_secrets() {
 TRANING_DATA=/home/krisse/dokument/traning-data
 TRANING_OPEN=false
 R_LIBS_USER=~/R/library
+BIRTH_YEAR=1981
 LANG=sv_SE.utf8
 RENV"
 

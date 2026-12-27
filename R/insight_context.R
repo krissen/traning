@@ -89,7 +89,8 @@
 #' running ACWR is still available via \code{report_acwr()}.
 #'
 #' @keywords internal
-.insight_acwr_line <- function(summaries, on_date, health_daily = NULL) {
+.insight_acwr_line <- function(summaries, on_date, health_daily = NULL,
+                               load_flag = FALSE) {
   if (is.null(summaries) || nrow(summaries) == 0L) {
     return(NULL)
   }
@@ -110,25 +111,25 @@
     return(NULL)
   }
 
-  if (acwr < 0.8) {
-    return(sprintf(
-      "ACWR %s — låg belastning, bra återhämtning.",
-      fmt_dec_sv(acwr, digits = 2)
-    ))
+  # Facts only, no recovery claim or instruction: the line is appended
+  # whatever today's verdict is (docs/dev/notify-stance.md).
+  note <- if (acwr < 0.8) {
+    # A flagged "hög akut volym" yesterday would read as the opposite.
+    if (load_flag) {
+      return(NULL)
+    }
+    ""
+  } else if (acwr > 1.5) {
+    ", klart mer än vanligt"
+  } else if (acwr > 1.3) {
+    ", mer än vanligt"
+  } else {
+    return(NULL)
   }
-  if (acwr > 1.5) {
-    return(sprintf(
-      "ACWR %s — hög belastning, skadetröskeln i sikte.",
-      fmt_dec_sv(acwr, digits = 2)
-    ))
-  }
-  if (acwr > 1.3) {
-    return(sprintf(
-      "ACWR %s — något hög belastning, försiktigt framåt.",
-      fmt_dec_sv(acwr, digits = 2)
-    ))
-  }
-  NULL
+  sprintf(
+    "Senaste veckans träningsbelastning är %.0f %% av fyraveckorssnittet%s.",
+    acwr * 100, note
+  )
 }
 
 
@@ -150,12 +151,13 @@
 #' Returns \code{NULL} when no helper has anything to say.
 #'
 #' @keywords internal
-.insight_context_line <- function(summaries, health_daily, on_date) {
+.insight_context_line <- function(summaries, health_daily, on_date,
+                                  load_flag = FALSE) {
   candidates <- list(
     function() .insight_streak_line(summaries, on_date),
     function() {
       .insight_acwr_line(summaries, on_date,
-        health_daily = health_daily
+        health_daily = health_daily, load_flag = load_flag
       )
     }
   )
