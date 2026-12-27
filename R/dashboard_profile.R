@@ -125,7 +125,8 @@
       ),
       mark(
         "Mest km-år", top$`År`, at(top$`År`),
-        paste(fmt_dec_sv(top$`Km, tot`), "km")
+        # Thousands grouped as the page does it.
+        paste(sub("([0-9])([0-9]{3},)", "\\1\u00a0\\2", fmt_dec_sv(top$`Km, tot`)), "km")
       )
     )
   )

@@ -15,6 +15,7 @@ are per sport only.
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -121,7 +122,11 @@ def same_table(table, report):
     rows = [list(row) for row in zip(*report.values(), strict=True)]
     text = [
         [
-            "—" if v is None else v if h == "Datum" else f"{v:.{DECIMALS[h]}f}".replace(".", ",")
+            "—"
+            if v is None
+            else v
+            if h == "Datum"
+            else f"{v:,.{DECIMALS[h]}f}".replace(",", "\u00a0").replace(".", ",")
             for h, v in zip(head, row, strict=True)
         ]
         for row in rows[:15]
@@ -540,6 +545,8 @@ def main():
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         data_dir = data_copy(tmp, args.data_dir)
+        # The cache is keyed on the data and the day, not on the code.
+        (data_dir / "cache" / "overview.RData").unlink(missing_ok=True)
         env = r_env(tmp, data_dir)
         (tmp / "cases.json").write_text(json.dumps(cases))
         for cmd in (
@@ -586,6 +593,50 @@ def leave_mid_render(page, start, painted, to):
     page.wait_for_timeout(500)
 
 
+# Every text a drawn chart shows: canvas labels, a tooltip per series, the
+# labels of the zoom slider, and the page text around the charts.
+CHART_TEXTS = """() => {
+  const found = [...document.querySelectorAll('main *')]
+    .filter((e) => !e.childElementCount).map((e) => ['page', e.textContent]);
+  for (const node of document.querySelectorAll('.chart')) {
+    const chart = echarts.getInstanceByDom(node);
+    if (!chart || node.hidden) continue;
+    for (const shown of chart.getZr().storage.getDisplayList(true)) {
+      if (shown.style?.text != null) found.push([node.id, String(shown.style.text)]);
+    }
+    const option = chart.getOption();
+    option.series.forEach((series, seriesIndex) => {
+      if (!series.data?.length || series.silent) return;
+      chart.dispatchAction({ type: 'showTip', seriesIndex, dataIndex: series.data.length - 1 });
+      const tip = [...node.children].at(-1);
+      if (tip && !tip.querySelector('canvas')) found.push([node.id, tip.innerText]);
+    });
+    const [x] = option.xAxis;
+    const slider = option.dataZoom.find((z) => z.type === 'slider');
+    if (slider && x.type === 'value') {
+      found.push([node.id, String(slider.labelFormatter?.(1234.5) ?? '1234.5')]);
+    }
+  }
+  return found;
+}"""
+# A decimal point, or a comma between thousands ("0,039" is Swedish).
+ENGLISH = re.compile(r"(?<![\d,])[1-9]\d{0,2},\d{3}(?!\d)|\d\.\d")
+
+
+def check_numbers(page, sports):
+    """Numbers in English format, on every tab with the whole history."""
+    bad = {}
+    for sport in sports:
+        for tab in ["overview", "training", "progress", "profile"]:
+            show(page, tab, preset="all", sport=sport)
+            for where, text in page.evaluate(CHART_TEXTS):
+                if ENGLISH.search(text):
+                    bad.setdefault(f"{tab} {where}", text[:60])
+    for where, text in sorted(bad.items()):
+        print(f"English number: {where}: {text}")
+    return len(bad)
+
+
 def compare(url, cases, ref):
     failed = 0
     with sync_playwright() as p:
@@ -629,6 +680,10 @@ def compare(url, cases, ref):
         failed += compare_training(page, cases, ref, sports)
         failed += compare_profile(page, ref, sports)
         total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
+        english = check_numbers(page, ["running", "cycling", "all"])
+        print(f"{english} places with numbers in English format")
+        failed += english
+        total += english
         print(f"\n{total - failed} of {total} cells match; page errors: {errors or 'none'}")
         browser.close()
     return failed or len(errors)

@@ -44,7 +44,7 @@ function drawYears(id, table, palette) {
 
 function drawCumulative(years, palette) {
   draw('progress-yearstatus', years, {
-    xAxis: { type: 'value', min: 1, max: 52, axisLabel: { formatter: (v) => `V${v}`, showMaxLabel: false } },
+    xAxis: { type: 'value', min: 1, max: 52, axisLabel: { formatter: (v) => `V${Math.round(v)}`, showMaxLabel: false } },
     yAxis: { type: 'value' },
     grid: { left: 52, right: 72, top: 12, bottom: 56 },
     tooltip: {
@@ -103,7 +103,7 @@ function drawPaceYear(data, palette) {
   const colour = palette.run_profile.history;
   const series = (values) => years.map((year, i) => [year, values[i]]);
   draw('progress-pace', years, {
-    xAxis: { type: 'value', min: 'dataMin', max: 'dataMax', minInterval: 1, axisLabel: { formatter: (v) => String(v) } },
+    xAxis: { type: 'value', min: 'dataMin', max: 'dataMax', minInterval: 1, axisLabel: { formatter: (v) => String(Math.round(v)) } },
     yAxis: {
       type: 'value', inverse: true, min: data?.range[0], max: data?.range[1],
       axisLabel: { formatter: paceText, showMinLabel: false, showMaxLabel: false },
