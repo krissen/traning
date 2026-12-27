@@ -647,3 +647,14 @@ test_that("fetch.plot.ef renders successfully with 25 device changes in range", 
     expect_no_error(ggplot2::ggplot_build(p))
   })
 })
+
+test_that("the device-change layers build on a plot with its own aesthetics", {
+  changes <- device_changes(read_device_log(.write_devices_csv(c(
+    "2026-06-01,apple_watch,Ultra 2,watchOS 26.6,exact,manual,Ny klocka"
+  ))), platform = "apple_watch")
+  host <- data.frame(date = as.Date("2026-06-01") + 0:1, y = 1:2, g = "a")
+  p <- ggplot2::ggplot(host, ggplot2::aes(x = date, group = .data$g)) +
+    ggplot2::geom_line(ggplot2::aes(y = y)) +
+    .device_change_layers(changes)
+  expect_no_error(ggplot2::ggplot_build(p))
+})
