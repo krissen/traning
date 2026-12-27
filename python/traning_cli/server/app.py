@@ -772,7 +772,8 @@ def create_app() -> FastAPI:
         # The backfill command sends only the workouts that were missing,
         # so its push says nothing about yesterday. It reports the days it
         # has checked to /v1/workouts/covered instead.
-        if not x_traning_backfill:
+        # A push with a lost workout must not close its days either.
+        if not x_traning_backfill and n == len(body["data"]["workouts"]):
             _record_workout_coverage(body["data"]["workouts"])
         if n > 0:
             commit_health_data(n_workouts=n)

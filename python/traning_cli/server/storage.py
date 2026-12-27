@@ -13,6 +13,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from ..fsutil import atomic_write
 from ..garmin.utils import get_data_dir
 from ..git_utils import git_commit_paths
 from ..health.utils import (
@@ -188,6 +189,7 @@ def canonicalize_metric(
     samples: list[dict],
     data_dir: Path,
     replace_source_days: bool = False,
+    failed: list[str] | None = None,
 ) -> list[Path]:
     """Merge incoming samples into per-day canonical files.
 
@@ -201,6 +203,9 @@ def canonicalize_metric(
     an operator who knows the incoming data is authoritative — a manual
     per-sample fetch of days the automation had already delivered as
     aggregates. It is a decision, not an inference.
+
+    A day that cannot be read or written is logged, appended to ``failed``
+    and skipped.
 
     Returns list of canonical file paths that were created or updated.
     """
@@ -216,67 +221,72 @@ def canonicalize_metric(
 
     changed: list[Path] = []
     for date_str, new_samples in by_date.items():
-        canonical_path = canonical_dir / f"{date_str}.json"
+        # One unreadable or unwritable day must not take the others with it.
+        try:
+            canonical_path = canonical_dir / f"{date_str}.json"
 
-        # Load existing canonical samples
-        existing_samples: list[dict] = []
-        if canonical_path.exists():
-            with open(canonical_path) as f:
-                doc = json.load(f)
-            existing_samples = doc.get("samples", [])
+            # Load existing canonical samples
+            existing_samples: list[dict] = []
+            if canonical_path.exists():
+                with open(canonical_path, encoding="utf-8") as f:
+                    doc = json.load(f)
+                existing_samples = doc.get("samples", [])
 
-        if replace_source_days:
-            sources = {str(s.get("source", "")) for s in new_samples}
-            kept = [s for s in existing_samples if str(s.get("source", "")) not in sources]
-            merged = kept + list(new_samples)
-            n_added = len(new_samples)
-            n_replaced = len(existing_samples) - len(kept)
-            if n_replaced or not existing_samples:
-                log.info(
-                    "  %s %s: ersätter %d sample från %s med %d",
+            if replace_source_days:
+                sources = {str(s.get("source", "")) for s in new_samples}
+                kept = [s for s in existing_samples if str(s.get("source", "")) not in sources]
+                merged = kept + list(new_samples)
+                n_added = len(new_samples)
+                n_replaced = len(existing_samples) - len(kept)
+                if n_replaced or not existing_samples:
+                    log.info(
+                        "  %s %s: ersätter %d sample från %s med %d",
+                        metric_name,
+                        date_str,
+                        n_replaced,
+                        ", ".join(sorted(sources)),
+                        len(new_samples),
+                    )
+            else:
+                merged, n_added = _merge_samples(existing_samples, new_samples)
+
+            if merged == existing_samples:
+                continue  # nothing on disk would change
+
+            # Reported on a write, so a suspected double is named when it
+            # appears rather than on every push for the rest of the day.
+            for source, minute in _suspected_aggregates(merged):
+                log.warning(
+                    "%s %s: bart sample vid %s:00 (%s) ligger i samma minut "
+                    "som samples med per-sample-fält. Sannolikt ett "
+                    "minutaggregat ovanpå detaljdata — dygnet kan vara "
+                    "dubbelräknat. Inget raderas; kör "
+                    "'traning import canonical --replace-source-days' med en "
+                    "per-sample-hämtning för att ersätta dygnet.",
                     metric_name,
                     date_str,
-                    n_replaced,
-                    ", ".join(sorted(sources)),
-                    len(new_samples),
+                    minute,
+                    source,
                 )
-        else:
-            merged, n_added = _merge_samples(existing_samples, new_samples)
+            log.debug("  %s %s: +%d nya, %d totalt", metric_name, date_str, n_added, len(merged))
 
-        if merged == existing_samples:
-            continue  # nothing on disk would change
+            doc = {
+                "metric": metric_name,
+                "date": date_str,
+                "units": units,
+                "samples": merged,
+            }
+            if metric_name in _SUM_METRICS:
+                total = _daily_total(merged)
+                if total is not None:
+                    doc["daily_total"] = total
+            atomic_write(canonical_path, json.dumps(doc, ensure_ascii=False))
 
-        # Reported on a write, so a suspected double is named when it
-        # appears rather than on every push for the rest of the day.
-        for source, minute in _suspected_aggregates(merged):
-            log.warning(
-                "%s %s: bart sample vid %s:00 (%s) ligger i samma minut "
-                "som samples med per-sample-fält. Sannolikt ett "
-                "minutaggregat ovanpå detaljdata — dygnet kan vara "
-                "dubbelräknat. Inget raderas; kör "
-                "'traning import canonical --replace-source-days' med en "
-                "per-sample-hämtning för att ersätta dygnet.",
-                metric_name,
-                date_str,
-                minute,
-                source,
-            )
-        log.debug("  %s %s: +%d nya, %d totalt", metric_name, date_str, n_added, len(merged))
-
-        doc = {
-            "metric": metric_name,
-            "date": date_str,
-            "units": units,
-            "samples": merged,
-        }
-        if metric_name in _SUM_METRICS:
-            total = _daily_total(merged)
-            if total is not None:
-                doc["daily_total"] = total
-        with open(canonical_path, "w") as f:
-            json.dump(doc, f, ensure_ascii=False)
-
-        changed.append(canonical_path)
+            changed.append(canonical_path)
+        except Exception:
+            log.exception("%s %s: kunde inte sparas", metric_name, date_str)
+            if failed is not None:
+                failed.append(f"{metric_name} {date_str}")
 
     return changed
 
@@ -453,6 +463,7 @@ def save_health_push(
     n_received = len(metrics)
     skipped: list[str] = []
     all_changed: list[Path] = []
+    error: Exception | None = None
 
     # Sleep segments span midnight — per-day canonical files would break
     # the R sleep parser which needs to see whole nights together.
@@ -480,19 +491,41 @@ def save_health_push(
         samples = m.get("data", [])
         units = m.get("units", "")
 
-        if name in _LEGACY_METRICS:
-            changed = _save_legacy_metric(name, units, samples, metrics_dir)
-            all_changed.extend(changed)
-        else:
-            changed = canonicalize_metric(
-                name, units, samples, data_dir, replace_source_days=replace_source_days
-            )
-            all_changed.extend(changed)
-            log.info(
-                "  %s: %d samples, %d canonical files updated", name, len(samples), len(changed)
-            )
+        failed_days: list[str] = []
+        try:
+            if name in _LEGACY_METRICS:
+                changed = _save_legacy_metric(name, units, samples, metrics_dir)
+            else:
+                changed = canonicalize_metric(
+                    name,
+                    units,
+                    samples,
+                    data_dir,
+                    replace_source_days=replace_source_days,
+                    failed=failed_days,
+                )
+                log.info(
+                    "  %s: %d samples, %d canonical files updated",
+                    name,
+                    len(samples),
+                    len(changed),
+                )
+        except Exception as e:
+            log.exception("%s: kunde inte sparas", name)
+            skipped.append(str(name))
+            error = e
+            continue
 
+        all_changed.extend(changed)
+        skipped.extend(failed_days)
+        if failed_days and not changed:
+            error = OSError(f"kunde inte spara {', '.join(failed_days)}")
+            continue
         n_written += 1
+
+    # Nothing at all got through: let the caller answer with an error.
+    if error is not None and not n_written:
+        raise error
 
     if skipped:
         log.warning(
@@ -695,7 +728,8 @@ def save_workout_push(payload: dict, data_dir: Path | None = None) -> int:
     Each workout is saved as a separate JSON file named
     {workout_name}_{start_timestamp}.json.
 
-    Returns the number of workout files written.
+    Returns the number of workout files written. A workout that cannot be
+    written is logged and skipped; if none can, the error is raised.
     """
     if data_dir is None:
         data_dir = get_data_dir()
@@ -710,26 +744,32 @@ def save_workout_push(payload: dict, data_dir: Path | None = None) -> int:
         return 0
 
     n_written = 0
+    error: Exception | None = None
     for w in workouts:
-        name = w.get("name", "workout")
-        start = w.get("start", "")
+        try:
+            name = w.get("name", "workout")
+            start = w.get("start", "")
 
-        # Build filename from name + start timestamp
-        # "2026-04-06 07:00:35 +0200" → "20260406_070035"
-        ts = start[:19].replace("-", "").replace(":", "").replace(" ", "_")
-        # Normalize: å→a, ö→o, ä→a, strip remaining non-ASCII
-        safe_name = unicodedata.normalize("NFKD", name)
-        safe_name = safe_name.encode("ascii", "ignore").decode("ascii")
-        safe_name = safe_name.replace(" ", "_").replace("/", "_")
-        filename = f"{safe_name}-{ts}.json"
+            # Build filename from name + start timestamp
+            # "2026-04-06 07:00:35 +0200" → "20260406_070035"
+            ts = start[:19].replace("-", "").replace(":", "").replace(" ", "_")
+            # Normalize: å→a, ö→o, ä→a, strip remaining non-ASCII
+            safe_name = unicodedata.normalize("NFKD", name)
+            safe_name = safe_name.encode("ascii", "ignore").decode("ascii")
+            safe_name = safe_name.replace(" ", "_").replace("/", "_")
+            filename = f"{safe_name}-{ts}.json"
 
-        filepath = workouts_dir / filename
-        with open(filepath, "w") as f:
-            json.dump({"data": {"workouts": [w]}}, f, ensure_ascii=False)
+            filepath = workouts_dir / filename
+            atomic_write(filepath, json.dumps({"data": {"workouts": [w]}}, ensure_ascii=False))
 
-        log.info("  %s", filename)
-        n_written += 1
+            log.info("  %s", filename)
+            n_written += 1
+        except Exception as e:
+            log.exception("Kunde inte spara pass med start %s", w.get("start"))
+            error = e
 
+    if error is not None and not n_written:
+        raise error
     return n_written
 
 
