@@ -151,7 +151,15 @@ def fetch_new_activities(
         if not fetch_all and new_count >= limit:
             break
 
-        batch = _fetch_activity_list(client, offset, PAGE_SIZE)
+        try:
+            batch = _fetch_activity_list(client, offset, PAGE_SIZE)
+        except RuntimeError:
+            if new_count == 0:
+                raise
+            # Activities already downloaded this run must still be counted,
+            # or the caller skips the import; the next run fetches the rest.
+            log.warning("Stopping early after %d new activities", new_count, exc_info=True)
+            break
         if not batch:
             log.info("No more activities from API")
             break
