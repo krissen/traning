@@ -230,8 +230,9 @@ def _import_and_notify(files: list, _kind: str = "health") -> bool:
             sent=sent,
         )
 
-        # Update state if R returned a structured result
-        if result_dict and result_dict.get("kind") in ("readiness", "update"):
+        # Only what reached the user counts as reported; otherwise the next
+        # flush tries again.
+        if sent and result_dict and result_dict.get("kind") in ("readiness", "update"):
             try:
                 if result_dict.get("kind") == "readiness":
                     mark_morning_sent(state, result_dict)

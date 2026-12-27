@@ -78,3 +78,27 @@ def test_file_changed_during_import_stays_queued(tmp_path, monkeypatch):
     app_mod._flush_pending_health()
 
     assert app_mod._pending_files == {path}
+
+
+@pytest.mark.parametrize("sent", [True, False])
+@pytest.mark.parametrize(
+    ("reply", "key", "expected"),
+    [
+        ({"kind": "readiness", "prosa": "Pigg."}, "morning_sent", True),
+        (
+            {"kind": "update", "prosa": "HRV.", "trigger": "tier1", "tier1_metric": "hrv"},
+            "afternoon_updates_sent",
+            ["hrv"],
+        ),
+    ],
+)
+def test_state_is_marked_only_when_the_notification_went_out(
+    tmp_path, monkeypatch, sent, reply, key, expected
+):
+    _queued_file(tmp_path)
+    monkeypatch.setattr(app_mod, "notify", lambda *a: sent)
+    monkeypatch.setattr(app_mod.subprocess, "run", _helper(0, json.dumps(reply)))
+
+    app_mod._flush_pending_health()
+
+    assert state.load_notify_state()[key] == (expected if sent else state.empty_state()[key])
