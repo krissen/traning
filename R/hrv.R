@@ -21,37 +21,32 @@
 
 #' Read every HRV measurement of one metric
 #'
-#' Some exports added the day's mean as a sample at 00:00:00. It is not a
-#' measurement, and is told apart from one by its value.
+#' A canonical file holds everything known about its day. Days without one
+#' are taken from the exports, which hold what was fetched past the receiver
+#' (\code{traning fetch health}) or saved before canonical/ existed.
 #'
 #' @param dir Path to \code{canonical/<metric>/}.
+#' @param exports HAE export files that contain HRV.
 #' @return Tibble with \code{at} (instant), \code{ms} and \code{source}.
 #' @keywords internal
-.read_hrv_samples <- function(dir) {
+.read_hrv_samples <- function(dir, exports = character()) {
   files <- list.files(dir, pattern = "\\.json$", full.names = TRUE)
-  days <- lapply(files, function(f) {
-    s <- tryCatch(
-      jsonlite::fromJSON(f, simplifyVector = FALSE)$samples,
-      error = function(e) {
-        warning("Kunde inte l\u00e4sa canonical-fil, hoppar \u00f6ver: ", f,
-          " (", conditionMessage(e), ")",
-          call. = FALSE
-        )
-        NULL
-      }
-    )
-    if (length(s) == 0) {
-      return(NULL)
-    }
-    text <- vapply(s, function(x) {
-      as.character(.coalesce_scalar(x$date, NA_character_))
-    }, character(1))
-    ms <- .sample_numbers(s, "qty")
-    midnight <- substr(text, 12, 19) == "00:00:00"
-    is_mean <- midnight & abs(ms - mean(ms[!midnight])) < 0.5
-    keep <- !(is_mean %in% TRUE) & is.finite(ms) & ms > 0
-    list(text = text[keep], ms = ms[keep], source = .sample_sources(s)[keep])
-  })
+  days <- lapply(files, function(f) .read_hrv_json(f)$samples)
+
+  exported <- unlist(lapply(exports, function(f) {
+    raw <- .read_hrv_json(f)
+    metrics <- .coalesce_scalar(raw$data$metrics, raw$metrics)
+    unlist(lapply(metrics, function(m) {
+      if (identical(m$name, basename(dir))) m$data
+    }), recursive = FALSE)
+  }), recursive = FALSE)
+  if (length(exported) > 0) {
+    day <- as.character(.sample_dates(exported))
+    new <- !is.na(day) & !day %in% sub("\\.json$", "", basename(files))
+    days <- c(days, split(exported[new], day[new]))
+  }
+
+  days <- lapply(days, .hrv_measurements)
   tibble::tibble(
     at = as.POSIXct(
       as.character(unlist(lapply(days, `[[`, "text"))),
@@ -60,7 +55,53 @@
     ms = as.numeric(unlist(lapply(days, `[[`, "ms"))),
     source = as.character(unlist(lapply(days, `[[`, "source")))
   ) |>
-    dplyr::filter(!is.na(.data$at))
+    dplyr::filter(!is.na(.data$at)) |>
+    # Exports overlap.
+    dplyr::distinct()
+}
+
+.read_hrv_json <- function(path) {
+  tryCatch(
+    jsonlite::fromJSON(path, simplifyVector = FALSE),
+    error = function(e) {
+      warning("Kunde inte l\u00e4sa HRV-fil, hoppar \u00f6ver: ", path,
+        " (", conditionMessage(e), ")",
+        call. = FALSE
+      )
+      NULL
+    }
+  )
+}
+
+# The measurements among one day's samples. Some exports hold the day's mean
+# as a sample at 00:00:00. It is not a measurement, and is told apart from
+# one by its value, or by being all there is.
+.hrv_measurements <- function(samples) {
+  if (length(samples) == 0) {
+    return(NULL)
+  }
+  text <- vapply(samples, function(x) {
+    as.character(.coalesce_scalar(x$date, NA_character_))
+  }, character(1))
+  ms <- .sample_numbers(samples, "qty")
+  midnight <- substr(text, 12, 19) == "00:00:00"
+  is_mean <- midnight &
+    (all(midnight) | abs(ms - mean(ms[!midnight])) < 0.5)
+  keep <- !(is_mean %in% TRUE) & is.finite(ms) & ms > 0
+  list(
+    text = text[keep], ms = ms[keep], source = .sample_sources(samples)[keep]
+  )
+}
+
+# The export files that contain HRV. Any export can, whatever its name, and
+# searching the text is much faster than parsing it.
+.hrv_exports <- function(files) {
+  Filter(function(f) {
+    text <- readChar(f, file.size(f), useBytes = TRUE)
+    any(vapply(.hrv_metrics, function(metric) {
+      grepl(paste0("\"", metric, "\""), text, fixed = TRUE, useBytes = TRUE)
+    }, logical(1)))
+  }, files)
 }
 
 #' When each night's sleep began and ended
@@ -130,12 +171,20 @@
 
 # Replace the HRV rows with night values computed from all measurements, so
 # that a whole series always has one definition. Takes about a second.
-.with_hrv_nights <- function(health_daily) {
+# `files` are exports to read besides those in metrics/.
+.with_hrv_nights <- function(health_daily, files = character(),
+                             now = Sys.time()) {
   windows <- .sleep_windows(health_daily)
+  metrics_dir <- file.path(.hae_dir(), "metrics")
+  exports <- .hrv_exports(unique(c(
+    list.files(metrics_dir, pattern = "\\.json$", full.names = TRUE), files
+  )))
   for (metric in .hrv_metrics) {
-    dir <- file.path(.hae_dir(), "canonical", metric)
-    if (!dir.exists(dir)) next
-    nights <- .hrv_night_values(.read_hrv_samples(dir), windows)
+    samples <- .read_hrv_samples(
+      file.path(.hae_dir(), "canonical", metric), exports
+    )
+    if (nrow(samples) == 0) next
+    nights <- .hrv_night_values(samples, windows, now)
     nights$metric <- rep(metric, nrow(nights))
     health_daily <- dplyr::bind_rows(
       health_daily[health_daily$metric != metric, ],

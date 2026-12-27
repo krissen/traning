@@ -12,10 +12,11 @@ Decided by the product owner 2026-12-27. The sources are read and quoted in `res
 
 1. The window runs from falling asleep to waking in the night's sleep record. A night belongs to the date of the morning. One record is used per night, the best source that saw at least half of the longest sleep.
 2. A night without a sleep record uses 01:00 to 05:00, once the clock has passed 05:00.
-3. Exports before the watch change added the day's mean as a sample at 00:00:00. It is removed.
-4. The week is the last 7 days and needs 4 nights. The baseline is the 42 days before that week and needs 14 nights. The normal zone is the baseline mean plus or minus 0.5 SD of ln(ms).
-5. The score is 50 at the lower edge of the zone, 75 at the baseline and 100 at the upper edge. HRV is flagged below the zone.
-6. Without a judgement HRV drops out of the score, the other components are reweighted, and the data quality is at most `partial`. That is what happens for the first 20 nights after a change of measure: 14 for the baseline and 7 to be judged. The first judged night with RMSSD is 2026-10-16.
+3. Some exports hold the day's mean as a sample at 00:00:00. It is removed. An export with daily means only therefore gives no night values.
+4. The measurements of a day come from its file in `canonical/`. A day without one is taken from the exports in `metrics/`, which is where `traning fetch health` and the inbox put them.
+5. The week is the last 7 days and needs 4 nights. The baseline is the 42 days before that week and needs 14 nights. The normal zone is the baseline mean plus or minus 0.5 SD of ln(ms).
+6. The score is 50 at the lower edge of the zone, 75 at the baseline and 100 at the upper edge. HRV is flagged below the zone.
+7. Without a judgement HRV drops out of the score, the other components are reweighted, and the data quality is at most `partial`. That is what happens for the first 20 nights after a change of measure: 14 for the baseline and 7 to be judged. The first judged night with RMSSD is 2026-10-16.
 
 ## What has support
 

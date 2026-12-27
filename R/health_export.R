@@ -1169,7 +1169,9 @@ import_health_export <- function(path = NULL, cache_path = NULL,
   }
   health_daily <- health_daily[keep, ]
   if (nzchar(Sys.getenv("TRANING_DATA"))) {
-    health_daily <- .with_hrv_nights(health_daily)
+    health_daily <- .with_hrv_nights(
+      health_daily, files_to_parse[!is_canonical]
+    )
   }
 
   n_new <- nrow(health_daily) - nrow(existing)

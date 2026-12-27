@@ -103,6 +103,9 @@ test_that("the day's mean that some exports added is not a measurement", {
   # A real measurement can fall at midnight too.
   .hrv_file(dir, "2026-02-05", at, c(30, 40, 90))
   expect_equal(nrow(.read_hrv_samples(dir)), 3)
+  # An export of daily means holds nothing else.
+  .hrv_file(dir, "2026-02-05", at[1], 65)
+  expect_equal(nrow(.read_hrv_samples(dir)), 0)
 })
 
 # --- The series and the judgement ---------------------------------------------
@@ -228,4 +231,50 @@ test_that("the import computes whole series of night values", {
   h <- load_health_data()
   expect_equal(h$value, c(60, 30))
   expect_identical(h$metric, unname(.hrv_metrics[c("SDNN", "RMSSD")]))
+})
+
+.hrv_export <- function(path, times, ms, name = "heart_rate_variability") {
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  samples <- Map(function(t, x) list(date = t, qty = x, source = "AW"), times, ms)
+  metric <- list(name = name, units = "ms", data = unname(samples))
+  jsonlite::write_json(
+    list(data = list(metrics = list(metric))), path,
+    auto_unbox = TRUE
+  )
+}
+
+test_that("an export without canonical files gives night values", {
+  root <- withr::local_tempdir()
+  withr::local_envvar(TRANING_DATA = root)
+  dir.create(file.path(root, "cache"))
+  hae <- file.path(root, "kristian", "health_export")
+  import <- function(...) {
+    suppressMessages(import_health_export(..., verbose = FALSE))
+    h <- load_health_data()
+    stats::setNames(h$value, h$date)
+  }
+  at <- function(d) paste(d, c("02:00:00", "04:00:00", "12:00:00"), "+0100")
+
+  .hrv_export(
+    file.path(hae, "metrics", "heart_rate_variability_a.json"),
+    at("2026-11-04"), c(40, 90, 500)
+  )
+  expect_equal(import(), c("2026-11-04" = 60))
+
+  # A later import of another day keeps the night, a second export of the
+  # same measurements changes nothing, and the canonical file wins its day.
+  .hrv_export(
+    file.path(hae, "metrics", "HealthAutoExport-b.json"),
+    c(at("2026-11-04")[1], at("2026-11-05")), c(40, 1, 1, 1)
+  )
+  .hrv_file(
+    file.path(hae, "canonical", "heart_rate_variability"), "2026-11-05",
+    at("2026-11-05"), c(20, 45, 500)
+  )
+  expect_equal(import(), c("2026-11-04" = 60, "2026-11-05" = 30))
+
+  # A file given by path need not lie in metrics/.
+  elsewhere <- file.path(root, "old.json")
+  .hrv_export(elsewhere, at("2026-11-06"), c(40, 90, 500))
+  expect_equal(import(path = elsewhere)[["2026-11-06"]], 60)
 })
