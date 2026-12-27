@@ -273,16 +273,7 @@ dec_to_mmss <- function(myint) {
   if (abs(total_secs) > .Machine$integer.max) {
     return("—")
   }
-  myint_secs <- as.integer(total_secs, units = "seconds")
-  myint_mmss <- lubridate::seconds_to_period(myint_secs)
-  myint_min <- lubridate::minute(myint_mmss)
-  myint_sec <- lubridate::second(myint_mmss)
-  if (is.na(myint_sec) || is.na(myint_min)) {
-    return("—")
-  }
-  if (myint_sec <= 9) {
-    myint_sec <- stringr::str_glue("0{myint_sec}")
-  }
-  myint_manual <- stringr::str_glue("{myint_min}:{myint_sec}")
-  return(myint_manual)
+  secs <- as.integer(total_secs)
+  # Minutes are not wrapped at 60: a 139-minute run is "139:21", not "19:21".
+  sprintf("%d:%02d", secs %/% 60L, secs %% 60L)
 }
