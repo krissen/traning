@@ -196,7 +196,6 @@ report_monthlast <- function(data, n = NULL, from = NULL, to = NULL,
 
   my_month <- as.numeric(format(Sys.time(), "%m"))
   do_month <- if (my_month == 1) 12L else my_month - 1L
-  my_day <- as.numeric(format(Sys.time(), "%d"))
 
   result <- summaries %>%
     dplyr::mutate(month = as.numeric(format(sessionStart, "%m"))) %>%
@@ -205,7 +204,9 @@ report_monthlast <- function(data, n = NULL, from = NULL, to = NULL,
     dplyr::select(`År`, distance, avgPaceMoving, avgHeartRateMoving) %>%
     dplyr::group_by(`År`) %>%
     dplyr::summarise(
-      "Km/dag" = round((.na_safe(distance, sum) / 1000) / my_day, 2),
+      # Per day of that month in that year.
+      "Km/dag" = round((.na_safe(distance, sum) / 1000) /
+        .days_between(dplyr::cur_group()$`År`, do_month, 1L), 2),
       "Km, tot" = round(.na_safe(distance, sum) / 1000, 1),
       "Km, max" = round(.na_safe(distance, max) / 1000, 1),
       "Tempo, medel" = dec_to_mmss(.na_safe(avgPaceMoving, mean)),
@@ -234,13 +235,20 @@ report_yearstop <- function(data, n = NULL, from = NULL, to = NULL,
   summaries <- filter_by_daterange(summaries, list(from = from, to = to))
   summaries <- .filter_sport(summaries, sport)
   my_dayyear <- as.numeric(format(Sys.time(), "%j"))
+  this_year <- as.integer(format(Sys.time(), "%Y"))
 
   result <- summaries %>%
     dplyr::mutate("År" = as.numeric(format(sessionStart, "%Y"))) %>%
     dplyr::select(`År`, distance, avgPaceMoving, avgHeartRateMoving) %>%
     dplyr::group_by(`År`) %>%
     dplyr::summarise(
-      "Km/dag" = round((.na_safe(distance, sum) / 1000) / my_dayyear, 2),
+      # Per day of the year; the current year so far.
+      "Km/dag" = round((.na_safe(distance, sum) / 1000) /
+        if (identical(as.integer(dplyr::cur_group()$`År`), this_year)) {
+          my_dayyear
+        } else {
+          .days_between(dplyr::cur_group()$`År`, 1L, 12L)
+        }, 2),
       "Km, tot" = round(.na_safe(distance, sum) / 1000, 1),
       "Km, max" = round(.na_safe(distance, max) / 1000, 1),
       "Tempo, medel" = dec_to_mmss(.na_safe(avgPaceMoving, mean)),
@@ -719,4 +727,14 @@ report_metric <- function(data, metric, n = 30,
   }
 
   .filter_or_tail(df, n, from, to, "Datum", closed_upper = TRUE)
+}
+
+# Number of days from the first of `month` in `year` and `months` months on.
+.days_between <- function(year, month, months) {
+  # No group at all (no sessions), or the group of sessions without a start time.
+  if (length(year) == 0L || is.na(year)) {
+    return(NA_real_)
+  }
+  start <- as.Date(sprintf("%d-%02d-01", as.integer(year), as.integer(month)))
+  as.numeric(seq(start, by = "month", length.out = months + 1L)[months + 1L] - start)
 }

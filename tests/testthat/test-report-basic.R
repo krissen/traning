@@ -292,3 +292,25 @@ test_that("report_runs_year_month sorts by full date across a month boundary", {
   expect_equal(result[["Mån"]], 7)
   expect_equal(result[["Dag"]], 4)
 })
+
+test_that("Km/dag of a finished period is per day of that period", {
+  year <- as.integer(format(Sys.Date(), "%Y")) - 3L
+  month <- as.integer(format(Sys.Date(), "%m"))
+  previous <- if (month == 1L) 12L else month - 1L
+  one <- data.frame(
+    sessionStart = as.POSIXct(sprintf("%d-%02d-10 12:00:00", year, previous)),
+    sport = "running", distance = 310000,
+    avgPaceMoving = 5, avgHeartRateMoving = 140
+  )
+  days <- .days_between(year, previous, 1L)
+  expect_equal(report_monthlast(one)$`Km/dag`, round(310 / days, 2))
+  expect_equal(
+    report_yearstop(one)$`Km/dag`, round(310 / .days_between(year, 1L, 12L), 2)
+  )
+  expect_equal(.days_between(2024L, 1L, 12L), 366)
+  expect_equal(.days_between(2023L, 12L, 1L), 31)
+  one$sessionStart <- as.POSIXct(NA)
+  expect_equal(report_yearstop(one)$`Km/dag`, NA_real_)
+  expect_equal(nrow(report_monthlast(one, sport = "rodd")), 0)
+  expect_equal(nrow(report_yearstop(one, sport = "rodd")), 0)
+})
