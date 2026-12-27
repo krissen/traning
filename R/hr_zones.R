@@ -427,6 +427,22 @@ compute_zone_distribution_persecond <- function(summaries,
   zone_cache[c("per_activity", "skipped_keys")]
 }
 
+# The zone and decoupling caches never re-read a session they found without a
+# value. After the recordings have been repaired, forget those.
+.forget_skipped_sessions <- function(cache_dir) {
+  pattern <- "^(zone_distribution|decoupling)(_.*)?\\.RData$"
+  for (path in list.files(cache_dir, pattern, full.names = TRUE)) {
+    env <- new.env()
+    name <- load(path, envir = env)
+    cache <- env[[name]]
+    if (length(cache$skipped_keys) > 0) {
+      cache$skipped_keys <- numeric(0)
+      assign(name, cache, envir = env)
+      save_atomic(list = name, file = path, envir = env)
+    }
+  }
+}
+
 # Zone seconds for the given summaries rows. `skipped_keys` holds sessions
 # whose recording was read and has no heart rate. A session without a
 # recording is left out of both: the recording may still arrive.

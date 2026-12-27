@@ -394,3 +394,23 @@ test_that("the CLI prints every warning, also more than ten", {
   ))
   expect_length(grep("bad[0-9]{2}\\.json", grep("hoppar", out, value = TRUE)), 12)
 })
+
+test_that("--repair-hr makes the caches try the sessions without heart rate again", {
+  tmp <- withr::local_tempdir()
+  cache_dir <- setup_swap_cache(tmp)
+  zone_cache <- list(per_activity = data.frame(), skipped_keys = c(1, 2))
+  decoupling_cache <- list(per_run = data.frame(), skipped_keys = 3)
+  save(zone_cache, file = file.path(cache_dir, "zone_distribution.RData"))
+  save(decoupling_cache, file = file.path(cache_dir, "decoupling_running.RData"))
+
+  cli <- file.path(testthat::test_path("..", ".."), "inst", "cli.R")
+  out <- suppressWarnings(withr::with_envvar(
+    c(TRANING_DATA = tmp),
+    system2("Rscript", c(cli, "--repair-hr"), stdout = TRUE, stderr = TRUE)
+  ))
+
+  load(file.path(cache_dir, "zone_distribution.RData"))
+  load(file.path(cache_dir, "decoupling_running.RData"))
+  expect_length(zone_cache$skipped_keys, 0)
+  expect_length(decoupling_cache$skipped_keys, 0)
+})
