@@ -6,6 +6,8 @@ import { paceText } from './progress.js';
 function rectangles(data, more) {
   return {
     type: 'custom',
+    // Zooming keeps the data outside the window; do not draw it over the axes.
+    clip: true,
     data,
     encode: { x: [0, 1], y: [2, 3] },
     renderItem: (params, api) => {
