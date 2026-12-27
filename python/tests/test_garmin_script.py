@@ -41,3 +41,28 @@ def test_exit_code_and_notification(tmp_path, fetch, r_import, code, notified):
 
     assert result.returncode == code
     assert (tmp_path / "notified").exists() is notified
+
+
+def test_import_notification_ignores_warnings(tmp_path):
+    script = tmp_path / "scripts" / SCRIPT.name
+    script.parent.mkdir()
+    shutil.copy(SCRIPT, script)
+    venv = tmp_path / "python" / ".venv" / "bin"
+    _stub(venv / "traning", "echo 'Done — fetched 1 new activities'")
+    _stub(venv / "python", f'echo "$TRANING_NOTIFY_MSG" >> {tmp_path}/notified')
+    _stub(
+        tmp_path / "bin" / "Rscript",
+        "echo 'Import: 1 pass'; echo 'Warning: import of x failed' >&2",
+    )
+
+    result = subprocess.run(
+        ["bash", str(script)],
+        env={"PATH": f"{tmp_path}/bin:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+    )
+
+    notified = (tmp_path / "notified").read_text()
+    assert "Import garmin: Import: 1 pass" in notified
+    assert "Warning" not in notified
+    assert "Warning: import of x failed" in result.stderr

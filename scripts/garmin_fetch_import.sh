@@ -23,8 +23,9 @@ if grep -q "fetched 0" <<<"$fetch_output"; then
   exit 0
 fi
 
-# Something new — import
-if ! import_output=$(Rscript "$CLI_R" --import 2>&1); then
+# Something new — import. stderr goes straight to the journal: a warning that
+# mentions "import" must not be picked as the notification line below.
+if ! import_output=$(Rscript "$CLI_R" --import); then
   echo "$import_output"
   exit 1
 fi
