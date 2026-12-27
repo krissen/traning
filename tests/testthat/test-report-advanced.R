@@ -87,7 +87,10 @@ test_that("report_acwr threads health_daily from the bundle into TRIMP mode", {
   )
   bundle <- traning_data(summaries = test_summaries, health_daily = hd)
   bare <- report_acwr(test_summaries, sport = "all")
-  via_bundle <- report_acwr(bundle, sport = "all")
+  # Steps only: the bundle has no resting heart rate.
+  expect_warning(
+    via_bundle <- report_acwr(bundle, sport = "all"), "Vilopuls saknas"
+  )
   # With background-activity data present, the TRIMP-mode output should
   # differ from the health_daily-less bare call — proving the bundle's
   # @health_daily reaches compute_acwr().

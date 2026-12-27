@@ -240,7 +240,7 @@ test_that("compute_readiness(pmc=) returns identical results to the default path
   set.seed(42)
   hd <- make_test_health(30)
   s <- make_test_summaries(15)
-  pmc <- suppressWarnings(compute_pmc(s))
+  pmc <- suppressWarnings(compute_pmc(s, health_daily = hd))
   r_default <- suppressWarnings(compute_readiness(hd, s))
   r_injected <- suppressWarnings(compute_readiness(hd, s, pmc = pmc))
   expect_identical(r_default, r_injected)

@@ -626,15 +626,16 @@ compute_recovery_hr <- function(summaries, sport = "all") {
 #' \deqn{TRIMP = duration\_min \times \Delta HR \times 0.64 e^{1.92 \times \Delta HR}}
 #' where \eqn{\Delta HR = (avgHR - HRrest) / (HRmax - HRrest)}.
 #'
-#' HRrest is time-varying when Apple Watch data is available (via
-#' \code{get_hr_rest()}), otherwise a fixed value is used.
+#' HRrest is the measured 30-day baseline where there is one, see
+#' \code{get_hr_rest()}.
 #'
 #' @param summaries Summaries data frame.
 #' @param hr_max Numeric. Maximum heart rate (bpm).
 #' @param hr_rest Numeric vector or scalar. Resting heart rate(s). If a scalar,
 #'   the same value is used for all sessions. If a vector, must be the same
 #'   length as the number of qualifying sessions (matched by date order).
-#'   If NULL, \code{get_hr_rest()} is called for each session date.
+#'   If NULL, \code{get_hr_rest()} is called for each session date, with the
+#'   series from \code{health_daily} or, without it, from the health cache.
 #' @param sport Sport bucket (default \code{"all"}). TRIMP is purely
 #'   HR-based and works for any sport with HR data, so the default
 #'   sums load across every session with an HR reading. Pass
@@ -724,7 +725,7 @@ compute_trimp <- function(summaries, hr_max = NULL, hr_rest = NULL,
 
   # Resolve HRrest per session
   if (is.null(hr_rest)) {
-    hr_rest_vec <- get_hr_rest(runs$date)
+    hr_rest_vec <- get_hr_rest(runs$date, health_daily = health_daily)
   } else if (length(hr_rest) == 1) {
     hr_rest_vec <- rep(hr_rest, nrow(runs))
   } else {

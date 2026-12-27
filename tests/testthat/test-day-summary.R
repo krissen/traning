@@ -472,9 +472,13 @@ test_that("a genuine rest day still keeps its TSB state line", {
   )
   fresh <- day_freshness(received = 2, workouts = 2)
   expect_true(fresh$flows$workouts$ok)
-  txt <- day_summary_prose(s,
-    date = Sys.Date(),
-    health_daily = tibble::tibble(), freshness = fresh
+  # No health data at all, so the load is computed on the fallback pulse.
+  expect_warning(
+    txt <- day_summary_prose(s,
+      date = Sys.Date(),
+      health_daily = tibble::tibble(), freshness = fresh
+    ),
+    "Vilopuls saknas"
   )
   expect_match(txt, "^Vilodag\\.")
   expect_match(txt, "Form på topp")
