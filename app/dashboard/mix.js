@@ -60,6 +60,8 @@ export function periodSums(data, metric, period, range) {
 export function calendarDays(data, range) {
   const { date, sport, value } = data.daily.distance;
   const from = range.from ?? data.first;
+  // A bucket without sessions has no first day, and "Allt" no start.
+  if (!from) return [];
   // With no end of the window the calendar runs through today, the local one.
   const now = new Date();
   const today = iso(now - now.getTimezoneOffset() * 60000);
