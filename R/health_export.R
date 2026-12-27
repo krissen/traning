@@ -236,15 +236,34 @@
   }
 
   # Standard qty format
-  rows <- lapply(samples, function(s) {
-    tibble::tibble(
-      date   = as.Date(substr(s$date, 1, 10)),
-      metric = name,
-      value  = as.numeric(s$qty),
-      source = .coalesce_scalar(s$source, NA_character_)
-    )
-  })
-  dplyr::bind_rows(rows)
+  rows <- tibble::tibble(
+    date   = .sample_dates(samples),
+    metric = name,
+    value  = .sample_numbers(samples, "qty"),
+    source = .sample_sources(samples)
+  )
+  rows[!is.na(rows$date) & !is.na(rows$value), ]
+}
+
+# One field from every sample as a vector, NA where it is absent. A day at
+# full resolution has tens of thousands of samples; building one tibble per
+# sample took up to 40 s per file.
+.sample_dates <- function(samples) {
+  as.Date(vapply(samples, function(s) {
+    substr(.coalesce_scalar(s$date, NA_character_), 1, 10)
+  }, character(1)), format = "%Y-%m-%d")
+}
+
+.sample_numbers <- function(samples, field) {
+  vapply(samples, function(s) {
+    as.numeric(.coalesce_scalar(s[[field]], NA_real_))
+  }, numeric(1))
+}
+
+.sample_sources <- function(samples) {
+  vapply(samples, function(s) {
+    as.character(.coalesce_scalar(s$source, NA_character_))
+  }, character(1))
 }
 
 #' Parse heart_rate samples (Min/Avg/Max format)
@@ -252,17 +271,18 @@
 #' @return Tibble in long format with heart_rate_min, _avg, _max metrics
 #' @keywords internal
 .parse_heart_rate <- function(samples) {
-  rows <- lapply(samples, function(s) {
-    d <- as.Date(substr(s$date, 1, 10))
-    src <- .coalesce_scalar(s$source, NA_character_)
-    tibble::tibble(
-      date   = rep(d, 3),
-      metric = c("heart_rate_min", "heart_rate_avg", "heart_rate_max"),
-      value  = c(as.numeric(s$Min), as.numeric(s$Avg), as.numeric(s$Max)),
-      source = rep(src, 3)
-    )
-  })
-  dplyr::bind_rows(rows)
+  n <- length(samples)
+  rows <- tibble::tibble(
+    date = rep(.sample_dates(samples), each = 3),
+    metric = rep(c("heart_rate_min", "heart_rate_avg", "heart_rate_max"), n),
+    value = c(rbind(
+      .sample_numbers(samples, "Min"),
+      .sample_numbers(samples, "Avg"),
+      .sample_numbers(samples, "Max")
+    )),
+    source = rep(.sample_sources(samples), each = 3)
+  )
+  rows[!is.na(rows$date) & !is.na(rows$value), ]
 }
 
 #' Parse sleep_analysis samples
