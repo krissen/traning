@@ -121,20 +121,22 @@ def step(page, res, group, label, action, ws, opts):
 
 
 # What differs between the two apps: how to see that the first card is there
-# and how to pick a date preset. The dashboard has no other tabs yet.
+# how to pick a date preset and which other tabs to open.
 APPS = {
     "shiny": {
         "path": "/",
         "ready": "#overview-vb_readiness .bslib-value-box",
         "preset": "v => document.getElementById('dates-preset').selectize.setValue(v)",
         "tabs": TABS,
+        "tab_link": '#main_nav a[data-value="{}"]',
     },
     "dashboard": {
         "path": "/app/",
         "ready": "#overview-vb_readiness",
         "preset": "v => { const e = document.getElementById('preset'); e.value = v;"
         " e.dispatchEvent(new Event('change')) }",
-        "tabs": [],
+        "tabs": ["training"],
+        "tab_link": '#tabs a[data-tab="{}"]',
     },
 }
 
@@ -189,7 +191,7 @@ def session(browser, url, res, group, opts):
             opts,
         )
     for tab in app["tabs"]:
-        link = page.locator(f'#main_nav a[data-value="{tab}"]')
+        link = page.locator(app["tab_link"].format(tab))
         step(page, res, group, f"tab {tab}", link.click, ws, opts)
 
     # Same browser again: what a returning visitor pays with a warm HTTP cache.
