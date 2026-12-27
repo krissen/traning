@@ -54,7 +54,8 @@ test_that("build_dashboard writes the three files with the expected content", {
   expect_length(overview$running$date, 20)
   expect_equal(unique(overview$running$km), 10)
   expect_equal(nrow(overview$runs), 10)
-  expect_equal(overview$runs$Tid[1], "139:21")
+  expect_equal(overview$runs$Tid[1], "2:19:21")
+  expect_equal(overview$runs$Km[1], "10,0")
   expect_equal(overview$runs$Datum[1], format(dates[39]))
 
   meta <- jsonlite::fromJSON(file.path(out, "meta.json"),
@@ -72,4 +73,24 @@ test_that("the KPI cards show a placeholder when there is no value", {
     vapply(kpi, `[[`, character(1), "value"), rep("—", 5)
   )
   expect_equal(kpi[[3]]$title, "Fitness")
+})
+
+test_that("the form card names the band the notification describes", {
+  form <- function(tsb) {
+    metrics <- list(pmc = data.frame(date = Sys.Date(), ctl = 50, tsb = tsb))
+    .dashboard_kpis(metrics)[[4]]
+  }
+  tsb <- c(10.1, 10, -5, -5.1, -20, -20.1)
+  expect_equal(
+    vapply(tsb, function(x) form(x)$status, character(1)),
+    c("neutral", "green", "green", "yellow", "yellow", "red")
+  )
+  expect_match(form(6)$value, "I balans")
+  expect_match(.line_tsb_context("håll", 6), "I balans")
+})
+
+test_that(".fmt_duration switches to hours from one hour", {
+  expect_equal(.fmt_duration(59.99), "59:59")
+  expect_equal(.fmt_duration(60), "1:00:00")
+  expect_equal(.fmt_duration(NA_real_), "—")
 })

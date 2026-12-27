@@ -285,3 +285,12 @@ dec_to_mmss <- function(myint) {
   # Minutes are not wrapped at 60: a 139-minute run is "139:21", not "19:21".
   sprintf("%d:%02d", secs %/% 60L, secs %% 60L)
 }
+
+# A duration in minutes as M:SS, or H:MM:SS from one hour.
+.fmt_duration <- function(mins) {
+  if (!isTRUE(mins >= 60) || !is.finite(mins)) {
+    return(as.character(dec_to_mmss(mins)))
+  }
+  secs <- as.integer(mins * 60)
+  sprintf("%d:%02d:%02d", secs %/% 3600L, secs %/% 60L %% 60L, secs %% 60L)
+}

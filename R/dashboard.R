@@ -107,10 +107,13 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     ),
     runs = data.frame(
       Datum = format(latest$sessionStart, "%Y-%m-%d"),
-      Km = round(as.numeric(latest$distance) / 1000, 1),
+      Km = fmt_dec_sv(as.numeric(latest$distance) / 1000),
       Tempo = mmss(latest$avgPaceMoving),
       HR = round(as.numeric(latest$avgHeartRateMoving)),
-      Tid = mmss(as.numeric(latest$durationMoving, units = "mins"))
+      Tid = vapply(
+        as.numeric(latest$durationMoving, units = "mins"), .fmt_duration,
+        character(1)
+      )
     ),
     facts = I(unname(vapply(facts, function(f) {
       as.character(f$string)

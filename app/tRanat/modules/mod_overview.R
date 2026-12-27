@@ -356,7 +356,7 @@ mod_overview_server <- function(id, data, dates, is_mobile, data_version) {
           Km    = round(distance / 1000, 1),
           Tempo = sapply(avgPaceMoving, dec_to_mmss),
           HR    = round(avgHeartRateMoving),
-          Tid   = sapply(as.numeric(durationMoving, units = "mins"), dec_to_mmss)
+          Tid   = sapply(as.numeric(durationMoving, units = "mins"), traning:::.fmt_duration)
         ) |>
         dplyr::select(Datum, Km, Tempo, HR, Tid)
       DT::datatable(running,

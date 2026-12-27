@@ -60,7 +60,7 @@ def same_series(shown, expected, decimals):
 def same_runs(shown, expected):
     # The report has no duration column; Tid is checked in tests/testthat.
     def number(text):
-        return None if text == "—" else float(text)
+        return None if text == "—" else float(text.replace(",", "."))
 
     return len(shown) == len(expected) and all(
         row[0] == e["Datum"]
