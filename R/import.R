@@ -771,7 +771,9 @@ repair_myruns <- function(files, summaries, myruns, verbose = FALSE) {
 
     file_path <- files[match_idx[1]]
 
-    myruns[[i]] <- tryCatch(
+    # list() around the value: `myruns[[i]] <- NULL` deletes the slot, and
+    # every later recording moves one row up.
+    myruns[i] <- list(tryCatch(
       {
         trackeR::read_container(file_path)
       },
@@ -779,7 +781,7 @@ repair_myruns <- function(files, summaries, myruns, verbose = FALSE) {
         n_failed <<- n_failed + 1L
         NULL
       }
-    )
+    ))
 
     if (!is.null(myruns[[i]])) {
       n_repaired <- n_repaired + 1L

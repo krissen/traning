@@ -414,6 +414,23 @@ test_that("repair_myruns fills only NULL myruns gaps, re-parsing the matching fi
   expect_true(grepl("sample2.tcx", res$myruns[[2]]$path))
 })
 
+test_that("repair_myruns keeps later recordings in place past an unreadable file", {
+  # `myruns[[i]] <- NULL` deletes the slot instead of emptying it, which
+  # moved every later recording one row up.
+  summaries <- data.frame(
+    file = c("a.tcx", "broken.tcx", "c.tcx", "d.tcx"),
+    source = "tcx", stringsAsFactors = FALSE
+  )
+  testthat::local_mocked_bindings(
+    read_container = function(...) stop("trasig fil"),
+    .package = "trackeR"
+  )
+
+  res <- repair_myruns(summaries$file, summaries, list("a", NULL, "c", "d"))
+
+  expect_equal(res$myruns, list("a", NULL, "c", "d"))
+})
+
 test_that("repair_myruns skips hae rows silently and leaves them NULL", {
   summaries <- data.frame(
     file = NA_character_,

@@ -243,8 +243,7 @@ test_that("compute_decoupling unknown single sport disables pace ceiling", {
 
 test_that("compute_decoupling handles NULL myruns entries", {
   myruns <- make_dc_myruns(test_summaries_dc)
-  myruns[[1]] <- NULL
-  myruns[[2]] <- NULL
+  myruns[1:2] <- list(NULL)
   expect_warning(
     result <- compute_decoupling(test_summaries_dc, myruns),
     "sessioner hoppades"
