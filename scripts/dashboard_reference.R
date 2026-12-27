@@ -76,7 +76,18 @@ kpi <- c(
   as.character(round(latest(pmc, "ctl"))),
   paste0(
     tsb, " — ",
-    if (tsb > 5) "Utvilad" else if (tsb > -10) "Neutral" else "Trött"
+    local({
+      raw <- latest(pmc, "tsb")
+      if (raw > 10) {
+        "Låg belastning"
+      } else if (raw >= -5) {
+        "I balans"
+      } else if (raw >= -20) {
+        "Tyngre period"
+      } else {
+        "Djup belastning"
+      }
+    })
   ),
   fmt_dec_sv(round(latest(acwr, "acwr"), 2), digits = 2)
 )

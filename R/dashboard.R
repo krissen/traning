@@ -167,11 +167,10 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     card(
       "tsb", if (is.null(pmc_tsb)) "Form" else "Form (TSB)", pmc_tsb,
       function(r) {
-        tsb <- round(r$tsb)
-        level <- if (tsb > 5) 1L else if (tsb > -10) 2L else 3L
+        band <- .tsb_band(r$tsb)
         list(
-          value = paste0(tsb, " — ", c("Utvilad", "Neutral", "Trött")[level]),
-          status = c("green", "yellow", "red")[level]
+          value = paste0(round(r$tsb), " — ", band$short),
+          status = band$status
         )
       }
     ),

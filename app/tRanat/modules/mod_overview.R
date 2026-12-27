@@ -230,9 +230,8 @@ mod_overview_server <- function(id, data, dates, is_mobile, data_version) {
         return(.vb_placeholder("Form", "\u2014", "neutral", kpi_type = "tsb"))
       }
       tsb <- round(latest$tsb[1])
-      cls <- if (tsb > 5) "green" else if (tsb > -10) "yellow" else "red"
-      label <- if (tsb > 5) "Utvilad" else if (tsb > -10) "Neutral" else "Tr\u00f6tt"
-      .vb("Form (TSB)", paste0(tsb, " \u2014 ", label), cls,
+      band <- traning:::.tsb_band(latest$tsb[1])
+      .vb("Form (TSB)", paste0(tsb, " \u2014 ", band$short), band$status,
         bsicons::bs_icon("battery-half"),
         kpi_type = "tsb"
       )

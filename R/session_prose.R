@@ -188,6 +188,20 @@
   if (rest_day && isTRUE(tsb > 10)) "gasa" else "håll"
 }
 
+# The TSB bands, shared by the notification text and the form card so that
+# one number gets one reading. `short` is the card's name for the band.
+.tsb_band <- function(tsb) {
+  if (tsb > 10) {
+    list(id = "low", short = "Låg belastning", status = "neutral")
+  } else if (tsb >= -5) {
+    list(id = "balance", short = "I balans", status = "green")
+  } else if (tsb >= -20) {
+    list(id = "heavy", short = "Tyngre period", status = "yellow")
+  } else {
+    list(id = "deep", short = "Djup belastning", status = "red")
+  }
+}
+
 # TSB as words, one band per sentence. Only "gasa" may urge quality or
 # racing, and only when CTL has held up (ctl_held); CTL's direction is used
 # solely where it changes the message.
@@ -205,11 +219,11 @@
     } else {
       "Utvilad, men träningsbelastningen har minskat de senaste veckorna."
     }
-  } else if (tsb > 10) {
+  } else if (.tsb_band(tsb)$id == "low") {
     "Låg träningsbelastning på sistone."
-  } else if (tsb >= -5) {
+  } else if (.tsb_band(tsb)$id == "balance") {
     "I balans mellan träning och form."
-  } else if (tsb >= -20) {
+  } else if (.tsb_band(tsb)$id == "heavy") {
     if (ctl_rising) "Produktiv bygg-fas." else "Bär trötthet utan att forma."
   } else {
     # TSB < -20: the "deeply negative" zone. Per Carrard2021 the term
