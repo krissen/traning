@@ -78,6 +78,11 @@ function drawMonth(table, palette) {
     return [Number(date.slice(8)), km[i], minutes + seconds / 60];
   });
   const paces = points.map((p) => p[2]).filter(Number.isFinite);
+  const [fastest, slowest] = [Math.min(...paces), Math.max(...paces)];
+  const note = document.getElementById('progress-month_this-note');
+  note.hidden = !paces.length;
+  note.textContent = `Färg = passets tempo: grönt = snabbast (${paceText(fastest)} min/km), `
+    + `rött = långsammast (${paceText(slowest)} min/km).`;
   draw('progress-month_this', points, {
     xAxis: { type: 'value', name: 'Dag', min: 1, max: 31, minInterval: 1 },
     yAxis: { type: 'value', name: 'km', nameGap: 6 },
@@ -87,7 +92,7 @@ function drawMonth(table, palette) {
       formatter: (p) => `Dag ${p.value[0]}: ${swedish(p.value[1], 1)} km, ${paceText(p.value[2])} min/km`,
     },
     visualMap: {
-      seriesIndex: 1, dimension: 2, min: Math.min(...paces), max: Math.max(...paces),
+      seriesIndex: 1, dimension: 2, min: fastest, max: slowest,
       right: 0, top: 'middle', inRange: { color: [palette.traffic.calm, palette.traffic.fast] },
       formatter: (v) => paceText(v),
     },
@@ -250,7 +255,10 @@ function layout(view) {
   view.replaceChildren(
     pair(card('monthstatus', 'Löpande månad'), card('monthlast', 'Förra månaden')),
     pair(card('yearstatus', 'Löpande år'), card('yearstop', 'Hela år')),
-    card('month_this', 'Denna månad'),
+    chartCard('progress-month_this', 'Denna månad', [
+      element('p', { id: 'progress-month_this-note', className: 'note' }),
+      element('details', { id: 'progress-month_this-data' }),
+    ]),
     card('pace', 'Tempo'),
     periodCard(),
   );
