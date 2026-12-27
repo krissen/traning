@@ -21,7 +21,7 @@ dashboard_dir <- function(summaries, health_daily, env = parent.frame()) {
   root
 }
 
-test_that("build_dashboard writes the three files with the expected content", {
+test_that("build_dashboard writes the data files with the expected content", {
   withr::local_envvar(HR_MAX = "185")
   dates <- seq(Sys.Date() - 40, Sys.Date() - 1, by = "day")
   summaries <- data.frame(
@@ -45,8 +45,32 @@ test_that("build_dashboard writes the three files with the expected content", {
   suppressMessages(out <- build_dashboard(root))
 
   expect_setequal(
-    list.files(out), c("meta.json", "overview.json", "theme.css")
+    list.files(out), c("meta.json", "overview.json", "sport", "theme.css")
   )
+  choices <- unlist(lapply(.sport_choices(), unname), use.names = FALSE)
+  expect_setequal(
+    list.files(file.path(out, "sport")), paste0(choices, ".json")
+  )
+  read_sport <- function(sport) {
+    jsonlite::fromJSON(file.path(out, "sport", paste0(sport, ".json")),
+      simplifyVector = FALSE
+    )
+  }
+  running <- read_sport("running")
+  report <- report_pmc(
+    traning_data(summaries = summaries, health_daily = health_daily),
+    from = dates[1], sport = "running"
+  )
+  expect_equal(rev(unlist(running$pmc$tsb)), report$TSB)
+  expect_length(running$pmc$band, length(running$pmc$date))
+  expect_equal(running$acwr$mode, "km")
+  expect_equal(read_sport("endurance")$acwr$mode, "trimp")
+  expect_length(running$runs$date, 20)
+  # A sport without sessions keeps empty arrays, so the page can say so.
+  swim <- read_sport("swimming")
+  expect_identical(swim$pmc$date, list())
+  expect_identical(swim$monotony$strain, list())
+  expect_identical(swim$runs$pace, list())
   overview <- jsonlite::fromJSON(file.path(out, "overview.json"))
   expect_equal(
     overview$kpi$id, c("readiness", "weekly_km", "ctl", "tsb", "acwr")
@@ -112,7 +136,8 @@ test_that("a rebuild after a source change recomputes the overview metrics", {
       if (length(forced) == 1L) Sys.setFileTime(src, Sys.time() + 60)
       list()
     },
-    .dashboard_overview = function(...) list(...)
+    .dashboard_overview = function(...) list(...),
+    .dashboard_sport = function(...) list()
   )
   suppressMessages(build_dashboard(root))
   expect_identical(forced, c(FALSE, TRUE))
