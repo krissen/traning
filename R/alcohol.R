@@ -1452,7 +1452,8 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
 #'   it without a type check.
 #' @keywords internal
 .alcohol_notification_lines <- function(health_daily, summaries, on_date,
-                                        alcohol = NULL) {
+                                        alcohol = NULL,
+                                        status = NA_character_) {
   if (!.notify_alcohol_enabled()) {
     return(character())
   }
@@ -1473,7 +1474,7 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
 
   daily <- tryCatch(
     .insight_alcohol_line(enriched, health_daily, on_date,
-      summaries = summaries
+      summaries = summaries, status = status
     ),
     error = function(e) NULL
   )
@@ -1575,10 +1576,12 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
 #' @param health_daily Long health tibble.
 #' @param on_date Morning to render.
 #' @param summaries Optional session summaries, for the share guard.
+#' @param status Today's readiness verdict; Gul/Röd drops the all-clear.
 #' @return Character scalar, or NULL when there is nothing to say.
 #' @keywords internal
 .insight_alcohol_line <- function(alcohol, health_daily, on_date,
-                                  summaries = NULL) {
+                                  summaries = NULL,
+                                  status = NA_character_) {
   if (is.null(alcohol) || nrow(alcohol) == 0) {
     return(NULL)
   }
@@ -1637,7 +1640,9 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
       # normal said so about the other two and stayed quiet about sleep,
       # invisibly.
       present <- dev$label[!is.na(dev$value)]
-      if (length(present) > 0) {
+      # "Not worse than usual" beside a Gul or Röd verdict reads as its
+      # opposite (other baseline: alcohol-free nights), so stay silent.
+      if (length(present) > 0 && !status %in% c("Gul", "Röd")) {
         subject <- if (length(present) == 1) {
           present
         } else {

@@ -87,7 +87,8 @@
 #' running ACWR is still available via \code{report_acwr()}.
 #'
 #' @keywords internal
-.insight_acwr_line <- function(summaries, on_date, health_daily = NULL) {
+.insight_acwr_line <- function(summaries, on_date, health_daily = NULL,
+                               load_flag = FALSE) {
   if (is.null(summaries) || nrow(summaries) == 0L) {
     return(NULL)
   }
@@ -108,25 +109,25 @@
     return(NULL)
   }
 
-  if (acwr < 0.8) {
-    return(sprintf(
-      "ACWR %s — låg belastning, bra återhämtning.",
-      fmt_dec_sv(acwr, digits = 2)
-    ))
+  # Facts only, no recovery claim or instruction: the line is appended
+  # whatever today's verdict is (docs/dev/notify-stance.md).
+  note <- if (acwr < 0.8) {
+    # A flagged "hög akut volym" yesterday would read as the opposite.
+    if (load_flag) {
+      return(NULL)
+    }
+    ""
+  } else if (acwr > 1.5) {
+    ", skadetröskeln i sikte"
+  } else if (acwr > 1.3) {
+    ", något mer än vanligt"
+  } else {
+    return(NULL)
   }
-  if (acwr > 1.5) {
-    return(sprintf(
-      "ACWR %s — hög belastning, skadetröskeln i sikte.",
-      fmt_dec_sv(acwr, digits = 2)
-    ))
-  }
-  if (acwr > 1.3) {
-    return(sprintf(
-      "ACWR %s — något hög belastning, försiktigt framåt.",
-      fmt_dec_sv(acwr, digits = 2)
-    ))
-  }
-  NULL
+  sprintf(
+    "Senaste veckans träningsbelastning är %.0f %% av fyraveckorssnittet%s.",
+    acwr * 100, note
+  )
 }
 
 
@@ -137,7 +138,8 @@
 .insight_hrv_trend_line <- function(health_daily, on_date,
                                     slope_threshold = -0.5,
                                     window_days = 7L,
-                                    min_samples = 5L) {
+                                    min_samples = 5L,
+                                    status = NA_character_) {
   if (is.null(health_daily) || nrow(health_daily) == 0L) {
     return(NULL)
   }
@@ -169,6 +171,12 @@
   slope <- fit$coefficients[[2]]
 
   if (is.finite(slope) && slope < slope_threshold) {
+    # The instruction would contradict a Grön verdict.
+    head <- if (status %in% c("Gul", "Röd")) {
+      "HRV sjunkande trend — ta det lugnt idag."
+    } else {
+      "HRV sjunkande trend."
+    }
     # Today's value can sit above the 7-day mean while the week still
     # slopes down. Say both, so the line does not read as a contradiction
     # of an "OK/stark" HRV component.
@@ -183,13 +191,13 @@
       today_value > prior_mean) {
       return(sprintf(
         paste(
-          "HRV sjunkande trend — ta det lugnt idag. Dagens HRV ligger",
+          "%s Dagens HRV ligger",
           "%+.0f ms över 7d-snittet, men veckolutvecklingen pekar nedåt."
         ),
-        today_value - prior_mean
+        head, today_value - prior_mean
       ))
     }
-    return("HRV sjunkande trend — ta det lugnt idag.")
+    return(head)
   }
   NULL
 }
@@ -214,15 +222,19 @@
 #' Returns \code{NULL} when no helper has anything to say.
 #'
 #' @keywords internal
-.insight_context_line <- function(summaries, health_daily, on_date) {
+.insight_context_line <- function(summaries, health_daily, on_date,
+                                  status = NA_character_,
+                                  load_flag = FALSE) {
   candidates <- list(
     function() .insight_streak_line(summaries, on_date),
     function() {
       .insight_acwr_line(summaries, on_date,
-        health_daily = health_daily
+        health_daily = health_daily, load_flag = load_flag
       )
     },
-    function() .insight_hrv_trend_line(health_daily, on_date)
+    function() {
+      .insight_hrv_trend_line(health_daily, on_date, status = status)
+    }
   )
   for (fn in candidates) {
     line <- tryCatch(fn(), error = function(e) NULL)

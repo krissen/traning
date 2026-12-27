@@ -1458,12 +1458,8 @@ health_insight_delta <- function(before, after) {
     unit = "bpm", digits = 0, baseline_label = "vs baseline"
   ),
   load = list(
-    # The flag is yesterday's acute TRIMP vs ATL, not TSB (form). The
-    # positive/neutral reading still shows TSB, which is the right scale
-    # for "utvilad"; the flagged line names the acute-volume pair instead.
-    label_neg = "h\u00f6g akut volym", label_pos = "l\u00e5g belastning",
-    label_ok = "belastning",
-    unit = "", digits = 1, baseline_label = "TSB"
+    label_neg = "h\u00f6g akut volym",
+    unit = "", digits = 1
   ),
   wrist_temp = list(
     label_neg = "f\u00f6rh\u00f6jd handledstemp", label_pos = "l\u00e5g handledstemp",
@@ -1602,10 +1598,6 @@ health_insight_delta <- function(before, after) {
     return(NA_character_)
   }
 
-  # Load: always neutral label unless flagged. "L\u00e5g belastning" can mean rest,
-  # which doesn't necessarily warrant a positive callout.
-  if (name == "load" && kind != "neg") kind <- "ok"
-
   # Sleep: the flag fires on absolute hours < 7 AND HRV trending down,
   # but the prose label compares vs personal 7d normal. "kort s\u00f6mn"
   # implies the night deviated downward, so demote to the neutral
@@ -1621,16 +1613,26 @@ health_insight_delta <- function(before, after) {
   unit_str <- if (nzchar(spec$unit)) paste0(" ", spec$unit) else ""
   val_str <- fmt_dec_sv(c$value, digits = spec$digits)
 
+  # Load, unflagged, is TSB (form); flagged is yesterday against ATL.
   if (name == "load" && kind == "neg") {
     return(paste0(
-      label, " (g\u00e5rdagens TRIMP ",
+      label, " (g\u00e5rdagens belastning ",
       fmt_dec_sv(c$trimp_yesterday, digits = 0),
-      " mot ATL ", fmt_dec_sv(c$atl, digits = 0), ")"
+      " mot dagssnittet ", fmt_dec_sv(c$atl, digits = 0), " senaste tiden)"
     ))
   }
   if (name == "load") {
     sign_str <- if (!is.na(c$value) && c$value > 0) "+" else ""
-    return(paste0(label, " (", spec$baseline_label, " ", sign_str, val_str, ")"))
+    meaning <- if (c$value > 5) {
+      "l\u00e4ttare period \u00e4n vanligt"
+    } else if (c$value < -5) {
+      "tyngre period \u00e4n vanligt"
+    } else {
+      "i balans"
+    }
+    return(paste0(
+      "tr\u00e4ningsbalans (", sign_str, val_str, ", ", meaning, ")"
+    ))
   }
 
   # Drop the "vs Xd" suffix when delta rounds to zero \u2014 adds no information
@@ -2231,7 +2233,9 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
   # Smart insight: at most one prioritized trend line (streak / ACWR /
   # HRV-trend). Opt-out: TRANING_NOTIFY_CONTEXT=false.
   if (.notify_context_enabled()) {
-    ctx_line <- .insight_context_line(summaries, health_daily, row$date)
+    ctx_line <- .insight_context_line(summaries, health_daily, row$date,
+      status = status, load_flag = isTRUE(comps$load$flag)
+    )
     if (!is.null(ctx_line)) parts <- c(parts, ctx_line)
   }
 
@@ -2244,7 +2248,8 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
   # silent on a dry night, so this cannot turn into a daily fixture.
   parts <- c(parts, .alcohol_notification_lines(
     health_daily, summaries,
-    row$date
+    row$date,
+    status = status
   ))
 
   prosa <- paste(parts, collapse = " ")
@@ -2277,6 +2282,21 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
   blood_oxygen_saturation          = 2
 )
 
+# "label value unit" for a component that arrived late, or NULL.
+.rerender_part <- function(k, c) {
+  spec <- .readiness_components[[k]]
+  if (is.null(c) || is.na(c$value) || is.null(spec)) {
+    return(NULL)
+  }
+  if (k == "load") {
+    return(.render_component(k, c, "ok"))
+  }
+  unit_str <- if (nzchar(spec$unit)) paste0(" ", spec$unit) else ""
+  paste0(
+    spec$label_ok, " ", fmt_dec_sv(c$value, digits = spec$digits), unit_str
+  )
+}
+
 # Trigger 1 for health_insight_update(): a partial morning gained a
 # component. Returns the re-render prose (and transition phrase) or NULL.
 .readiness_rerender_prose <- function(current, prev_state) {
@@ -2291,21 +2311,9 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
     return(NULL)
   }
 
-  added_parts <- character()
-  for (k in new_keys) {
-    c <- current$components[[k]]
-    spec <- .readiness_components[[k]]
-    if (!is.null(c) && !is.na(c$value) && !is.null(spec)) {
-      unit_str <- if (nzchar(spec$unit)) paste0(" ", spec$unit) else ""
-      added_parts <- c(
-        added_parts,
-        paste0(
-          spec$label_ok, " ",
-          fmt_dec_sv(c$value, digits = spec$digits), unit_str
-        )
-      )
-    }
-  }
+  added_parts <- unlist(lapply(new_keys, function(k) {
+    .rerender_part(k, current$components[[k]])
+  }))
 
   transition <- ""
   prev_status <- prev_state$morning_status
