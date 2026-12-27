@@ -1067,7 +1067,7 @@ def doctor(ctx):
         ctx.invoke(doctor_run)
 
 
-_DOCTOR_CHECKS = ("all", "packages", "services", "configs", "freshness")
+_DOCTOR_CHECKS = ("all", "packages", "services", "configs", "freshness", "recordings")
 
 
 @doctor.command(name="run")

@@ -203,7 +203,7 @@ my_options <- list(
     type = "character", default = "all",
     help = paste0(
       "Comma-separated subset: all|packages|services|configs",
-      "|freshness (default %default)"
+      "|freshness|recordings (default %default)"
     )
   ),
   make_option("--doctor-json",
