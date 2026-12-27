@@ -10,6 +10,10 @@ if (length(script_path) == 0) script_path <- "inst/cli.R"
 pkg_root <- normalizePath(file.path(dirname(script_path), ".."))
 suppressMessages(devtools::load_all(pkg_root, quiet = TRUE))
 
+# Print each warning where it arises. Deferred, more than ten of them end up as
+# "There were N warnings" and are never shown.
+options(warn = 1)
+
 library(optparse)
 
 # --- Argument parsing ---

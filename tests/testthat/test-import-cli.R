@@ -376,3 +376,21 @@ test_that("--import says so when the only new Apple Watch file is unreadable", {
 
   expect_match(run_cli_import(tmp), "HAE-workouts: 1 fil\\(er\\) gick inte att läsa")
 })
+
+test_that("the CLI prints every warning, also more than ten", {
+  tmp <- withr::local_tempdir()
+  metrics <- file.path(tmp, "kristian", "health_export", "metrics")
+  dir.create(metrics, recursive = TRUE)
+  dir.create(file.path(tmp, "cache"))
+  for (i in 1:12) {
+    writeLines("{ broken", file.path(metrics, sprintf("bad%02d.json", i)))
+  }
+  cli <- file.path(testthat::test_path("..", ".."), "inst", "cli.R")
+  out <- suppressWarnings(withr::with_envvar(
+    c(TRANING_DATA = tmp),
+    system2("Rscript", c(cli, "--import-health", "--force"),
+      stdout = TRUE, stderr = TRUE
+    )
+  ))
+  expect_length(grep("bad[0-9]{2}\\.json", grep("hoppar", out, value = TRUE)), 12)
+})
