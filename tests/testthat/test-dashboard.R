@@ -46,7 +46,10 @@ test_that("build_dashboard writes the data files with the expected content", {
   suppressMessages(out <- build_dashboard(root))
 
   expect_setequal(
-    list.files(out), c("meta.json", "overview.json", "profile", "sport", "theme.css")
+    list.files(out), c(
+      "health.json", "meta.json", "overview.json", "profile", "sport",
+      "theme.css"
+    )
   )
   choices <- unlist(lapply(.sport_choices(), unname), use.names = FALSE)
   expect_setequal(
@@ -176,11 +179,48 @@ test_that("a rebuild after a source change recomputes the overview metrics", {
       list()
     },
     .dashboard_overview = function(...) list(...),
+    .dashboard_health = function(...) list(),
     .dashboard_sport = function(...) list(),
     .dashboard_profile = function(...) list()
   )
   suppressMessages(build_dashboard(root))
   expect_identical(forced, c(FALSE, TRUE))
+})
+
+test_that("Hälsa states the verdict in the words of the notification", {
+  withr::local_envvar(HR_MAX = "185")
+  dates <- seq(Sys.Date() - 89, Sys.Date(), by = "day")
+  summaries <- data.frame(
+    sessionStart = as.POSIXct(paste(dates, "12:00:00")),
+    sport = "running", distance = 10000, avgSpeedMoving = 3,
+    avgPaceMoving = 5.5, avgHeartRateMoving = 150,
+    durationMoving = as.difftime(rep(50, 90), units = "mins"),
+    garmin_matched = TRUE
+  )
+  metric <- function(name, value) {
+    data.frame(date = dates, metric = name, value = value, source = "test")
+  }
+  health_daily <- rbind(
+    metric("resting_heart_rate", c(rep(c(50, 52), 44), 58, 59)),
+    metric("heart_rate_variability", c(rep(c(40, 45), 44), 20, 18)),
+    metric("sleep_totalSleep", c(rep(c(7.5, 7), 44), 4, 4.5))
+  )
+  data <- traning_data(summaries = summaries, health_daily = health_daily)
+  form <- suppressMessages(.dashboard_form(health_daily, summaries))
+  prosa <- suppressMessages(health_insight_readiness(data))$prosa
+
+  expect_match(form$title, "^Dagsform (Grön|Gul|Röd) [0-9]+")
+  expect_true(any(grepl("^Drar ner: ", form$lines)))
+  # The notification puts the colour ball between the word and the status.
+  expect_true(grepl(sub("^Dagsform ", "", form$title), prosa, fixed = TRUE))
+  for (line in form$lines) expect_true(grepl(line, prosa, fixed = TRUE))
+
+  # One metric only: no device log, no sleep stages, no VO2max.
+  out <- suppressMessages(.dashboard_health(data, compute_readiness(
+    health_daily, summaries
+  )))
+  expect_length(out$vo2$date, 0)
+  expect_equal(length(out$readiness$date), length(out$readiness$score))
 })
 
 test_that("the ACWR bands of the chart are those of the notification line", {

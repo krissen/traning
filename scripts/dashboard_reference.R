@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# What Översikt, Träning, Utveckling and Löpprofil must show, computed by R without the dashboard build.
+# What Översikt, Träning, Utveckling, Löpprofil and Hälsa must show, computed by R without the dashboard build.
 # Used by scripts/check_dashboard_parity.py:
 #   Rscript scripts/dashboard_reference.R CASES.json OUT.json
 # CASES.json: [{"name": "6w", "from": null, "to": null}, ...]; from/to are only
@@ -222,8 +222,109 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
   )
 })
 
+# Hälsa: the tables of the Shiny page, but all of them follow the window, and
+# loess() at the x values the page draws.
+health_daily <- td@health_daily
+hrv_all <- .hrv_assessment(health_daily)
+metric_rows <- function(metric, w) {
+  rows <- health_daily[health_daily$metric == metric, ]
+  if (!is.null(w$from)) rows <- rows[rows$date >= w$from, ]
+  if (!is.null(w$to)) rows <- rows[rows$date <= w$to, ]
+  rows[order(rows$date, decreasing = TRUE), ]
+}
+curve <- function(date, value, span) {
+  ok <- !is.na(value)
+  x <- as.numeric(date[ok])
+  y <- value[ok]
+  if (length(y) < 5) {
+    return(NULL)
+  }
+  grid <- seq(min(x), max(x), length.out = 80)
+  # surface = "direct" is the fit itself. ggplot2 draws the default, which
+  # interpolates between a few vertices and strays further than the tolerance.
+  fit <- suppressWarnings(stats::loess(y ~ x,
+    span = span,
+    control = stats::loess.control(surface = "direct")
+  ))
+  I(as.numeric(stats::predict(fit, data.frame(x = grid))))
+}
+health <- lapply(cases, function(case) {
+  w <- window_of(case)
+  open <- is.null(w$from) && is.null(w$to)
+  days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+  span <- function(long) if (days <= 30) 0.75 else if (days <= 90) 0.3 else long
+  readiness <- suppressMessages(report_readiness(td,
+    n = if (open) 14 else Inf, from = w$from, to = w$to
+  ))
+  scores <- suppressMessages(report_readiness(td,
+    n = Inf, from = w$from, to = w$to
+  ))
+  scores <- scores[!is.na(scores$Beredskap), ]
+  rhr <- metric_rows("resting_heart_rate", w)
+  sleep <- as.data.frame(get_readiness(health_daily, after = w$from, before = w$to))
+  stages <- paste0("sleep_", c("totalSleep", "deep", "rem", "core", "awake"))
+  for (stage in setdiff(stages, names(sleep))) sleep[[stage]] <- rep(NA_real_, nrow(sleep))
+  sleep <- sleep[rowSums(!is.na(sleep[stages])) > 0, c("date", stages)]
+  sleep <- sleep[order(sleep$date), ]
+  period <- if (days >= 365) {
+    lubridate::floor_date(sleep$date, "month")
+  } else if (days >= 60) {
+    lubridate::floor_date(sleep$date, "week")
+  } else {
+    sleep$date
+  }
+  bars <- lapply(stats::setNames(nm = stages[5:2]), function(stage) {
+    v <- sleep[[stage]]
+    keep <- !is.na(v) & v > 0
+    means <- tapply(v[keep], format(period[keep]), mean)
+    list(date = I(as.character(names(means))), value = I(as.numeric(means)))
+  })
+  vo2 <- metric_rows("vo2_max", w)
+  garmin <- summaries
+  class(garmin) <- "data.frame"
+  garmin <- garmin[!is.na(garmin$garmin_vO2MaxValue) & !is.na(garmin$sessionStart), ]
+  gdate <- as.Date(garmin$sessionStart)
+  keep <- (is.null(w$from) | gdate >= (w$from %||% gdate)) &
+    (is.null(w$to) | gdate <= (w$to %||% gdate))
+  hrv <- hrv_all
+  if (!is.null(w$from)) hrv <- hrv[hrv$date >= w$from, ]
+  if (!is.null(w$to)) hrv <- hrv[hrv$date <= w$to, ]
+  week <- function(measure) {
+    rows <- hrv[hrv$hrv_measure == measure & !is.na(hrv$hrv_7d), ]
+    list(date = I(format(rows$date)), value = I(rows$hrv_7d))
+  }
+  bounds <- .plot_date_bounds(w$from, w$to, rhr$date)
+  devices <- if (nrow(rhr) == 0) {
+    NULL
+  } else {
+    device_changes(read_device_log(),
+      platform = "apple_watch", after = bounds$after, before = bounds$before
+    )
+  }
+  list(
+    devices = I(sort(as.character(devices$valid_from))),
+    readiness = columns(readiness),
+    scores = columns(scores[rev(seq_len(nrow(scores))), c("Datum", "Beredskap")]),
+    rhr = list(
+      date = I(format(rhr$date)), value = I(rhr$value), source = I(rhr$source)
+    ),
+    rhr_curve = curve(rev(rhr$date), rev(rhr$value), span(0.1)),
+    hrv = columns(report_metric(td, "hrv", n = Inf, from = w$from, to = w$to)),
+    hrv_week = list(SDNN = week("SDNN"), RMSSD = week("RMSSD")),
+    sleep = columns(sleep[rev(seq_len(nrow(sleep))), ]),
+    sleep_bars = bars,
+    sleep_curve = curve(sleep$date, sleep$sleep_totalSleep, span(0.15)),
+    vo2 = list(
+      date = I(c(format(vo2$date), format(gdate[keep]))),
+      value = I(c(vo2$value, garmin$garmin_vO2MaxValue[keep]))
+    ),
+    vo2_curve = curve(rev(vo2$date), rev(vo2$value), span(0.15))
+  )
+})
+
 jsonlite::write_json(
   list(
+    health = health,
     profile = profile,
     training = training,
     windows = windows,

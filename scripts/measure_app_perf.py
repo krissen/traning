@@ -212,7 +212,7 @@ def session(browser, url, res, group, opts):
 
 
 def data_copy(tmp, source=None):
-    """Copy the R caches so the app never touches the real data directory."""
+    """Copy the R caches and the device log so the app never touches the real data directory."""
     source = source or os.environ.get("TRANING_DATA")
     if not source:
         for line in (ROOT / ".Renviron").read_text().splitlines():
@@ -224,6 +224,10 @@ def data_copy(tmp, source=None):
     for f in (Path(source) / "cache").iterdir():
         if f.suffix in (".RData", ".json"):
             shutil.copy2(f, tmp / "cache" / f.name)
+    devices = Path(source) / "kristian" / "devices.csv"
+    if devices.exists():
+        (tmp / "kristian").mkdir()
+        shutil.copy2(devices, tmp / "kristian" / devices.name)
     return tmp
 
 

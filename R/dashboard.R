@@ -3,8 +3,8 @@
 
 #' Build the data files of the dashboard
 #'
-#' Writes \code{overview.json}, one \code{sport/<sport>.json} and \code{profile/<sport>.json} per sport
-#' choice,
+#' Writes \code{overview.json}, \code{health.json}, one
+#' \code{sport/<sport>.json} and \code{profile/<sport>.json} per sport choice,
 #' \code{theme.css} and, last, \code{meta.json} to \code{out_dir}. Each file is
 #' replaced atomically. If the source caches
 #' change while the build runs, it starts over, at most \code{attempts} times.
@@ -28,14 +28,13 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
   for (i in seq_len(attempts)) {
     before <- file.mtime(sources)
     td <- load_session_data(data_dir)
-    overview <- .dashboard_overview(
-      td@summaries,
-      load_overview_metrics(td@summaries, td@health_daily,
-        cache_path = file.path(data_dir, "cache", "overview.RData"),
-        # A retry must not trust metrics the unstable attempt just cached.
-        force = i > 1L
-      )
+    metrics <- load_overview_metrics(td@summaries, td@health_daily,
+      cache_path = file.path(data_dir, "cache", "overview.RData"),
+      # A retry must not trust metrics the unstable attempt just cached.
+      force = i > 1L
     )
+    overview <- .dashboard_overview(td@summaries, metrics)
+    health <- .dashboard_health(td, metrics$readiness)
     sport_values <- unlist(lapply(choices, unname), use.names = FALSE)
     sports <- lapply(
       stats::setNames(nm = sport_values), .dashboard_sport,
@@ -64,6 +63,7 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
 
   .write_text(traning_css_root(), file.path(out_dir, "theme.css"))
   .write_json(overview, file.path(out_dir, "overview.json"))
+  .write_json(health, file.path(out_dir, "health.json"))
   for (sport in names(sports)) {
     .write_json(sports[[sport]], file.path(out_dir, "sport", paste0(sport, ".json")))
   }

@@ -392,7 +392,7 @@ the Overview note.)
 
 ## Dashboard
 
-The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`: `overview.json`, one `sport/<sport>.json` and one `profile/<sport>.json` per sport choice, `theme.css` and `meta.json`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration.
+The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`: `overview.json`, `health.json`, one `sport/<sport>.json` and one `profile/<sport>.json` per sport choice, `theme.css` and `meta.json`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration.
 
 The reverse proxy must forward `/app` and `/app/*` to the receiver, for tailnet clients only; the tabs that are not rebuilt yet link to `/`, which stays with tRanat. `/app` has no API key.
 

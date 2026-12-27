@@ -213,7 +213,7 @@ Every slice ends the same way:
 |---|---|---|
 | 1. Översikt (built) | `build_dashboard()` with `overview.json`, `meta.json` and `theme.css`; the atomic helper; path unit and timer; the mounts in the receiver; page shell with tabs, dates, sport and reload notice; KPI cards, two charts, runs, trivia; both check scripts. Other tabs link to Shiny. | KPI values, weekly sums and the run list against R; empty selections |
 | 2. Träning (built) | `sport/<sport>.json` with daily series; table component; PMC, ACWR, monotony, pace change | 4 panels, 10 presets, 14 sports |
-| 3. Hälsa | `health.json`; loess; device-change lines | 5 panels, 10 presets; loess against R |
+| 3. Hälsa (built) | `health.json`; today's form; loess; device-change lines | 5 panels, 10 presets; loess against R |
 | 4. Prestation | Session series in the sport files; decoupling cached per sport | 5 panels, 10 presets, 14 sports |
 | 5. Utveckling, Löpprofil (built, before 3 and 4) | `profile/<sport>.json`, computed without ggplot | 13 panels, 14 sports; date period with the 6 buttons |
 | 6. Sport-mix | `mix/<bucket>.json` | 3 panels, 10 presets, 5 buckets, all periods and measures |
@@ -222,7 +222,7 @@ Every slice ends the same way:
 
 ### Status
 
-Slices 1, 2 and 5 are built; 3 and 4 wait for `fix/data-integrity`, which changes their data. Measured on the laptop with slice 2: `--dashboard` takes about 4 s in R after an import (5 s wall clock), of which the 14 sport files take 2.3 s (mostly TRIMP, which ACWR and PMC each compute) and the rest is loading and the overview metrics. The data is 6.6 MB, 14 sport files of 0.2 to 1.1 MB (running 0.9 MB, 0.2 MB gzipped), more than the 3.6 MB estimated for one file. The Träning tab is drawn in 0.33 s including the fetch of its file, against 1.2 s (first session) and 0.7 s (cached) in Shiny; a preset change takes 0.1 s, "all" 0.5 to 0.7 s. Parity: every cell of both tabs matches for 14 windows and 14 sports. The build time on the server is not measured yet.
+Slices 1, 2, 3 and 5 are built. Measured on the laptop with slice 2: `--dashboard` takes about 4 s in R after an import (5 s wall clock), of which the 14 sport files take 2.3 s (mostly TRIMP, which ACWR and PMC each compute) and the rest is loading and the overview metrics. The data is 6.6 MB, 14 sport files of 0.2 to 1.1 MB (running 0.9 MB, 0.2 MB gzipped), more than the 3.6 MB estimated for one file. The Träning tab is drawn in 0.33 s including the fetch of its file, against 1.2 s (first session) and 0.7 s (cached) in Shiny; a preset change takes 0.1 s, "all" 0.5 to 0.7 s. Parity: every cell of both tabs matches for 14 windows and 14 sports. The build time on the server is not measured yet.
 
 Slice 5, measured on the laptop: `--dashboard` takes about 12 s in R for all built tabs (14 s wall clock), of which the sport files are about half and the profile files a third; the server limit is a minute and is not measured yet. If it is too slow there, the sports can be built in parallel. The data is 8.8 MB; a tab change fetches at most 278 kB gzip (`sport/all.json`), and `profile/running.json` is 101 kB. A first visit is 455 kB on the wire, of which ECharts is 369 kB. Utveckling is drawn in 0.19 s and Löpprofil in 0.16 s, against 1.3 to 1.7 s and 1.7 to 2.0 s in Shiny.
 
@@ -240,6 +240,10 @@ Slice 5, measured on the laptop: `--dashboard` takes about 12 s in R for all bui
 - The longest session is in the distance and pace bins; in Shiny rounding drops it. Panels that fail in Shiny for some sports show what there is.
 - "Km/dag" is headed "Km/dag, snitt" (on Träning "Km/dag" is that day's distance) and "Km, med", a mean, "Km, medel".
 - Tables have 15 rows a page as in Shiny but cannot be sorted by column, and numbers have a decimal comma.
+- Hälsa opens with today's form: the header and the "Drar ner" and "OK" lines of the morning notification and `get_form`, built by the same functions, without the lines about training and alcohol. A note says that training balance (TSB) and the load ratio (ACWR) compare different windows and may disagree.
+- HRV is drawn as two series, SDNN and RMSSD, each with its own zone, never joined; nights without a zone of their own are shaded and called "bedöms inte", also in the readiness and HRV tables.
+- All tables on Hälsa follow the chosen period; in Shiny only the readiness and sleep tables do. The VO2max table includes Garmin and names the source, and the sleep table leaves out days without sleep.
+- The trend lines are R's loess with `surface = "direct"`, the fit itself; ggplot2 draws an interpolation of it, which can differ by some units where the span is small.
 
 Slice 1 is the smallest that proves the whole chain, from import to a painted chart. Custom date ranges are tested with at least one range per panel, including an empty one. `measure_dashboard_payload.R` and `measure_dashboard_render.py` can be removed in slice 8, when the real build has replaced what they imitate.
 

@@ -6,7 +6,7 @@ import {
 // The Shiny app shows the latest 28 days in a table when no range is set.
 const OPEN_ROWS = 28;
 
-const inRange = (day, { from, to }) => (!from || day >= from) && (!to || day <= to);
+export const inRange = (day, { from, to }) => (!from || day >= from) && (!to || day <= to);
 
 // Indices of the days within the range, both ends included.
 const daily = (dates, range) => [...dates.keys()].filter((i) => inRange(dates[i], range));
@@ -19,7 +19,7 @@ function rows(series, fields, range) {
 }
 
 // Stacked panels with one shared time axis and zoom.
-function panels(titles, series, extra = {}) {
+export function panels(titles, series, extra = {}) {
   const height = 100 / titles.length;
   return {
     title: titles.map((text, i) => ({
