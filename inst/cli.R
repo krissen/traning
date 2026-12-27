@@ -1041,19 +1041,8 @@ if (do_decoupling) {
   }
 }
 
-# --- Warm the Shiny overview-page precache after an import ------------------
-# Every Python import entrypoint (garmin, health, backfill, "import all")
-# funnels through --import and/or --import-health, so warming here covers
-# all of them without touching the Python side. Reuses the `summaries`
-# already loaded/updated above rather than re-reading from disk. In
-# `import all`, --import-health runs last (summaries already reflect the
-# --import pass), so this fires exactly once per invocation, not once per
-# flag.
-if (do_import || do_import_health) {
-  hd_for_overview_warm <- tryCatch(load_health_data(), error = function(e) NULL)
-  tryCatch(load_overview_metrics(summaries, hd_for_overview_warm, force = TRUE),
-    error = function(e) message("overview-cache: ", conditionMessage(e))
-  )
-}
+# --- Refresh the overview cache after sessions changed -----------------------
+# --import-health does this itself, in import_health_export().
+if (do_import || do_repair || do_repair_hr) .refresh_overview_cache(summaries)
 
 # vim: ts=2 sw=2 et

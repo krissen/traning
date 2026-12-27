@@ -1785,6 +1785,28 @@ load_overview_metrics <- function(summaries, health_daily = NULL,
 }
 
 
+# Rebuild the overview cache after an import, so that the next visitor does
+# not wait for it. The one place every import goes through: health from
+# import_health_export(), sessions (Garmin and Apple Watch) from
+# `cli.R --import`. A failure here must not fail the import. Everything is
+# reported on stderr, since notify_helper.R answers with JSON on stdout.
+.refresh_overview_cache <- function(summaries = NULL) {
+  tryCatch(
+    {
+      if (is.null(summaries)) {
+        db <- file.path(Sys.getenv("TRANING_DATA"), "cache", "summaries.RData")
+        summaries <- my_dbs_load(db, "", load_myruns = FALSE)$summaries
+      }
+      if (nrow(summaries) > 0) {
+        load_overview_metrics(summaries, load_health_data(), force = TRUE)
+      }
+    },
+    error = function(e) message("overview-cache: ", conditionMessage(e))
+  )
+  invisible(NULL)
+}
+
+
 # --- Phase 5d: Taper plan & race readiness -----------------------------------
 #
 # See docs/dev/race-taper-design.md for the algorithm rationale.

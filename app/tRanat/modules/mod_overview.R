@@ -90,8 +90,8 @@ mod_overview_server <- function(id, data, dates, is_mobile, data_version) {
     # four independent compute_*() calls — the overview page never
     # varies these by sport, so a single non-sport-keyed precache
     # covers it. `read_only = TRUE` means Shiny sessions never write
-    # the cache (only `cli.R --import` / `--overview-cache` do), so
-    # parallel sessions can't race on the file. bindCache() on
+    # the cache (only the imports and `cli.R --overview-cache` do),
+    # so parallel sessions can't race on the file. bindCache() on
     # `overview_metrics` itself is kept as belt-and-suspenders — a
     # cache hit still costs a disk read + validity check, cheap but
     # not free.

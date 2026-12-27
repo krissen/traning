@@ -957,6 +957,10 @@ import_health_export <- function(path = NULL, cache_path = NULL,
                                  force = FALSE, save = TRUE,
                                  verbose = TRUE) {
   if (is.null(cache_path)) cache_path <- .hae_cache_path()
+  if (save && identical(cache_path, .hae_cache_path())) {
+    # On every way out: a run without new data still moves the cache to today.
+    on.exit(.refresh_overview_cache(), add = TRUE)
+  }
 
   # Load existing cache
   existing <- load_health_data(cache_path)

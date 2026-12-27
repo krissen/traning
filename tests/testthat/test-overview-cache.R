@@ -292,3 +292,91 @@ test_that("load_overview_metrics treats a missing cache file as a miss", {
   )
   expect_s3_class(result$pmc, "tbl_df")
 })
+
+# --- Refresh after an import ---------------------------------------------------
+
+.overview_file <- function() {
+  file.path(Sys.getenv("TRANING_DATA"), "cache", "overview.RData")
+}
+
+.overview_is_fresh <- function() {
+  if (!file.exists(.overview_file())) {
+    return(FALSE)
+  }
+  cached <- new.env()
+  load(.overview_file(), envir = cached)
+  identical(cached$overview_cache$health_mtime, .overview_source_mtime("health_daily.RData")) &&
+    identical(cached$overview_cache$summaries_mtime, .overview_source_mtime("summaries.RData"))
+}
+
+.health_push <- function(qty, metric = "vo2_max") {
+  dir <- file.path(
+    Sys.getenv("TRANING_DATA"), "kristian", "health_export", "canonical", metric
+  )
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  day <- format(Sys.Date() - 1)
+  file <- file.path(dir, paste0(day, ".json"))
+  jsonlite::write_json(list(
+    metric = metric, date = day, units = "ml",
+    samples = if (is.null(qty)) {
+      list()
+    } else {
+      list(list(qty = qty, date = paste(day, "12:00:00 +0200"), source = "test"))
+    }
+  ), file, auto_unbox = TRUE)
+  file
+}
+
+test_that("a health push leaves a fresh overview cache, also without new data", {
+  setup <- setup_ov_cache_dir()
+  on.exit(setup$restore(), add = TRUE)
+
+  suppressMessages(import_health_export(path = .health_push(50), verbose = FALSE))
+  expect_true(.overview_is_fresh())
+
+  unlink(.overview_file())
+  suppressMessages(import_health_export(path = .health_push(NULL), verbose = FALSE))
+  expect_true(.overview_is_fresh())
+})
+
+test_that("an import to another cache file or without saving leaves the overview alone", {
+  setup <- setup_ov_cache_dir()
+  on.exit(setup$restore(), add = TRUE)
+  push <- .health_push(50)
+  import_health_export(path = push, save = FALSE, verbose = FALSE)
+  suppressMessages(import_health_export(
+    path = push, verbose = FALSE, cache_path = withr::local_tempfile(fileext = ".RData")
+  ))
+  expect_false(file.exists(.overview_file()))
+})
+
+test_that("a failing refresh does not fail the import", {
+  setup <- setup_ov_cache_dir()
+  on.exit(setup$restore(), add = TRUE)
+  testthat::local_mocked_bindings(
+    load_overview_metrics = function(...) stop("trasig")
+  )
+  expect_message(
+    health <- import_health_export(path = .health_push(50), verbose = FALSE),
+    "trasig"
+  )
+  expect_true(50 %in% health$value)
+})
+
+test_that("notify_helper refreshes the overview and answers with JSON only", {
+  setup <- setup_ov_cache_dir()
+  on.exit(setup$restore(), add = TRUE)
+  helper <- testthat::test_path("..", "..", "inst", "notify_helper.R")
+  skip_if_not(file.exists(helper))
+  # With and without new data in the push.
+  for (qty in list(50, NULL)) {
+    unlink(.overview_file())
+    out <- suppressWarnings(system2("Rscript",
+      c(helper, paste0("--files=", .health_push(qty))),
+      stdout = TRUE, stderr = FALSE
+    ))
+    answer <- jsonlite::fromJSON(paste(out, collapse = "\n"))
+    expect_equal(answer$kind, "readiness")
+    expect_true(.overview_is_fresh())
+  }
+})
