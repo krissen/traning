@@ -960,3 +960,17 @@ test_that("one record describes a night that several apps reported", {
   auto <- rec("AutoSleep", "2026-05-12 18:00:00", "2026-05-13 07:30:00", 8.5)
   expect_identical(night(auto, phone)[["totalSleep"]], 6.4)
 })
+
+test_that("raw sleep without in-bed segments parses without warnings", {
+  segment <- function(value) {
+    list(
+      startDate = "2026-05-01 23:00:00 +0200",
+      endDate = "2026-05-02 06:00:00 +0200",
+      value = value, qty = 7, source = "Watch"
+    )
+  }
+  for (stage in c("K\u00e4rna", "I s\u00e4ngen")) {
+    expect_no_warning(out <- .parse_sleep_raw(list(segment(stage))))
+    expect_gt(nrow(out), 0)
+  }
+})

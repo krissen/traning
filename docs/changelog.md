@@ -6,6 +6,16 @@
 - **Tävling i den nya sidan.** Veckoplan med nedtrappning och tävlingsberedskap för valt datum, distans och antal nedtrappningsveckor. Ogiltiga värden ger ett besked på svenska.
 - **Alla flikar finns nu i den nya sidan.** Inga länkar går längre till Shiny-appen.
 - **Dashboardens datafiler byggs snabbare.** Vilopulsen slås upp med binärsökning, med samma resultat som förut.
+## 2026-12-28 — Samlade mindre rättningar
+
+- **Dagsformstexten beskriver träningsbalansen med notisernas ord.** "Lättare period än vanligt" kunde stå bredvid "mer än vanligt"; nu används samma band som i notiserna ("i balans", "tyngre period").
+- **Garmin-larmet upprepas inte var 15:e minut.** Ett inloggningsfel larmar genast, sedan högst var sjätte timme, och ett besked kommer när inloggningen fungerar igen.
+- **Kommandoraden visar varningar när de uppstår** i stället för att bara räkna dem i slutet.
+- **Rå sömndata utan tid i sängen eller utan sovsteg ger inte längre varningar** vid import.
+- **`--repair-hr` räknar om pass som cacherna gett upp om** ("utan puls"), både för pulszoner och decoupling.
+- **Belastningskvotens rad i notisen läser samma gränser och ord som dashboarden.**
+- **Dashboardbygget läser allt från den utpekade datakatalogen,** även när miljövariabeln pekar på en annan.
+- **Testerna skriver inte i den riktiga cachen** och klarar sig utan riktiga data: `garmin_json.RData` hamnade utanför sandlådan, och paneltesten och bryggtesten har fått egna fixturer.
 
 ## 2026-12-27 — Ny dashboard, flikarna Hälsa och Prestation
 
