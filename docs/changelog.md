@@ -1,5 +1,12 @@
 # tRäning — Changelog
 
+## 2026-12-27 — Ny dashboard, andra fliken: Träning
+
+- **Träning i den nya sidan.** Fitness, trötthet och form (PMC), belastningskvot (ACWR), monotoni och belastning samt förändring i mediantempo per vecka, med datatabeller. Fliken ritas på en tredjedels sekund mot 0,7–1,2 s i Shiny.
+- **Korten och diagrammen visar samma tal.** Korten för fitness, form och belastningskvot gäller alla sporter och säger det, och de öppnar diagrammet för just alla sporter. Förut pekade de mot löpningens diagram, där talen var andra.
+- **Belastningskvoten beskrivs som i notiserna.** Zonerna heter "mindre än vanligt", "som vanligt", "mer än vanligt" och "klart mer än vanligt" i stället för att tala om överbelastning; gränserna är tumregler och sidan säger det.
+- **Ett tomt urval säger att data saknas** i stället för att visa ett tomt diagram.
+
 ## 2026-12-27 — Ny dashboard, första fliken: Översikt
 
 - **Översikt visas direkt.** Den nya sidan under `/app` läser färdigräknade datafiler i stället för att låta R räkna vid varje besök. Översikt ritas på 0,2–0,3 s mot knappt 3 s i Shiny, och byte av period tar några hundradelar. Sidan är 317 kB vid första besöket mot 1,5 MB.
