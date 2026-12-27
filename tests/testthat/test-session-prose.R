@@ -40,7 +40,7 @@ test_that("session_prose: Röd readiness overrides Form på topp", {
   )
   txt <- session_prose(s,
     on_date = "2026-05-11", readiness = red,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   ) # block auto-load
   expect_false(grepl("Form på topp", txt),
     info = paste("Got:", txt)
@@ -71,12 +71,12 @@ test_that("session_prose: Röd vs Grön on the same data yields different prose"
   txt_red <- session_prose(s,
     on_date = "2026-05-11",
     readiness = red,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   txt_green <- session_prose(s,
     on_date = "2026-05-11",
     readiness = green,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   expect_false(identical(txt_red, txt_green))
   expect_match(txt_red, "Röd 40")
@@ -100,7 +100,7 @@ test_that("session_prose: on_date as character is coerced safely", {
       components = list(),
       components_present = list()
     ),
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   expect_match(txt, "Gul 60")
 })
@@ -116,7 +116,7 @@ test_that("session_prose: Gul readiness prepends to TSB text", {
   )
   txt <- session_prose(s,
     on_date = "2026-05-11", readiness = yellow,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   expect_match(txt, "Gul 67")
 })
@@ -132,7 +132,7 @@ test_that("session_prose: Grön readiness keeps TSB phrasing", {
   )
   txt <- session_prose(s,
     on_date = "2026-05-11", readiness = green,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   expect_false(grepl("Dagsform", txt))
 })
@@ -169,7 +169,7 @@ test_that("session_prose: picks latest TCX over later HAE segments", {
   )
   txt <- session_prose(s,
     on_date = d, readiness = NULL,
-    health_daily = data.frame(),
+    hr_rest = 50, health_daily = data.frame(),
     trigger_source = "garmin"
   )
   # RPE 30 → endurance type → "Distanspass" label. Without TCX-priority
@@ -195,7 +195,7 @@ test_that("session_prose: NA source rows are treated as TCX", {
   )
   txt <- session_prose(s,
     on_date = "2026-05-11", readiness = NULL,
-    health_daily = data.frame(),
+    hr_rest = 50, health_daily = data.frame(),
     trigger_source = "garmin"
   )
   # The NA-source 09:00 run (RPE 30 → Distanspass) must win over the
@@ -214,7 +214,7 @@ test_that("session_prose: HAE-only days still produce prose (fallback)", {
   )
   txt <- session_prose(s,
     on_date = "2026-05-11", readiness = NULL,
-    health_daily = data.frame(),
+    hr_rest = 50, health_daily = data.frame(),
     trigger_source = "garmin"
   )
   expect_false(identical(txt, "Ingen data."))
@@ -245,7 +245,7 @@ test_that("session_prose: 'Tidigare idag' line lists other passes today", {
   )
   txt <- session_prose(s,
     on_date = d, readiness = NULL,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   expect_match(txt, "Tidigare idag")
   # Morning run is one of "Tidigare idag" — check distance and sport.
@@ -276,7 +276,7 @@ test_that("session_prose: context line drops short HAE noise segments", {
   )
   txt <- session_prose(s,
     on_date = d, readiness = NULL,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   # No "Tidigare idag" because nothing meaningful was found.
   expect_false(grepl("Tidigare idag", txt))
@@ -289,7 +289,7 @@ test_that("session_prose: no context line when latest is the only pass", {
   )
   txt <- session_prose(s,
     on_date = "2026-05-11", readiness = NULL,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   expect_false(grepl("Tidigare idag", txt))
 })
@@ -306,7 +306,7 @@ test_that("session_prose: empty health_daily falls back to TSB-only text", {
   )
   txt <- session_prose(s,
     on_date = "2026-05-11", readiness = NULL,
-    health_daily = data.frame()
+    hr_rest = 50, health_daily = data.frame()
   )
   expect_type(txt, "character")
   expect_true(nchar(txt) > 0)
@@ -323,7 +323,7 @@ test_that("session_prose: multi-sport fallback still works (running default)", {
   )
   txt <- session_prose(cyk,
     sport = "cycling", on_date = d,
-    readiness = NULL, health_daily = data.frame()
+    readiness = NULL, hr_rest = 50, health_daily = data.frame()
   )
   expect_match(txt, "^Cykling")
 })
