@@ -135,6 +135,10 @@ my_options <- list(
     type = "logical", action = "store_true", default = FALSE,
     help = "Rebuild the Shiny overview-page precache (PMC/ACWR/readiness)"
   ),
+  make_option("--dashboard",
+    type = "logical", action = "store_true", default = FALSE,
+    help = "Build the dashboard data files in $TRANING_DATA/cache/dashboard"
+  ),
   make_option("--force",
     type = "logical", action = "store_true", default = FALSE,
     help = "Force re-import of all files (bypass manifest)"
@@ -315,6 +319,20 @@ db_summaries <- file.path(traning_data, "cache", "summaries.RData")
 db_myruns <- file.path(traning_data, "cache", "myruns.RData")
 mytcxpath <- file.path(traning_data, "kristian", "filer", "tcx")
 gc_json_dir <- file.path(traning_data, "kristian", "filer", "gconnect")
+
+# --- Dashboard build ---------------------------------------------------------
+# Before the shared load below: its auto-augment can rewrite summaries.RData,
+# which would trigger the systemd path unit that runs this command.
+if (isTRUE(options$dashboard)) {
+  t0 <- Sys.time()
+  out <- build_dashboard(traning_data)
+  cat(
+    "Dashboard byggd i ", out, " (",
+    round(as.numeric(Sys.time() - t0, units = "secs"), 1), " s)\n",
+    sep = ""
+  )
+  quit(save = "no", status = 0)
+}
 
 # --- Retroactive dedup -------------------------------------------------------
 # Handled before the shared load below so the Garmin auto-augment block

@@ -21,6 +21,7 @@ from ..r_import import parse_import_summary, run_r_import
 from ..settings import get_settings
 from .auth import require_api_key
 from .coverage import days_covered_by_push, find_gaps, load_ledger, mark_covered
+from .dashboard import mount_dashboard
 from .models import CoveredDaysPayload, HealthPayload, WorkoutsPayload
 from .notify import log_notification, notify
 from .state import (
@@ -890,5 +891,7 @@ def create_app() -> FastAPI:
 
         background_tasks.add_task(_run_fetch)
         return {"status": "ok", "message": "Garmin fetch triggered"}
+
+    mount_dashboard(application)
 
     return application

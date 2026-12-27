@@ -1,5 +1,15 @@
 # tRäning — Changelog
 
+## 2026-12-27 — Ny dashboard, första fliken: Översikt
+
+- **Översikt visas direkt.** Den nya sidan under `/app` läser färdigräknade datafiler i stället för att låta R räkna vid varje besök. Översikt ritas på 0,2–0,3 s mot knappt 3 s i Shiny, och byte av period tar några hundradelar. Sidan är 317 kB vid första besöket mot 1,5 MB.
+- **Diagrammen går att zooma och panorera.** Period och sport väljs som förut, och egna datumspann fungerar. Övriga flikar länkar till Shiny tills de är ombyggda; Import-fliken utgår.
+- **Datafilerna byggs om av sig själva** efter varje import och vid midnatt (`cli.R --dashboard`).
+- **Formkortet säger samma sak som notiserna.** Kortet för träningsbalans har samma indelning och ordval som tillståndsraden i notiserna, i både den nya sidan och Shiny.
+- **Långa pass visar hela tiden.** Ett pass över en timme visades utan timmarna (2:19:21 som "19:21") i passlistan. Rättat i både Shiny och den nya sidan.
+- **Dagsformen räknas även när ett hälsomått aldrig mätts**, i stället för att falla.
+- **Mätverktyg.** `scripts/measure_app_perf.py` tar tid på varje vy i båda apparna, och `scripts/check_dashboard_parity.py` jämför det sidan visar med R för varje period och sport.
+
 ## 2026-12-27 — Notiserna ger ett besked, inte två
 
 - **Tillståndsraden skrivs ur en enda hållning.** Dagsform, träningsbalans och dagstyp vägs ihop innan något sägs, så en gul dagsform står inte längre bredvid "bra läge för kvalitet eller tävling". Uppmaningen till kvalitet kräver grön dagsform på en vilodag. Gäller kvällssummeringen och passnotisen.

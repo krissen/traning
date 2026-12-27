@@ -9,6 +9,11 @@ test_that("dec_to_mmss handles single-digit seconds", {
   expect_equal(dec_to_mmss(5.1), "5:06")
 })
 
+test_that("dec_to_mmss keeps whole hours in the minutes", {
+  expect_equal(dec_to_mmss(139.35), "139:21")
+  expect_equal(dec_to_mmss(60), "60:00")
+})
+
 test_that("dec_to_mmss returns dash for invalid input", {
   expect_equal(dec_to_mmss(NA), "—")
   expect_equal(dec_to_mmss(NA_real_), "—")

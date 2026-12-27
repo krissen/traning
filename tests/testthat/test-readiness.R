@@ -245,3 +245,19 @@ test_that("compute_readiness(pmc=) returns identical results to the default path
   r_injected <- suppressWarnings(compute_readiness(hd, s, pmc = pmc))
   expect_identical(r_default, r_injected)
 })
+
+test_that("compute_readiness works when a metric has no data at all", {
+  withr::local_envvar(HR_MAX = "185")
+  dates <- seq(Sys.Date() - 20, Sys.Date() - 1, by = "day")
+  health_daily <- data.frame(
+    date = dates, metric = "resting_heart_rate", value = 50, source = "test"
+  )
+  summaries <- data.frame(
+    sessionStart = as.POSIXct(paste(dates, "12:00:00")), sport = "running",
+    distance = 10000, avgHeartRateMoving = 150,
+    durationMoving = as.difftime(rep(50, 20), units = "mins")
+  )
+  out <- suppressMessages(compute_readiness(health_daily, summaries))
+  expect_true(all(is.na(out$hrv_z)))
+  expect_true(any(!is.na(out$readiness_score)))
+})

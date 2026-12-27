@@ -85,9 +85,12 @@ cmd_code() {
   ssh "$REMOTE" "sudo cp \
         $REMOTE_CODE/python/traning_cli/server/deploy/traning-*.service \
         $REMOTE_CODE/python/traning_cli/server/deploy/traning-*.timer \
+        $REMOTE_CODE/python/traning_cli/server/deploy/traning-*.path \
         /etc/systemd/system/ && \
         sudo systemctl daemon-reload"
   enable_timers
+  _info "Enabling the dashboard path unit ..."
+  ssh "$REMOTE" "sudo systemctl enable --now traning-dashboard.path"
 
   _info "Installing pacman post-upgrade hook ..."
   # /etc/pacman.d/hooks/ is optional on Arch; create it before
@@ -101,6 +104,10 @@ cmd_code() {
   ssh "$REMOTE" "sudo systemctl restart traning-receiver.service && \
         sudo systemctl restart traning-shiny.service && \
         sudo systemctl restart traning-vayu.service"
+
+  # The path unit only fires on the next import; build from the new code now.
+  _info "Building the dashboard data files ..."
+  ssh "$REMOTE" "sudo systemctl start traning-dashboard.service"
 
   _info "Code deployed"
 }

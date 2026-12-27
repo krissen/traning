@@ -175,9 +175,17 @@ save_table <- function(tbl, output = NULL, default_name = "table",
 #' @return The destination path (invisibly).
 #' @export
 save_atomic <- function(..., file, envir = parent.frame()) {
+  # Forced here: parent.frame() would resolve differently inside the closure.
+  force(envir)
+  .write_atomic(file, function(tmp) save(..., file = tmp, envir = envir))
+}
+
+# Call write(tmp) and rename the result onto `file`, so that a reader sees
+# either the old file or the new one.
+.write_atomic <- function(file, write) {
   tmp <- paste0(file, ".tmp.", Sys.getpid())
   on.exit(if (file.exists(tmp)) unlink(tmp), add = TRUE)
-  save(..., file = tmp, envir = envir)
+  write(tmp)
   if (!file.rename(tmp, file)) {
     stop("save_atomic: rename failed for ", file)
   }
@@ -273,16 +281,16 @@ dec_to_mmss <- function(myint) {
   if (abs(total_secs) > .Machine$integer.max) {
     return("—")
   }
-  myint_secs <- as.integer(total_secs, units = "seconds")
-  myint_mmss <- lubridate::seconds_to_period(myint_secs)
-  myint_min <- lubridate::minute(myint_mmss)
-  myint_sec <- lubridate::second(myint_mmss)
-  if (is.na(myint_sec) || is.na(myint_min)) {
-    return("—")
+  secs <- as.integer(total_secs)
+  # Minutes are not wrapped at 60: a 139-minute run is "139:21", not "19:21".
+  sprintf("%d:%02d", secs %/% 60L, secs %% 60L)
+}
+
+# A duration in minutes as M:SS, or H:MM:SS from one hour.
+.fmt_duration <- function(mins) {
+  if (!isTRUE(mins >= 60) || !is.finite(mins)) {
+    return(as.character(dec_to_mmss(mins)))
   }
-  if (myint_sec <= 9) {
-    myint_sec <- stringr::str_glue("0{myint_sec}")
-  }
-  myint_manual <- stringr::str_glue("{myint_min}:{myint_sec}")
-  return(myint_manual)
+  secs <- as.integer(mins * 60)
+  sprintf("%d:%02d:%02d", secs %/% 3600L, secs %/% 60L %% 60L, secs %% 60L)
 }
