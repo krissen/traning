@@ -66,7 +66,12 @@ test_that("build_dashboard writes the data files with the expected content", {
     traning_data(summaries = summaries, health_daily = health_daily),
     from = dates[1], sport = "running"
   )
-  expect_equal(rev(unlist(running$pmc$tsb)), report$TSB)
+  # The report runs to today, which may be a day past the build.
+  last_built <- max(unlist(running$pmc$date))
+  expect_equal(
+    rev(unlist(running$pmc$tsb)),
+    report$TSB[as.character(report$Datum) <= last_built]
+  )
   expect_length(running$pmc$band, length(running$pmc$date))
   expect_equal(running$acwr$mode, "km")
   expect_equal(read_sport("endurance")$acwr$mode, "trimp")
