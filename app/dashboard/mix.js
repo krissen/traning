@@ -60,7 +60,10 @@ export function periodSums(data, metric, period, range) {
 export function calendarDays(data, range) {
   const { date, sport, value } = data.daily.distance;
   const from = range.from ?? data.first;
-  const last = iso(Date.parse(range.to ?? iso(Date.now() + DAY)) - DAY);
+  // With no end of the window the calendar runs through today, the local one.
+  const now = new Date();
+  const today = iso(now - now.getTimezoneOffset() * 60000);
+  const last = range.to ? iso(Date.parse(range.to) - DAY) : today;
   const best = new Map();
   for (let i = 0; i < date.length; i += 1) {
     const held = best.get(date[i]);
