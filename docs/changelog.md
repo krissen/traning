@@ -13,6 +13,14 @@
 - **Översikten är färsk efter varje import**, också efter en hälsopush; förut räknades den om först vid nästa besök.
 - **En hälsopush utan nya data ger svar.** Den skrev text där mottagaren väntade JSON, så svaret kastades och ingen notis kunde skickas.
 - **Testerna rör inte den riktiga datakatalogen.**
+## 2026-12-27 — Ny dashboard, flikarna Utveckling och Löpprofil
+
+- **Utveckling i den nya sidan.** Löpande månad och år mot tidigare år, hela år, månadens pass, tempo över åren och valfri datumperiod, med datatabeller. Fliken ritas på 0,2 s mot 1,3–1,7 s i Shiny.
+- **Löpprofil i den nya sidan.** Tempofördelning per år, längsta pass, säsongsmönster, veckokilometer och distans mot tempo per epok. Fliken ritas på 0,2 s mot 1,7–2,0 s i Shiny.
+- **Tal skrivs på svenska i alla grafer:** 2 500 och 4,5 på axlar, i etiketter och i tabeller.
+- **"Km/dag" i månads- och årsrapporterna delar med rätt antal dagar.** Rättningen gäller även kommandoraden och Vayu.
+- **"Längsta pass" i tempografen gäller alla pass,** inte bara dem med tempo mellan 2:30 och 10:00 min/km. För cykling visade grafen 25 km när staplarna visade 71 km.
+
 ## 2026-12-27 — Ny dashboard, andra fliken: Träning
 
 - **Träning i den nya sidan.** Fitness, trötthet och form (PMC), belastningskvot (ACWR), monotoni och belastning samt förändring i mediantempo per vecka, med datatabeller. Fliken ritas på en tredjedels sekund mot 0,7–1,2 s i Shiny.
