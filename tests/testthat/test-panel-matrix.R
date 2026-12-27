@@ -85,6 +85,23 @@
   "fetch.plot.sleep", "fetch.plot.vo2max"
 )
 
+# A data directory of the matrix's own, holding only a device log with watch
+# changes, so that the device annotations are drawn whatever TRANING_DATA has.
+.local_matrix_data <- function(env = parent.frame()) {
+  root <- withr::local_tempdir(.local_envir = env)
+  dir.create(file.path(root, "kristian"))
+  writeLines(c(
+    "valid_from,platform,model,os_version,certainty,origin,note",
+    paste(
+      Sys.Date() - c(3, 100, 500, 3, 100, 500),
+      rep(c("apple_watch", "garmin"), each = 3),
+      paste("Watch", 1:6), "", "exact", "manual", "",
+      sep = ","
+    )
+  ), file.path(root, "kristian", "devices.csv"))
+  withr::local_envvar(TRANING_DATA = root, .local_envir = env)
+}
+
 # NULL when the cell is fine, otherwise what is wrong with it.
 .matrix_problem <- function(expr) {
   tryCatch(
@@ -156,5 +173,6 @@
 }
 
 test_that("every panel draws or says there is no data, for any range and sport", {
+  .local_matrix_data()
   expect_identical(.run_panel_matrix(), character())
 })
