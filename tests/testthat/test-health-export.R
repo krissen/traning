@@ -653,6 +653,68 @@ test_that("one corrupt canonical file does not abort a whole import", {
     health$metric == "vo2_max"], 57)
 })
 
+test_that("a canonical day total replaces the cached one whatever its source", {
+  tmp_data <- withr::local_tempdir()
+  withr::local_envvar(TRANING_DATA = tmp_data)
+  dir <- file.path(tmp_data, "kristian", "health_export", "canonical", "step_count")
+  dir.create(dir, recursive = TRUE)
+  cache <- file.path(tmp_data, "cache", "health_daily.RData")
+  day <- as.Date("2026-04-12")
+  save_health_data(tibble::tibble(
+    date = day + 0:1, metric = "step_count", value = c(0, 8000),
+    source = "Apple Watch f\u00f6r Kristian"
+  ), cache)
+  jsonlite::write_json(
+    list(
+      metric = "step_count", date = "2026-04-12", units = "count",
+      daily_total = 24707,
+      samples = list(list(qty = 24707, date = "2026-04-12 12:00:00 +0200", source = "ok\u00e4nd"))
+    ),
+    file.path(dir, "2026-04-12.json"),
+    auto_unbox = TRUE
+  )
+  # A legacy file for the same day does not outrank the canonical one either.
+  legacy <- file.path(tmp_data, "kristian", "health_export", "metrics")
+  dir.create(legacy)
+  jsonlite::write_json(
+    list(data = list(metrics = list(list(
+      name = "step_count", units = "count",
+      data = list(list(
+        qty = 12, date = "2026-04-12 12:00:00 +0200",
+        source = "Apple Watch f\u00f6r Kristian"
+      ))
+    )))),
+    file.path(legacy, "old.json"),
+    auto_unbox = TRUE
+  )
+
+  suppressMessages(import_health_export(cache_path = cache, verbose = FALSE))
+  health <- load_health_data(cache)
+  expect_equal(health$value[order(health$date)], c(24707, 8000))
+})
+
+test_that("one corrupt legacy file does not abort a whole import", {
+  tmp_data <- withr::local_tempdir()
+  withr::local_envvar(TRANING_DATA = tmp_data)
+  dir <- file.path(tmp_data, "kristian", "health_export", "metrics")
+  dir.create(dir, recursive = TRUE)
+  cache <- file.path(tmp_data, "cache", "health_daily.RData")
+  writeLines("{\"data\": {\"metrics\": [", file.path(dir, "a_broken.json"))
+  jsonlite::write_json(
+    list(data = list(metrics = list(list(
+      name = "vo2_max", units = "ml",
+      data = list(list(qty = 57, date = "2026-09-05 12:00:00 +0200", source = "kankad"))
+    )))),
+    file.path(dir, "b_good.json"),
+    auto_unbox = TRUE
+  )
+  expect_warning(
+    suppressMessages(import_health_export(cache_path = cache, verbose = FALSE)),
+    "a_broken.json"
+  )
+  expect_equal(load_health_data(cache)$value, 57)
+})
+
 test_that("import refreshes manifest when .import_metrics filters out all changes", {
   # Copilot's review caught this: if every candidate file is a metric we
   # skip, files_to_parse goes to length 0, the early-return on "no new

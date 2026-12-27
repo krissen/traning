@@ -1027,14 +1027,24 @@ import_health_export <- function(path = NULL, cache_path = NULL,
     cat(n_filtered, "filer filtrerade (oanv\u00e4nda metrics)\n")
   }
 
-  new_data <- lapply(files_to_parse, function(f) {
-    if (grepl("/canonical/", f, fixed = TRUE)) {
-      read_canonical_file(f, verbose = verbose)
-    } else {
-      read_health_export(f, verbose = verbose)
-    }
-  })
-  new_data <- dplyr::bind_rows(new_data)
+  is_canonical <- grepl("/canonical/", files_to_parse, fixed = TRUE)
+  from_canonical <- dplyr::bind_rows(
+    lapply(files_to_parse[is_canonical], read_canonical_file, verbose = verbose)
+  )
+  from_legacy <- dplyr::bind_rows(
+    lapply(files_to_parse[!is_canonical], function(f) {
+      # Same rule as in read_canonical_file(): one bad file costs its own
+      # rows, not the import.
+      tryCatch(read_health_export(f, verbose = verbose), error = function(e) {
+        warning("Kunde inte l\u00e4sa h\u00e4lsofil, hoppar \u00f6ver: ", f,
+          " (", conditionMessage(e), ")",
+          call. = FALSE
+        )
+        .empty_health_long()
+      })
+    })
+  )
+  new_data <- dplyr::bind_rows(from_canonical, from_legacy)
 
   if (nrow(new_data) == 0) {
     cat("Inga nya data\n")
@@ -1056,6 +1066,19 @@ import_health_export <- function(path = NULL, cache_path = NULL,
 
   # Merge: new_data first so fresher values win when source rank is tied
   combined <- dplyr::bind_rows(new_data, existing)
+  if (nrow(from_canonical) > 0) {
+    # A canonical file holds everything known about its (date, metric), so
+    # it replaces what is there. Left to the source ranking below, a day's
+    # new total from an unlisted source lost to the old one for good.
+    combined <- dplyr::bind_rows(
+      from_canonical,
+      dplyr::anti_join(
+        dplyr::bind_rows(from_legacy, existing),
+        dplyr::filter(from_canonical, !is.na(.data$value)),
+        by = c("date", "metric")
+      )
+    )
+  }
   combined <- .clean_sources(combined)
   # Rank sources: Apple Watch preferred for both sleep and general metrics.
   is_sleep <- grepl("^sleep_", combined$metric)
