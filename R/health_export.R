@@ -352,7 +352,7 @@
   )
   time_fields <- c("sleepStart", "sleepEnd", "inBedStart", "inBedEnd")
 
-  rows <- lapply(samples, function(s) {
+  rows <- lapply(.best_sleep_records(samples), function(s) {
     d <- as.Date(substr(s$date, 1, 10))
     src <- .coalesce_scalar(s$source, NA_character_)
 
@@ -390,6 +390,21 @@
   dplyr::bind_rows(rows)
 }
 
+# Several apps can report the same night, and one of them may have caught
+# only a nap or the end of it. One record describes the night: the best
+# source among those that saw at least half of the longest sleep. Averaging
+# them gave neither the hours nor the clock times of any night (23:18 and
+# 09:10 became 16:14).
+.best_sleep_records <- function(samples) {
+  night <- as.character(.sample_dates(samples))
+  hours <- .sample_numbers(samples, "totalSleep")
+  hours[is.na(hours)] <- 0
+  source <- gsub("\u00a0", " ", .sample_sources(samples))
+  fragment <- hours < stats::ave(hours, night, FUN = max) / 2
+  best <- order(fragment, match(source, .sleep_source_priority), -hours)
+  samples[sort(best[!duplicated(night[best])])]
+}
+
 # Map Swedish sleep stage names to metric suffixes
 .sleep_stage_map <- c(
   "I s\u00e4ngen" = "inBed",
@@ -413,7 +428,12 @@
 # has known bugs (duplicate sessions 2013-2015 giving 22.9h, and
 # staging fragments assigned to wrong night giving 0.3h from 2025+).
 # SC average is ~0.5h lower than AW but AW is consistently correct.
-.sleep_source_priority <- .source_priority
+# AutoSleep comes last of the three: on nights the watch also recorded, its
+# wake-up time was off by 205 minutes in median, Sleep Cycle's by 9.
+.sleep_source_priority <- append(
+  setdiff(.source_priority, "AutoSleep"), "AutoSleep",
+  after = match("Sleep Cycle", setdiff(.source_priority, "AutoSleep"))
+)
 
 #' Parse raw sleep segment samples into daily summaries
 #'

@@ -947,3 +947,31 @@ test_that("the overlap rule leaves one source and averaged metrics alone", {
   )
   expect_setequal(read_canonical_file(hrv)$value, c(40, 60))
 })
+
+test_that("one record describes a night that several apps reported", {
+  rec <- function(source, start, end, hours) {
+    list(
+      date = "2026-05-13 00:00:00 +0200", source = source, totalSleep = hours,
+      sleepStart = paste(start, "+0200"), sleepEnd = paste(end, "+0200")
+    )
+  }
+  night <- function(...) {
+    d <- .parse_sleep(list(...))
+    round(stats::setNames(d$value, sub("sleep_", "", d$metric)), 2)
+  }
+  watch <- rec(
+    "Apple\u00a0Watch f\u00f6r Kristian",
+    "2026-05-12 23:18:00", "2026-05-13 04:48:00", 5.5
+  )
+  nap <- rec("AutoSleep", "2026-05-13 09:10:00", "2026-05-13 10:49:00", 0.9)
+  whole <- c(totalSleep = 5.5, sleepStart = 23.3, sleepEnd = 4.8)
+  expect_identical(night(nap, watch), whole)
+
+  # The watch was put on for the last minutes of the night only.
+  late <- rec(watch$source, "2026-05-13 07:28:00", "2026-05-13 07:46:00", 0.3)
+  phone <- rec("Sleep Cycle", "2026-05-12 22:15:00", "2026-05-13 07:57:00", 6.4)
+  expect_identical(night(late, phone)[["totalSleep"]], 6.4)
+
+  auto <- rec("AutoSleep", "2026-05-12 18:00:00", "2026-05-13 07:30:00", 8.5)
+  expect_identical(night(auto, phone)[["totalSleep"]], 6.4)
+})
