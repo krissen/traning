@@ -265,6 +265,27 @@ test_that("load_overview_metrics invalidates a cache with a stale built_date", {
   expect_equal(overview_cache$built_date, Sys.Date())
 })
 
+test_that("load_overview_metrics does not read a cache built by other code", {
+  env <- setup_ov_cache_dir()
+  on.exit(env$restore())
+
+  load_overview_metrics(test_summaries_ov, test_health_ov,
+    cache_path = env$cache_path
+  )
+  load(env$cache_path)
+  overview_cache$pmc$ctl[1] <- -999999
+  # A cache from before the fingerprint has no such field at all.
+  for (code in list("other code", NULL)) {
+    overview_cache$code <- code
+    save(overview_cache, file = env$cache_path)
+    result <- load_overview_metrics(test_summaries_ov, test_health_ov,
+      cache_path = env$cache_path, read_only = TRUE
+    )
+    expect_false(any(result$pmc$ctl == -999999, na.rm = TRUE))
+  }
+  expect_identical(.code_fingerprint(), .code_fingerprint())
+})
+
 # --- Corrupt / missing cache --------------------------------------------------
 
 test_that("load_overview_metrics treats a corrupt cache file as a miss, not an error", {

@@ -3,6 +3,8 @@
 // in TABS. A tab without a render function links to the Shiny app.
 import { renderOverview } from './overview.js';
 import { renderTraining } from './training.js';
+import { renderHealth } from './health.js';
+import { renderPerformance } from './performance.js';
 import { renderProgress } from './progress.js';
 import { renderProfile } from './profile.js';
 
@@ -17,8 +19,12 @@ const TABS = [
     render: renderProgress, history: true,
   },
   { id: 'mix', label: 'Sport-mix' },
-  { id: 'health', label: 'Hälsa' },
-  { id: 'performance', label: 'Prestation' },
+  {
+    id: 'health', label: 'Hälsa', file: () => 'health.json', render: renderHealth, sportless: true,
+  },
+  {
+    id: 'performance', label: 'Prestation', file: ({ sport }) => `perf/${sport}.json`, render: renderPerformance,
+  },
   {
     id: 'profile', label: 'Löpprofil', file: ({ sport }) => `profile/${sport}.json`,
     render: renderProfile, history: true,
@@ -117,6 +123,7 @@ async function show() {
   const tab = TABS.find((t) => t.id === state.tab);
   // Utveckling and Löpprofil show the whole history.
   $('period').hidden = Boolean(tab.history);
+  $('sports').hidden = Boolean(tab.sportless);
   $('custom').hidden = Boolean(tab.history) || state.preset !== 'custom';
   const turn = ++shown;
   try {

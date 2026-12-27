@@ -3,8 +3,9 @@
 
 #' Build the data files of the dashboard
 #'
-#' Writes \code{overview.json}, one \code{sport/<sport>.json} and \code{profile/<sport>.json} per sport
-#' choice,
+#' Writes \code{overview.json}, \code{health.json}, one
+#' \code{sport/<sport>.json}, \code{profile/<sport>.json} and
+#' \code{perf/<sport>.json} per sport choice,
 #' \code{theme.css} and, last, \code{meta.json} to \code{out_dir}. Each file is
 #' replaced atomically. If the source caches
 #' change while the build runs, it starts over, at most \code{attempts} times.
@@ -21,21 +22,20 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     data_dir, "cache",
     c("summaries.RData", "health_daily.RData")
   )
-  for (dir in c("sport", "profile")) {
+  for (dir in c("sport", "profile", "perf")) {
     dir.create(file.path(out_dir, dir), recursive = TRUE, showWarnings = FALSE)
   }
   choices <- .sport_choices()
   for (i in seq_len(attempts)) {
     before <- file.mtime(sources)
     td <- load_session_data(data_dir)
-    overview <- .dashboard_overview(
-      td@summaries,
-      load_overview_metrics(td@summaries, td@health_daily,
-        cache_path = file.path(data_dir, "cache", "overview.RData"),
-        # A retry must not trust metrics the unstable attempt just cached.
-        force = i > 1L
-      )
+    metrics <- load_overview_metrics(td@summaries, td@health_daily,
+      cache_path = file.path(data_dir, "cache", "overview.RData"),
+      # A retry must not trust metrics the unstable attempt just cached.
+      force = i > 1L
     )
+    overview <- .dashboard_overview(td@summaries, metrics)
+    health <- .dashboard_health(td, metrics$readiness)
     sport_values <- unlist(lapply(choices, unname), use.names = FALSE)
     sports <- lapply(
       stats::setNames(nm = sport_values), .dashboard_sport,
@@ -45,6 +45,13 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
       stats::setNames(nm = sport_values), .dashboard_profile,
       summaries = td@summaries
     )
+    # Read at most once, and only if some cache lacks a session.
+    delayedAssign("myruns", load_myruns(data_dir, summaries = td@summaries))
+    performance <- lapply(stats::setNames(nm = sport_values), function(sport) {
+      .dashboard_performance(
+        sport, td, .dashboard_decoupling(td@summaries, myruns, sport, data_dir)
+      )
+    })
     if (identical(before, file.mtime(sources))) break
     message("Datakällorna ändrades under bygget, börjar om.")
   }
@@ -64,11 +71,15 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
 
   .write_text(traning_css_root(), file.path(out_dir, "theme.css"))
   .write_json(overview, file.path(out_dir, "overview.json"))
+  .write_json(health, file.path(out_dir, "health.json"))
   for (sport in names(sports)) {
     .write_json(sports[[sport]], file.path(out_dir, "sport", paste0(sport, ".json")))
   }
   for (sport in names(profiles)) {
     .write_json(profiles[[sport]], file.path(out_dir, "profile", paste0(sport, ".json")))
+  }
+  for (sport in names(performance)) {
+    .write_json(performance[[sport]], file.path(out_dir, "perf", paste0(sport, ".json")))
   }
   .write_json(meta, file.path(out_dir, "meta.json"))
   invisible(out_dir)
@@ -129,7 +140,8 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     runs = data.frame(
       Datum = format(latest$sessionStart, "%Y-%m-%d"),
       Km = fmt_dec_sv(as.numeric(latest$distance) / 1000),
-      Tempo = mmss(latest$avgPaceMoving),
+      # Rounded first, as report_runs_year_month() does, so both show one pace.
+      Tempo = mmss(round(latest$avgPaceMoving, 2)),
       HR = round(as.numeric(latest$avgHeartRateMoving)),
       Tid = vapply(
         as.numeric(latest$durationMoving, units = "mins"), .fmt_duration,

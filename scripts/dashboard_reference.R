@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# What Översikt, Träning, Utveckling and Löpprofil must show, computed by R without the dashboard build.
+# What Översikt, Träning, Utveckling, Löpprofil and Hälsa must show, computed by R without the dashboard build.
 # Used by scripts/check_dashboard_parity.py:
 #   Rscript scripts/dashboard_reference.R CASES.json OUT.json
 # CASES.json: [{"name": "6w", "from": null, "to": null}, ...]; from/to are only
@@ -222,8 +222,207 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
   )
 })
 
+# Hälsa: the tables of the Shiny page, but all of them follow the window, and
+# loess() at the x values the page draws.
+health_daily <- td@health_daily
+hrv_all <- .hrv_assessment(health_daily)
+metric_rows <- function(metric, w) {
+  rows <- health_daily[health_daily$metric == metric, ]
+  if (!is.null(w$from)) rows <- rows[rows$date >= w$from, ]
+  if (!is.null(w$to)) rows <- rows[rows$date <= w$to, ]
+  rows[order(rows$date, decreasing = TRUE), ]
+}
+curve <- function(date, value, span) {
+  ok <- !is.na(value)
+  x <- as.numeric(date[ok])
+  y <- value[ok]
+  if (length(y) < 5) {
+    return(NULL)
+  }
+  grid <- seq(min(x), max(x), length.out = 80)
+  # surface = "direct" is the fit itself. ggplot2 draws the default, which
+  # interpolates between a few vertices and strays further than the tolerance.
+  fit <- suppressWarnings(stats::loess(y ~ x,
+    span = span,
+    control = stats::loess.control(surface = "direct")
+  ))
+  I(as.numeric(stats::predict(fit, data.frame(x = grid))))
+}
+health <- lapply(cases, function(case) {
+  w <- window_of(case)
+  open <- is.null(w$from) && is.null(w$to)
+  days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+  span <- function(long) if (days <= 30) 0.75 else if (days <= 90) 0.3 else long
+  readiness <- suppressMessages(report_readiness(td,
+    n = if (open) 14 else Inf, from = w$from, to = w$to
+  ))
+  scores <- suppressMessages(report_readiness(td,
+    n = Inf, from = w$from, to = w$to
+  ))
+  scores <- scores[!is.na(scores$Beredskap), ]
+  rhr <- metric_rows("resting_heart_rate", w)
+  sleep <- as.data.frame(get_readiness(health_daily, after = w$from, before = w$to))
+  stages <- paste0("sleep_", c("totalSleep", "deep", "rem", "core", "awake"))
+  for (stage in setdiff(stages, names(sleep))) sleep[[stage]] <- rep(NA_real_, nrow(sleep))
+  sleep <- sleep[rowSums(!is.na(sleep[stages])) > 0, c("date", stages)]
+  sleep <- sleep[order(sleep$date), ]
+  period <- if (days >= 365) {
+    lubridate::floor_date(sleep$date, "month")
+  } else if (days >= 60) {
+    lubridate::floor_date(sleep$date, "week")
+  } else {
+    sleep$date
+  }
+  bars <- lapply(stats::setNames(nm = stages[5:2]), function(stage) {
+    v <- sleep[[stage]]
+    keep <- !is.na(v) & v > 0
+    means <- tapply(v[keep], format(period[keep]), mean)
+    list(date = I(as.character(names(means))), value = I(as.numeric(means)))
+  })
+  vo2 <- metric_rows("vo2_max", w)
+  garmin <- summaries
+  class(garmin) <- "data.frame"
+  garmin <- garmin[!is.na(garmin$garmin_vO2MaxValue) & !is.na(garmin$sessionStart), ]
+  gdate <- as.Date(garmin$sessionStart)
+  keep <- (is.null(w$from) | gdate >= (w$from %||% gdate)) &
+    (is.null(w$to) | gdate <= (w$to %||% gdate))
+  hrv <- hrv_all
+  if (!is.null(w$from)) hrv <- hrv[hrv$date >= w$from, ]
+  if (!is.null(w$to)) hrv <- hrv[hrv$date <= w$to, ]
+  week <- function(measure) {
+    rows <- hrv[hrv$hrv_measure == measure & !is.na(hrv$hrv_7d), ]
+    list(date = I(format(rows$date)), value = I(rows$hrv_7d))
+  }
+  bounds <- .plot_date_bounds(w$from, w$to, rhr$date)
+  devices <- if (nrow(rhr) == 0) {
+    NULL
+  } else {
+    device_changes(read_device_log(),
+      platform = "apple_watch", after = bounds$after, before = bounds$before
+    )
+  }
+  list(
+    devices = I(sort(as.character(devices$valid_from))),
+    readiness = columns(readiness),
+    scores = columns(scores[rev(seq_len(nrow(scores))), c("Datum", "Beredskap")]),
+    rhr = list(
+      date = I(format(rhr$date)), value = I(rhr$value), source = I(rhr$source)
+    ),
+    rhr_curve = curve(rev(rhr$date), rev(rhr$value), span(0.1)),
+    hrv = columns(report_metric(td, "hrv", n = Inf, from = w$from, to = w$to)),
+    hrv_week = list(SDNN = week("SDNN"), RMSSD = week("RMSSD")),
+    sleep = columns(sleep[rev(seq_len(nrow(sleep))), ]),
+    sleep_bars = bars,
+    sleep_curve = curve(sleep$date, sleep$sleep_totalSleep, span(0.15)),
+    vo2 = list(
+      date = I(c(format(vo2$date), format(gdate[keep]))),
+      value = I(c(vo2$value, garmin$garmin_vO2MaxValue[keep]))
+    ),
+    vo2_curve = curve(rev(vo2$date), rev(vo2$value), span(0.15))
+  )
+})
+
+# Prestation: the reports of the Shiny page, with decoupling computed from the
+# recordings here rather than read from the dashboard's caches.
+td@myruns <- load_myruns(summaries = summaries)
+performance <- lapply(stats::setNames(nm = sports), function(sport) {
+  b <- td
+  b@sport <- sport
+  b@decoupling_data <- suppressWarnings(suppressMessages(
+    compute_decoupling(summaries, td@myruns, sport = sport)
+  ))
+  b@zone_data <- compute_zone_distribution(summaries, sport = sport)
+  activity <- b@zone_data$per_activity
+  weekly <- compute_acwr(summaries, sport = sport, mode = "km")
+  whole <- list(
+    ef = report_ef(b, n = Inf, sport = sport),
+    hre = report_hre(b, n = Inf, sport = sport),
+    decoupling = report_decoupling(b, n = Inf, sport = sport),
+    recovery = report_recovery_hr(b, n = Inf, sport = sport)
+  )
+  lapply(cases, function(case) {
+    w <- window_of(case)
+    open <- is.null(w$from) && is.null(w$to)
+    days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+    inside <- function(x) {
+      (is.null(w$from) | x >= (w$from %||% x)) & (is.null(w$to) | x < (w$to %||% x))
+    }
+    panel <- function(name, value, rolling) {
+      all <- whole[[name]]
+      rows <- all[inside(all$Datum), ]
+      table <- if (open) utils::head(all, 28) else rows
+      capped <- if (name == "decoupling") {
+        dplyr::arrange(b@decoupling_data, dplyr::desc(sessionStart))$capped[inside(all$Datum)]
+      } else {
+        logical(nrow(rows))
+      }
+      used <- rows[!capped, ]
+      list(
+        table = columns(table),
+        points = columns(data.frame(date = format(used$Datum), value = used[[value]])),
+        rolling = if (days > 35) {
+          columns(data.frame(date = format(rows$Datum), value = rows[[rolling]])[rev(seq_len(nrow(rows))), ])
+        },
+        # loess() needs the sessions oldest first, as the page sorts them.
+        curve = if (days > 60 && sum(!is.na(used[[value]])) >= 8) {
+          curve(rev(used$Datum), rev(used[[value]]), 0.75)
+        }
+      )
+    }
+    volume <- function(dates) {
+      if (length(dates) == 0) {
+        return(list(date = I(character()), value = I(numeric())))
+      }
+      rows <- weekly[weekly$date >= min(dates) & weekly$date <= max(dates), ]
+      list(date = I(format(rows$date)), value = I(round(rows$weekly_km, 1)))
+    }
+    devices <- function(dates) {
+      if (length(dates) == 0) {
+        return(I(character()))
+      }
+      bounds <- .plot_date_bounds(w$from, w$to, dates)
+      changes <- device_changes(read_device_log(),
+        platform = "garmin", after = bounds$after, before = bounds$before
+      )
+      I(sort(as.character(changes$valid_from)))
+    }
+    months <- report_hr_zones(b, n = Inf, sport = sport)
+    months <- months[(is.null(w$from) | months$Datum >= (w$from %||% months$Datum)) &
+      (is.null(w$to) | months$Datum <= (w$to %||% months$Datum)), ]
+    shares <- if (days >= 365) {
+      m <- months[rev(seq_len(nrow(months))), ]
+      data.frame(date = format(m$Datum), z1 = m$`Z1 %`, z2 = m$`Z2 %`, z3 = m$`Z3 %`)
+    } else {
+      a <- activity[inside(activity$sessionStart), ]
+      week <- format(lubridate::floor_date(a$sessionStart, "week"))
+      total <- tapply(a$total_sec, week, sum)
+      share <- function(column) as.numeric(100 * tapply(a[[column]], week, sum) / total)
+      data.frame(
+        date = as.character(names(total)), z1 = share("z1_sec"),
+        z2 = share("z2_sec"), z3 = share("z3_sec")
+      )
+    }
+    ef <- panel("ef", "EF", "EF 28d")
+    dc <- panel("decoupling", "Dekopp %", "Dekopp 28d")
+    ef_dates <- whole$ef$Datum[inside(whole$ef$Datum)]
+    dc_dates <- whole$decoupling$Datum[inside(whole$decoupling$Datum)]
+    list(
+      ef = c(ef, list(volume = volume(ef_dates), devices = devices(ef_dates))),
+      hre = panel("hre", "HRE", "HRE 28d"),
+      decoupling = c(dc, list(volume = volume(dc_dates), devices = devices(dc_dates))),
+      zones = list(
+        table = columns(if (open) utils::head(months, 12) else months),
+        shares = columns(shares)
+      ),
+      recovery = panel("recovery", "Recovery HR", "RHR 28d")
+    )
+  })
+})
+
 jsonlite::write_json(
   list(
+    performance = performance,
+    health = health,
     profile = profile,
     training = training,
     windows = windows,

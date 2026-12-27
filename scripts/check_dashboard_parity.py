@@ -8,8 +8,8 @@ copy, serves it with the receiver and reads the drawn page in Chromium. The
 reference is scripts/dashboard_reference.R on the same copy. Exit 1 on any
 mismatch. Needs playwright; the receiver runs from python/.venv.
 
-Översikt, Träning, Utveckling and Löpprofil exist so far; a new tab adds its
-cells here. The panels of the last two show the whole history, so their cells
+Översikt, Träning, Utveckling, Löpprofil, Hälsa and Prestation exist so far; a new tab adds
+its cells here. The panels of the last two show the whole history, so their cells
 are per sport only.
 """
 
@@ -218,6 +218,191 @@ def same_runs(shown, expected):
     )
 
 
+HEALTH = ["readiness", "rhr", "hrv", "sleep", "vo2"]
+
+READ_HEALTH = """() => {
+  const chart = (name) => {
+    const node = document.getElementById(`health-${name}`);
+    if (node.hidden) return {};
+    const out = {};
+    for (const s of echarts.getInstanceByDom(node).getOption().series) {
+      const key = out[s.name] ? `${s.name} 2` : s.name;
+      out[key] = s.data.map((p) => p.value ?? p);
+    }
+    return out;
+  };
+  const devices = () => {
+    const node = document.getElementById('health-rhr');
+    if (node.hidden) return [];
+    const line = echarts.getInstanceByDom(node).getOption().series[0].markLine;
+    return (line?.data ?? []).map((d) => new Date(d.xAxis).toLocaleDateString('sv-SE'));
+  };
+  const rows = (name) => document.getElementById(`health-${name}-data`).rows;
+  const panels = Object.fromEntries(['readiness', 'rhr', 'hrv', 'sleep', 'vo2'].map(
+    (name) => [name, { chart: chart(name), rows: rows(name) }]));
+  return { ...panels, devices: devices() };
+}"""
+
+
+def near(shown, expected, tolerance):
+    """Rows of the page against rows of R: texts equal, numbers within tolerance."""
+    return len(shown) == len(expected) and all(
+        (x == y if x is None or y is None or isinstance(x, str) else abs(x - y) <= tolerance)
+        for a, b in zip(shown, expected, strict=True)
+        for x, y in zip(a, b, strict=False)
+    )
+
+
+def same_curve(series, curve):
+    """A loess line within 3 % of the range of R's."""
+    if curve is None:
+        return series is None
+    if series is None:
+        return False
+    slack = 0.03 * (max(curve) - min(curve)) + 0.05
+    return close([p[1] for p in series], curve, slack)
+
+
+def pairs_of(columns):
+    return [list(p) for p in zip(columns["date"], columns["value"], strict=True)]
+
+
+def check_health(got, expected):
+    """One result per name in HEALTH."""
+    ok = {}
+    rows = [[None if v == "bedöms inte" else v for v in r] for r in got["readiness"]["rows"]]
+    shown = got["readiness"]["chart"].get("Beredskap", [])
+    ok["readiness"] = same_values(rows, rows_of(expected["readiness"])) and same_values(
+        shown, rows_of(expected["scores"])
+    )
+    rhr = expected["rhr"]
+    chart = got["rhr"]["chart"]
+    ok["rhr"] = (
+        near(got["rhr"]["rows"], rows_of(rhr), 1e-3)
+        and same_curve(chart.get("Trend"), expected["rhr_curve"])
+        and sorted(got["devices"]) == expected["devices"]
+    )
+    chart = got["hrv"]["chart"]
+    ok["hrv"] = near(got["hrv"]["rows"], rows_of(expected["hrv"]), 0.0501) and all(
+        near(
+            [p for p in chart.get(f"{m} 7d-snitt", []) if p[1] is not None],
+            pairs_of(expected["hrv_week"][m]),
+            1e-3,
+        )
+        for m in ("SDNN", "RMSSD")
+    )
+    chart = got["sleep"]["chart"]
+    names = {"Vaken": "awake", "Kärnsömn": "core", "REM": "rem", "Djupsömn": "deep"}
+    ok["sleep"] = (
+        near(got["sleep"]["rows"], rows_of(expected["sleep"]), 0.00501)
+        and all(
+            near(
+                # A stage holds null for a period it has no value in.
+                [p for p in chart.get(n, []) if p[1] is not None],
+                pairs_of(expected["sleep_bars"][f"sleep_{k}"]),
+                1e-3,
+            )
+            for n, k in names.items()
+        )
+        and same_curve(chart.get("Total sömn"), expected["sleep_curve"])
+    )
+    chart = got["vo2"]["chart"]
+    table = sorted([[r[0], r[1]] for r in got["vo2"]["rows"]])
+    ok["vo2"] = near(table, sorted(pairs_of(expected["vo2"])), 1e-3) and same_curve(
+        chart.get("Apple Watch 2"), expected["vo2_curve"]
+    )
+    return ok
+
+
+def compare_health(page, cases, ref):
+    failed = 0
+    print(f"\n{'window':<34}" + "".join(f"{c:>11}" for c in HEALTH) + f"{'days':>8}")
+    for case, expected in zip(cases, ref["health"], strict=True):
+        state = {"preset": case["name"]}
+        if "from" in case:
+            state = {"preset": "custom", "from": case["from"], "to": case["to"]}
+        show(page, "health", **state)
+        ok = check_health(page.evaluate(READ_HEALTH), expected)
+        failed += sum(not ok[c] for c in HEALTH)
+        print(
+            f"{case['name']:<34}"
+            + "".join(f"{'ok' if ok[c] else 'FAIL':>11}" for c in HEALTH)
+            + f"{len(expected['scores'].get('Datum', [])):>8}"
+        )
+    return failed
+
+
+PERFORMANCE = ["ef", "hre", "decoupling", "zones", "recovery"]
+
+READ_PERFORMANCE = """() => {
+  const day = (x) => (typeof x === 'number' ? new Date(x).toLocaleDateString('sv-SE') : x);
+  return Object.fromEntries(['ef', 'hre', 'decoupling', 'zones', 'recovery'].map((name) => {
+    const node = document.getElementById(`perf-${name}`);
+    const series = node.hidden ? [] : echarts.getInstanceByDom(node).getOption().series;
+    return [name, {
+      rows: document.getElementById(`perf-${name}-data`).rows,
+      chart: Object.fromEntries(series.map((s) => [s.name, s.data.map((p) => p.value ?? p)])),
+      devices: (series[0]?.markLine?.data ?? []).filter((d) => d.xAxis).map((d) => day(d.xAxis)),
+    }];
+  }));
+}"""
+
+
+def check_performance(got, expected):
+    """One result per name in PERFORMANCE."""
+    ok = {}
+    for name in ["ef", "hre", "decoupling", "recovery"]:
+        g, e = got[name], expected[name]
+        chart = g["chart"]
+        good = same_values(g["rows"], rows_of(e["table"]))
+        good &= near(chart.get("Pass", []), pairs_of(e["points"]), 1e-6)
+        rolling = chart.get("28-dagars medel")
+        if chart:
+            good &= (
+                rolling is None
+                if e["rolling"] is None
+                else near(rolling or [], pairs_of(e["rolling"]), 1e-6)
+            )
+            good &= same_curve(chart.get("Trend"), e["curve"])
+        if "volume" in e:
+            good &= near(chart.get("Veckokilometer", []), pairs_of(e["volume"]), 1e-6)
+            good &= sorted(g["devices"]) == (e["devices"] if chart else [])
+        ok[name] = bool(good)
+    g, e = got["zones"], expected["zones"]
+    # The page keeps unrounded weekly shares; months are rounded as reported.
+    shares = rows_of(e["shares"])
+    good = same_values(g["rows"], rows_of(e["table"]))
+    for index, zone in enumerate(["Lågintensiv (Z1)", "Tröskel (Z2)", "Högintensiv (Z3)"]):
+        good &= near(g["chart"].get(zone, []), [[r[0], r[index + 1]] for r in shares], 1e-3)
+    ok["zones"] = bool(good)
+    return ok
+
+
+def compare_performance(page, cases, ref, sports):
+    failed = 0
+    print(f"\n{'window':<34}" + "".join(f"{c:>11}" for c in PERFORMANCE) + f"{'ef rows':>10}")
+    for index, case in enumerate(cases):
+        ok = dict.fromkeys(PERFORMANCE, 0)
+        rows = 0
+        state = {"preset": case["name"]}
+        if "from" in case:
+            state = {"preset": "custom", "from": case["from"], "to": case["to"]}
+        for sport in sports:
+            show(page, "performance", **state, sport=sport)
+            expected = ref["performance"][sport][index]
+            results = check_performance(page.evaluate(READ_PERFORMANCE), expected)
+            for name, good in results.items():
+                ok[name] += good
+            rows += len(rows_of(expected["ef"]["table"]))
+        failed += sum(len(sports) - n for n in ok.values())
+        print(
+            f"{case['name']:<34}"
+            + "".join(f"{f'{ok[c]}/{len(sports)}':>11}" for c in PERFORMANCE)
+            + f"{rows:>10}"
+        )
+    return failed
+
+
 def show(page, tab="overview", **state):
     """Set the URL state and wait until the last chart of the tab is drawn again."""
     last = {
@@ -225,6 +410,8 @@ def show(page, tab="overview", **state):
         "training": "training-pace_week_delta",
         "progress": "progress-datesum",
         "profile": "profile-dist_pace_era",
+        "health": "health-vo2",
+        "performance": "perf-recovery",
     }[tab]
     hash_ = "&".join(f"{k}={v}" for k, v in {"tab": tab, **state}.items())
     before = page.evaluate("window.__perf.length")
@@ -621,16 +808,18 @@ CHART_TEXTS = """() => {
 }"""
 # A decimal point, or a comma between thousands ("0,039" is Swedish).
 ENGLISH = re.compile(r"(?<![\d,])[1-9]\d{0,2},\d{3}(?!\d)|\d\.\d")
+# A device label carries model and OS versions, which are not numbers.
+DEVICE = re.compile(r"(Apple Watch|Forerunner|fenix)[^\n]*")
 
 
 def check_numbers(page, sports):
     """Numbers in English format, on every tab with the whole history."""
     bad = {}
     for sport in sports:
-        for tab in ["overview", "training", "progress", "profile"]:
+        for tab in ["overview", "training", "progress", "profile", "health", "performance"]:
             show(page, tab, preset="all", sport=sport)
             for where, text in page.evaluate(CHART_TEXTS):
-                if ENGLISH.search(text):
+                if ENGLISH.search(DEVICE.sub("", text)):
                     bad.setdefault(f"{tab} {where}", text[:60])
     for where, text in sorted(bad.items()):
         print(f"English number: {where}: {text}")
@@ -642,6 +831,8 @@ def compare(url, cases, ref):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        # A loaded machine draws slowly; a chart that never draws still fails.
+        page.set_default_timeout(180_000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
@@ -655,6 +846,8 @@ def compare(url, cases, ref):
         show(page, preset="6w")
         leave_mid_render(page, "progress", "progress-monthstatus", "overview")
         leave_mid_render(page, "profile", "profile-pace_ridges", "overview")
+        leave_mid_render(page, "health", "health-readiness", "overview")
+        leave_mid_render(page, "performance", "perf-ef", "overview")
 
         print(f"{len(sports)} sport choices; cell = sports that match")
         print(f"{'window':<34}" + "".join(f"{c:>11}" for c in CELLS) + f"{'rows r/v':>12}")
@@ -679,7 +872,10 @@ def compare(url, cases, ref):
             )
         failed += compare_training(page, cases, ref, sports)
         failed += compare_profile(page, ref, sports)
+        failed += compare_health(page, cases, ref)
+        failed += compare_performance(page, cases, ref, sports)
         total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
+        total += len(cases) * (len(HEALTH) + len(sports) * len(PERFORMANCE))
         english = check_numbers(page, ["running", "cycling", "all"])
         print(f"{english} places with numbers in English format")
         failed += english

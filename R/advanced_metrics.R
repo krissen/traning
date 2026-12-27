@@ -1665,6 +1665,15 @@ load_decoupling <- function(summaries, myruns,
   )
 }
 
+# Changes with the package's functions and constants, so that a cache built
+# by other code is not read. Needs no version number to be bumped by hand.
+.code_fingerprint <- function() {
+  ns <- asNamespace("traning")
+  objects <- mget(sort(ls(ns, all.names = TRUE)), envir = ns)
+  objects <- Filter(function(x) is.function(x) || is.atomic(x) || is.list(x), objects)
+  digest::digest(lapply(objects, deparse))
+}
+
 # mtime of one of the two source caches the overview precache depends on
 # (summaries.RData / health_daily.RData). Both live in the same
 # TRANING_DATA/cache/ directory that .overview_cache_path() derives from,
@@ -1709,7 +1718,8 @@ load_decoupling <- function(summaries, myruns,
 #'     \code{TRANING_DATA/cache/summaries.RData},
 #'   \item its stored \code{health_mtime} matches the current mtime of
 #'     \code{TRANING_DATA/cache/health_daily.RData},
-#'   \item its stored \code{built_date} equals \code{Sys.Date()}.
+#'   \item its stored \code{built_date} equals \code{Sys.Date()},
+#'   \item it was built by the same code (\code{.code_fingerprint()}).
 #' }
 #' The \code{built_date} check exists because \code{compute_pmc()} /
 #' \code{compute_acwr()} extend the date spine to \code{Sys.Date()} and
@@ -1748,7 +1758,8 @@ load_overview_metrics <- function(summaries, health_daily = NULL,
         exists("overview_cache") &&
           identical(overview_cache$summaries_mtime, summaries_mtime) &&
           identical(overview_cache$health_mtime, health_mtime) &&
-          identical(overview_cache$built_date, Sys.Date())
+          identical(overview_cache$built_date, Sys.Date()) &&
+          identical(overview_cache$code, .code_fingerprint())
       },
       error = function(e) FALSE
     )
@@ -1782,7 +1793,8 @@ load_overview_metrics <- function(summaries, health_daily = NULL,
     readiness       = readiness,
     summaries_mtime = summaries_mtime,
     health_mtime    = health_mtime,
-    built_date      = Sys.Date()
+    built_date      = Sys.Date(),
+    code            = .code_fingerprint()
   )
 
   if (!is.null(cache_path) && !read_only) {
