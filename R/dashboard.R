@@ -129,7 +129,8 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     runs = data.frame(
       Datum = format(latest$sessionStart, "%Y-%m-%d"),
       Km = fmt_dec_sv(as.numeric(latest$distance) / 1000),
-      Tempo = mmss(latest$avgPaceMoving),
+      # Rounded first, as report_runs_year_month() does, so both show one pace.
+      Tempo = mmss(round(latest$avgPaceMoving, 2)),
       HR = round(as.numeric(latest$avgHeartRateMoving)),
       Tid = vapply(
         as.numeric(latest$durationMoving, units = "mins"), .fmt_duration,

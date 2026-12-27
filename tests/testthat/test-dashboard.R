@@ -29,7 +29,8 @@ test_that("build_dashboard writes the data files with the expected content", {
     sport = rep(c("running", "cycling"), 20),
     distance = 10000,
     avgSpeedMoving = 3,
-    avgPaceMoving = 5.5,
+    # 5:23.7 unrounded, 5:24 as the report rounds it.
+    avgPaceMoving = 5.3958,
     avgHeartRateMoving = 150,
     durationMoving = as.difftime(rep(139.35, 40), units = "mins"),
     garmin_matched = TRUE
@@ -114,6 +115,11 @@ test_that("build_dashboard writes the data files with the expected content", {
   expect_equal(overview$runs$Tid[1], "2:19:21")
   expect_equal(overview$runs$Km[1], "10,0")
   expect_equal(overview$runs$Datum[1], format(dates[39]))
+  recent <- report_runs_year_month(
+    traning_data(summaries = summaries),
+    n = 10, recent = TRUE
+  )
+  expect_equal(overview$runs$Tempo, recent$Tempo)
 
   meta <- jsonlite::fromJSON(file.path(out, "meta.json"),
     simplifyVector = FALSE
