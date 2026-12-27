@@ -28,6 +28,10 @@ main { padding: 0.75rem 1rem; display: grid; gap: 0.75rem; }
 .card h2 { margin: 0; padding: 0.5rem 0.75rem; font: 0.85rem var(--font-mono);
   background: var(--bg-header); color: var(--text-on-dark); }
 .chart { height: 260px; }
+.chart.tall { height: 540px; }
+.note { margin: 0.25rem 0.75rem; font-size: 0.75rem; color: var(--text-muted); }
+.pager { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0 0; font-size: 0.85rem; }
+.card details { border-width: 1px 0 0; border-radius: 0; }
 .empty { height: 260px; margin: 0; display: grid; place-content: center; color: var(--text-muted); }
 [hidden] { display: none !important; }
 details { padding: 0.5rem 0.75rem; overflow-x: auto; }
