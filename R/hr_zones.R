@@ -384,20 +384,137 @@ compute_zone_distribution_persecond <- function(summaries,
   )
 }
 
+# One row per session with usable per-second heart rate, as stored in the
+# cache. `session_key` is the exact start in epoch seconds; `hr_max` is the
+# HRmax the zone limits were derived from.
+.empty_zone_sessions <- function() {
+  tibble::tibble(
+    session_key  = numeric(0),
+    hr_max       = numeric(0),
+    sessionStart = as.Date(character(0)),
+    distance_km  = numeric(0),
+    z1_sec       = numeric(0),
+    z2_sec       = numeric(0),
+    z3_sec       = numeric(0),
+    total_sec    = numeric(0),
+    z1_pct       = numeric(0),
+    z2_pct       = numeric(0),
+    z3_pct       = numeric(0)
+  )
+}
+
+# Cache-reading half of load_zone_distribution(). A cache for another sport,
+# other thresholds or without `session_key` (written before 2026-12-27, keyed
+# on date) is discarded.
+.read_zone_cache <- function(cache_path, force, vt1_pct, vt2_pct, sport) {
+  empty <- list(per_activity = .empty_zone_sessions(), skipped_keys = numeric(0))
+  if (force || is.null(cache_path) || !file.exists(cache_path)) {
+    return(empty)
+  }
+  zone_cache <- NULL # nolint: object_usage_linter.
+  load(cache_path) # loads: zone_cache
+  if (!identical(zone_cache$vt1_pct, vt1_pct) ||
+    !identical(zone_cache$vt2_pct, vt2_pct) ||
+    !identical(zone_cache$sport %||% NULL, sport) ||
+    !"session_key" %in% names(zone_cache$per_activity)) {
+    message("Zoncache: parametrar \u00e4ndrade, r\u00e4knar om allt.")
+    return(empty)
+  }
+  message(
+    "Zoncache: ", nrow(zone_cache$per_activity), " sessioner (",
+    length(zone_cache$skipped_keys), " utan HR-data)."
+  )
+  zone_cache[c("per_activity", "skipped_keys")]
+}
+
+# Zone seconds for the given summaries rows. `skipped_keys` holds sessions
+# whose recording was read and has no heart rate. A session without a
+# recording is left out of both: the recording may still arrive.
+.compute_zone_sessions <- function(summaries, myruns, idx, hr_max,
+                                   vt1_pct, vt2_pct) {
+  results <- vector("list", length(idx))
+  skipped_keys <- numeric(0)
+  n_missing <- 0L
+
+  if (length(idx) == 0) {
+    message("Zoncache: inga nya sessioner att ber\u00e4kna.")
+  } else {
+    message(
+      "Ber\u00e4knar zoner f\u00f6r ", length(idx), " nya sessioner (HRmax ",
+      min(hr_max), "-", max(hr_max), " bpm) ..."
+    )
+  }
+
+  for (k in seq_along(idx)) {
+    i <- idx[k]
+    key <- as.numeric(summaries$sessionStart[[i]])
+
+    if (k %% 500 == 0) {
+      message("  Bearbetar session ", k, " / ", length(idx), " ...")
+    }
+
+    session <- tryCatch(myruns[[i]], error = function(e) NULL)
+    if (is.null(session)) {
+      n_missing <- n_missing + 1L
+      next
+    }
+
+    session_df <- tryCatch(as.data.frame(session), error = function(e) NULL)
+    hr_vals <- as.numeric(session_df[["heart_rate"]])
+    hr_vals <- hr_vals[!is.na(hr_vals) & hr_vals > 0]
+    if (length(hr_vals) == 0) {
+      skipped_keys <- c(skipped_keys, key)
+      next
+    }
+
+    z1_sec <- sum(hr_vals < hr_max[k] * vt1_pct)
+    z3_sec <- sum(hr_vals >= hr_max[k] * vt2_pct)
+    total_sec <- length(hr_vals)
+    z2_sec <- total_sec - z1_sec - z3_sec
+
+    results[[k]] <- tibble::tibble(
+      session_key = key,
+      hr_max = hr_max[k],
+      sessionStart = as.Date(summaries$sessionStart[[i]]),
+      distance_km = as.numeric(summaries$distance[[i]]) / 1000,
+      z1_sec = as.numeric(z1_sec), z2_sec = as.numeric(z2_sec),
+      z3_sec = as.numeric(z3_sec), total_sec = as.numeric(total_sec),
+      z1_pct = 100 * z1_sec / total_sec,
+      z2_pct = 100 * z2_sec / total_sec,
+      z3_pct = 100 * z3_sec / total_sec
+    )
+  }
+
+  n_skip <- n_missing + length(skipped_keys)
+  if (n_skip > 0) {
+    warning(n_skip, " sessioner hoppades \u00f6ver (NULL eller saknar HR-data).",
+      call. = FALSE
+    )
+  }
+
+  list(
+    per_activity = dplyr::bind_rows(.empty_zone_sessions(), results),
+    skipped_keys = skipped_keys
+  )
+}
+
 #' Load zone distribution with incremental caching
 #'
 #' Wraps \code{compute_zone_distribution_persecond()} with RData caching.
 #' On first call, computes zones for all running sessions and saves the
 #' per-activity results.  On subsequent calls, only processes sessions
-#' not already in the cache (matched by \code{sessionStart}).
+#' not already in the cache (matched by their exact start time).
 #'
 #' The cache stores the per-activity tibble plus the HR thresholds used.
 #' If \code{vt1_pct} or \code{vt2_pct} change, the cache is invalidated
-#' and a full recomputation is triggered.
+#' and a full recomputation is triggered. A session whose HRmax has changed
+#' is recomputed on its own. A session without a recording is not remembered
+#' as empty, and nothing is saved when \code{myruns} is missing.
 #'
 #' @param summaries Summaries tibble.
 #' @param myruns List of trackeRdata objects.
-#' @param hr_max Numeric or NULL.  HRmax override.
+#' @param hr_max Numeric or NULL.  HRmax override; NULL uses
+#'   \code{get_hr_max_at()} per session.
 #' @param vt1_pct Numeric (0-1).  VT1 threshold (default 0.80).
 #' @param vt2_pct Numeric (0-1).  VT2 threshold (default 0.90).
 #' @param force Logical.  If TRUE, discard cache and recompute everything.
@@ -417,198 +534,72 @@ load_zone_distribution <- function(summaries,
                                    sport = "running") {
   if (is.null(cache_path)) cache_path <- .zone_cache_path()
 
-  cached_activity <- NULL
-  cached_skipped_dates <- as.Date(character(0))
-  cache_valid <- FALSE
-
-  if (!force && !is.null(cache_path) && file.exists(cache_path)) {
-    load(cache_path) # loads: zone_cache
-    # Cache must also match `sport`. Without it, a cache built for
-    # running could be merged with a cycling request via shared
-    # sessionStart dates, returning cross-sport zones.
-    if (exists("zone_cache") &&
-      identical(zone_cache$vt1_pct, vt1_pct) &&
-      identical(zone_cache$vt2_pct, vt2_pct) &&
-      identical(zone_cache$sport %||% NULL, sport)) {
-      cached_activity <- zone_cache$per_activity
-      cached_skipped_dates <- zone_cache$skipped_dates %||% as.Date(character(0))
-      cache_valid <- TRUE
-      message(
-        "Zoncache: ", nrow(cached_activity), " sessioner (",
-        length(cached_skipped_dates), " utan HR-data)."
-      )
-    } else {
-      message("Zoncache: parametrar \u00e4ndrade, r\u00e4knar om allt.")
-    }
-  }
-
-  # Find qualifying sessions not already cached or known-skipped.
-  # Index-based filter so myruns positional alignment is preserved.
   run_idx <- which(.sport_match_mask(summaries, sport))
-  run_dates <- as.Date(summaries$sessionStart[run_idx])
-
-  if (cache_valid) {
-    known_dates <- c(cached_activity$sessionStart, cached_skipped_dates)
-    new_mask <- !(run_dates %in% known_dates)
-    new_run_idx <- run_idx[new_mask]
+  # A session is identified by its exact start, never by its date: two
+  # sessions on one day are two sessions.
+  run_keys <- as.numeric(summaries$sessionStart[run_idx])
+  run_hr_max <- if (length(run_idx) == 0) {
+    numeric(0)
+  } else if (is.null(hr_max)) {
+    # Per-session HRmax -> per-session VT1/VT2
+    as.numeric(
+      get_hr_max_at(as.Date(summaries$sessionStart[run_idx]), summaries, sport = sport)
+    )
   } else {
-    new_run_idx <- run_idx
+    rep(as.numeric(hr_max), length(run_idx))
   }
 
-  all_skipped <- cached_skipped_dates
+  cache <- .read_zone_cache(cache_path, force, vt1_pct, vt2_pct, sport)
 
-  # No qualifying sessions at all (e.g. unknown sport bucket) and no
-  # cache to fall back on \u2192 return an empty payload before the dplyr
-  # pipeline downstream tries to select() on a NULL `per_activity`.
-  if (length(run_idx) == 0 && !cache_valid) {
-    return(list(
-      per_activity = tibble::tibble(
-        sessionStart = as.Date(character(0)),
-        distance_km  = numeric(0),
-        z1_pct       = numeric(0),
-        z2_pct       = numeric(0),
-        z3_pct       = numeric(0),
-        z1_sec       = numeric(0),
-        z2_sec       = numeric(0),
-        z3_sec       = numeric(0),
-        total_sec    = numeric(0),
-        source       = character(0)
-      ),
-      monthly = tibble::tibble(
-        year_month   = character(0),
-        z1_pct       = numeric(0),
-        z2_pct       = numeric(0),
-        z3_pct       = numeric(0),
-        n_activities = integer(0),
-        total_min    = numeric(0)
-      ),
-      skipped = 0L
-    ))
+  # A cached session counts only while its HRmax is still the one in use, so
+  # that a changed BIRTH_YEAR or hr_max reaches the zones.
+  hit <- match(run_keys, cache$per_activity$session_key)
+  cached_ok <- cache$per_activity$hr_max[hit] == run_hr_max
+  todo <- which(!(cached_ok %in% TRUE) & !(run_keys %in% cache$skipped_keys))
+
+  new <- .compute_zone_sessions(
+    summaries, myruns, run_idx[todo], run_hr_max[todo], vt1_pct, vt2_pct
+  )
+
+  all_sessions <- dplyr::bind_rows(
+    dplyr::filter(
+      cache$per_activity, !(.data$session_key %in% new$per_activity$session_key)
+    ),
+    new$per_activity
+  ) %>%
+    dplyr::arrange(.data$session_key)
+
+  # Written only when something was learnt. Without myruns nothing is, and
+  # the cache stays as it was instead of recording every session as empty.
+  learnt <- nrow(new$per_activity) > 0 || length(new$skipped_keys) > 0
+  if (!is.null(cache_path) && learnt) {
+    zone_cache <- list(
+      per_activity = all_sessions,
+      skipped_keys = c(cache$skipped_keys, new$skipped_keys),
+      vt1_pct      = vt1_pct,
+      vt2_pct      = vt2_pct,
+      sport        = sport
+    )
+    save_atomic(zone_cache, file = cache_path)
+    message("Zoncache sparad: ", nrow(all_sessions), " sessioner (per-sekund).")
   }
 
-  if (length(new_run_idx) == 0) {
-    message("Zoncache: inga nya sessioner att ber\u00e4kna.")
-    per_activity <- cached_activity
-  } else {
-    message("Ber\u00e4knar zoner f\u00f6r ", length(new_run_idx), " nya sessioner ...")
-
-    # Per-session HRmax → per-session VT1/VT2
-    new_dates <- as.Date(summaries$sessionStart[new_run_idx])
-    hr_max_vec <- get_hr_max_at(new_dates, summaries, sport = sport)
-    vt1_vec <- hr_max_vec * vt1_pct
-    vt2_vec <- hr_max_vec * vt2_pct
-
-    hr_range <- range(hr_max_vec)
-    message("HRmax: ", hr_range[1], "-", hr_range[2], " bpm (tidsvarierande)")
-
-    n_new <- length(new_run_idx)
-    n_skip <- 0L
-    new_results <- vector("list", n_new)
-    new_skipped <- as.Date(character(0))
-
-    for (k in seq_along(new_run_idx)) {
-      i <- new_run_idx[k]
-
-      if (k %% 500 == 0) {
-        message("  Bearbetar session ", k, " / ", n_new, " ...")
-      }
-
-      skip_date <- as.Date(summaries$sessionStart[[i]])
-      vt1 <- vt1_vec[k]
-      vt2 <- vt2_vec[k]
-
-      session <- tryCatch(myruns[[i]], error = function(e) NULL)
-      if (is.null(session)) {
-        n_skip <- n_skip + 1L
-        new_skipped <- c(new_skipped, skip_date)
-        next
-      }
-
-      session_df <- tryCatch(as.data.frame(session), error = function(e) NULL)
-      if (is.null(session_df) || !"heart_rate" %in% names(session_df)) {
-        n_skip <- n_skip + 1L
-        new_skipped <- c(new_skipped, skip_date)
-        next
-      }
-
-      hr_vals <- as.numeric(session_df[["heart_rate"]])
-      hr_vals <- hr_vals[!is.na(hr_vals) & hr_vals > 0]
-      if (length(hr_vals) == 0) {
-        n_skip <- n_skip + 1L
-        new_skipped <- c(new_skipped, skip_date)
-        next
-      }
-
-      z1_sec <- sum(hr_vals < vt1)
-      z2_sec <- sum(hr_vals >= vt1 & hr_vals < vt2)
-      z3_sec <- sum(hr_vals >= vt2)
-      total_sec <- z1_sec + z2_sec + z3_sec
-      if (total_sec == 0) {
-        n_skip <- n_skip + 1L
-        next
-      }
-
-      new_results[[k]] <- tibble::tibble(
-        sessionStart = as.Date(summaries$sessionStart[[i]]),
-        distance_km = as.numeric(summaries$distance[[i]]) / 1000,
-        z1_sec = as.numeric(z1_sec), z2_sec = as.numeric(z2_sec),
-        z3_sec = as.numeric(z3_sec), total_sec = as.numeric(total_sec),
-        z1_pct = 100 * z1_sec / total_sec,
-        z2_pct = 100 * z2_sec / total_sec,
-        z3_pct = 100 * z3_sec / total_sec
-      )
-    }
-
-    if (n_skip > 0) {
-      warning(n_skip, " sessioner hoppades \u00f6ver (NULL eller saknar HR-data).",
-        call. = FALSE
-      )
-    }
-
-    new_activity <- dplyr::bind_rows(new_results)
-    message("Ber\u00e4knade zoner f\u00f6r ", nrow(new_activity), " sessioner.")
-
-    # Merge with cache
-    all_skipped <- c(cached_skipped_dates, new_skipped)
-
-    if (cache_valid && nrow(cached_activity) > 0) {
-      per_activity <- dplyr::bind_rows(cached_activity, new_activity) %>%
-        dplyr::arrange(sessionStart)
-    } else {
-      per_activity <- new_activity %>% dplyr::arrange(sessionStart)
-    }
-  }
-
-  per_activity <- per_activity %>%
+  # The cache may still hold sessions that have left `summaries`.
+  current <- dplyr::filter(all_sessions, .data$session_key %in% run_keys)
+  persec_keys <- current$session_key
+  n_skipped <- length(run_idx) - length(persec_keys)
+  per_activity <- current %>%
     dplyr::select(
       sessionStart, distance_km,
       z1_pct, z2_pct, z3_pct,
       z1_sec, z2_sec, z3_sec, total_sec
-    )
-
-  # Save cache
-  if (!is.null(cache_path)) {
-    zone_cache <- list(
-      per_activity  = per_activity,
-      skipped_dates = all_skipped,
-      vt1_pct       = vt1_pct,
-      vt2_pct       = vt2_pct,
-      sport         = sport
-    )
-    save_atomic(zone_cache, file = cache_path)
-    message("Zoncache sparad: ", nrow(per_activity), " sessioner (per-sekund).")
-  }
-
-  # --- Garmin JSON fallback for sessions without per-second data ---
-  per_activity <- per_activity %>%
+    ) %>%
     dplyr::mutate(source = "persec")
 
+  # --- Garmin JSON fallback for sessions without per-second data ---
   if (.has_garmin_zones(summaries)) {
-    garmin_dates <- per_activity$sessionStart
     garmin_fallback <- .filter_sport(summaries, sport) %>%
-      dplyr::filter(
-        !(as.Date(sessionStart) %in% garmin_dates)
-      ) %>%
+      dplyr::filter(!(as.numeric(sessionStart) %in% persec_keys)) %>%
       dplyr::filter(dplyr::if_all(
         dplyr::all_of(paste0("garmin_hrTimeInZone_", 1:5)), ~ !is.na(.x)
       )) %>%
@@ -677,15 +668,9 @@ load_zone_distribution <- function(summaries,
       dplyr::arrange(year_month)
   }
 
-  # `skipped` reports the total set of sessions ever skipped, not just the
-  # newly-processed ones. all_skipped accumulates both cached_skipped_dates
-  # (carried over from earlier runs) and new_skipped (from this call), so
-  # the count remains accurate even when this call returns purely cached
-  # results.
-  list(
-    per_activity = per_activity, monthly = monthly,
-    skipped = length(all_skipped)
-  )
+  # `skipped`: sessions without usable per-second heart rate, whether that
+  # was found out now or in an earlier run.
+  list(per_activity = per_activity, monthly = monthly, skipped = n_skipped)
 }
 
 #' Compute Polarization Index (Treff 2019)

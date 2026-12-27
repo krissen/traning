@@ -232,18 +232,11 @@ health_cache_path <- traning:::.hae_cache_path()
 # garmin augmentation, and myruns.
 #
 # Deliberately NOT keyed on zone_cache_path's / decoupling_cache_path's
-# own mtime, even though that would seem like the most direct
-# staleness signal: load_zone_distribution() (and load_decoupling(),
-# unless called with read_only = TRUE, which this server does not)
-# unconditionally REWRITES its own RData cache file on every call —
-# including a pure cache-hit call that computed zero new sessions. If
-# the key included that file's mtime, every call would bump the mtime
-# and invalidate the memo entry for the NEXT call, permanently
-# defeating the cache (verified empirically: an early version of this
-# file did this and re-ran the full zone computation on every single
-# request). Since zone/decoupling data is fully reconstructible from
-# summaries + myruns + params, the file's own mtime carries no
-# information the summaries/myruns/garmin mtimes don't already capture.
+# own mtime: load_zone_distribution() and load_decoupling() rewrite their
+# file whenever they computed a new session, so the call that did the work
+# would invalidate its own memo entry. Zone/decoupling data is fully
+# reconstructible from summaries + myruns + params, so that mtime carries
+# no information the summaries/myruns/garmin mtimes don't already capture.
 .get_zone_data <- function(summaries, myruns, sport) {
   key <- list(
     sport = sport,

@@ -548,3 +548,27 @@ test_that("load_decoupling invalidates on parameter change", {
   )
   expect_s3_class(result, "tbl_df")
 })
+
+test_that("load_decoupling keeps both sessions of a day and retries missing recordings", {
+  cache <- withr::local_tempfile(fileext = ".RData")
+  rows <- test_summaries_dc
+  day <- as.POSIXct("2026-01-01 07:00", tz = "UTC")
+  rows$sessionStart <- day + c(0, 10 * 3600, 86400 * seq_len(nrow(rows) - 2))
+  runs <- make_dc_myruns(rows)
+  load_quiet <- function(i, m) {
+    suppressWarnings(suppressMessages(
+      load_decoupling(rows[i, ], m, cache_path = cache)
+    ))
+  }
+
+  expect_equal(nrow(load_quiet(seq_len(nrow(rows)), list())), 0)
+  expect_false(file.exists(cache))
+
+  part <- runs
+  part[2] <- list(NULL)
+  expect_equal(nrow(load_quiet(seq_len(nrow(rows)), part)), nrow(rows) - 1)
+  full <- load_quiet(seq_len(nrow(rows)), runs)
+  expect_equal(sum(full$sessionStart == as.Date(day)), 2)
+  expect_equal(nrow(full), nrow(rows))
+  expect_equal(full, suppressWarnings(compute_decoupling(rows, runs)))
+})
