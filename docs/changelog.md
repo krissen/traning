@@ -1,5 +1,13 @@
 # tRäning — Changelog
 
+## 2026-12-27 — Notiserna ger ett besked, inte två
+
+- **Tillståndsraden skrivs ur en enda hållning.** Dagsform, träningsbalans och dagstyp vägs ihop innan något sägs, så en gul dagsform står inte längre bredvid "bra läge för kvalitet eller tävling". Uppmaningen till kvalitet kräver grön dagsform på en vilodag. Gäller kvällssummeringen och passnotisen.
+- **Interna beteckningar skrivs inte ut.** "(partial)" är borta; det som saknas namnges ("sömn saknas än"). CTL-talet står inte längre i raden.
+- **Utvilad är inte samma sak som otränad.** Har träningsmängden minskat över fyra veckor säger notisen det i stället för att föreslå tävling. "Bygg-fas" bedöms vecka mot vecka, så en enstaka vilodag ändrar inte beskedet.
+- **Morgonnotisen motsäger inte sin egen dom.** Belastningsraden säger hur senaste veckan förhåller sig till fyraveckorssnittet, utan utsaga om återhämtning och utan skadetröskel. Rådet "ta det lugnt idag" vid sjunkande HRV ges bara när dagsformen är gul eller röd, och alkoholradens jämförelse utelämnas då.
+- **Träningstermer i ord.** "Träningsbalans" och "gårdagens belastning mot dagssnittet" ersätter TSB, TRIMP och ATL i morgonnotisen.
+
 ## 2026-12-27 — Mottagaren tappar inte data och döljer inte fel
 
 - **Datafiler skrivs atomiskt.** Ett avbrott mitt i en skrivning lämnar inte längre en halv dygnsfil efter sig, och ett dygn som inte går att läsa fäller inte resten av leveransen.
