@@ -45,7 +45,7 @@ test_that("build_dashboard writes the data files with the expected content", {
   suppressMessages(out <- build_dashboard(root))
 
   expect_setequal(
-    list.files(out), c("meta.json", "overview.json", "sport", "theme.css")
+    list.files(out), c("meta.json", "overview.json", "profile", "sport", "theme.css")
   )
   choices <- unlist(lapply(.sport_choices(), unname), use.names = FALSE)
   expect_setequal(
@@ -66,6 +66,27 @@ test_that("build_dashboard writes the data files with the expected content", {
   expect_equal(running$acwr$mode, "km")
   expect_equal(read_sport("endurance")$acwr$mode, "trimp")
   expect_length(running$runs$date, 20)
+  profile <- function(sport) {
+    jsonlite::fromJSON(file.path(out, "profile", paste0(sport, ".json")),
+      simplifyVector = FALSE
+    )
+  }
+  expect_setequal(
+    list.files(file.path(out, "profile")), paste0(choices, ".json")
+  )
+  run <- profile("running")
+  total <- function(table, column) table$rows[[1]][[match(column, table$head)]]
+  # The current year of the cumulative chart ends at the table's total.
+  cumulative <- run$cumulative[[length(run$cumulative)]]$km
+  expect_equal(
+    round(cumulative[[length(cumulative)]], 1),
+    total(run$tables$yearstatus, "Km, tot")
+  )
+  # Every run of the fixture is 10 km, so there is no spread to bin.
+  expect_null(run$eras)
+  expect_equal(sum(unlist(run$heatmap$km)), 200)
+  expect_length(profile("swimming")$sessions$date, 0)
+  expect_null(profile("swimming")$pace_year)
   # A sport without sessions keeps empty arrays, so the page can say so.
   swim <- read_sport("swimming")
   expect_identical(swim$pmc$date, list())
@@ -149,7 +170,8 @@ test_that("a rebuild after a source change recomputes the overview metrics", {
       list()
     },
     .dashboard_overview = function(...) list(...),
-    .dashboard_sport = function(...) list()
+    .dashboard_sport = function(...) list(),
+    .dashboard_profile = function(...) list()
   )
   suppressMessages(build_dashboard(root))
   expect_identical(forced, c(FALSE, TRUE))
