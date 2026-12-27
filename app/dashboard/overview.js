@@ -1,34 +1,23 @@
 // Översikt: KPI cards, readiness, weekly volume, latest runs and trivia.
-import { painted } from './app.js';
+import { later, painted } from './app.js';
+import { chartCard, draw, element, swedish } from './chart.js';
 
-const EMPTY = 'Ingen data i valt datumintervall.';
 const RUN_COLUMNS = ['Datum', 'Km', 'Tempo', 'HR', 'Tid'];
-const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli',
-  'augusti', 'september', 'oktober', 'november', 'december'];
-const DAYS = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
-
-let localeRegistered = false;
-
-function element(tag, props = {}, children = []) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
+const TRAINING_CARDS = ['ctl', 'tsb', 'acwr'];
 
 // Built once; later calls only redraw what depends on the date range.
 function layout(view, data) {
   const cards = data.kpi.map((card) => element('a', {
     className: `kpi ${card.status}`,
     id: `overview-vb_${card.id}`,
-    href: '/',
-    title: `Öppna detaljvy för ${card.title} i den gamla appen`,
-  }, [element('span', { textContent: card.title }), element('strong', { textContent: card.value })]));
-
-  const chart = (id, title) => element('section', { className: 'card' }, [
-    element('h2', { textContent: title }),
-    element('div', { id, className: 'chart' }),
-    element('p', { className: 'empty', textContent: EMPTY, hidden: true }),
-  ]);
+    href: TRAINING_CARDS.includes(card.id) ? '#tab=training&sport=all' : '/',
+    title: TRAINING_CARDS.includes(card.id)
+      ? 'Öppna Träning'
+      : `Öppna detaljvy för ${card.title} i den gamla appen`,
+  }, [element('span', {
+    // These three cover all sports; the training tab has them per sport too.
+    textContent: TRAINING_CARDS.includes(card.id) ? `${card.title}, alla sporter` : card.title,
+  }), element('strong', { textContent: card.value })]));
 
   const rows = data.runs.map((run) => element('tr', {}, RUN_COLUMNS.map(
     (column) => element('td', { textContent: run[column] ?? '—' }),
@@ -48,8 +37,8 @@ function layout(view, data) {
   view.replaceChildren(
     element('div', { className: 'kpis' }, cards),
     element('div', { className: 'charts' }, [
-      chart('overview-mini_readiness', 'Beredskap'),
-      chart('overview-mini_volume', 'Veckovolym'),
+      chartCard('overview-mini_readiness', 'Beredskap'),
+      chartCard('overview-mini_volume', 'Veckovolym'),
     ]),
     element('details', {}, [element('summary', { textContent: 'Senaste löppass' }), table]),
     element('details', {}, [element('summary', { textContent: 'Trivia' }), facts]),
@@ -79,43 +68,6 @@ function weeklyVolume({ date, km }, { from, to }) {
   return [...weeks];
 }
 
-const swedish = (value, decimals) => value.toFixed(decimals).replace('.', ',');
-
-function draw(id, points, option) {
-  const node = document.getElementById(id);
-  node.hidden = points.length === 0;
-  node.nextElementSibling.hidden = points.length > 0;
-  if (points.length) {
-    if (!localeRegistered) {
-      echarts.registerLocale('SV', {
-        time: {
-          month: MONTHS,
-          monthAbbr: MONTHS.map((m) => m.slice(0, 3)),
-          dayOfWeek: DAYS,
-          dayOfWeekAbbr: DAYS.map((d) => d.slice(0, 3)),
-        },
-      });
-      localeRegistered = true;
-      window.addEventListener('resize', () => {
-        for (const chart of document.querySelectorAll('.chart')) {
-          echarts.getInstanceByDom(chart)?.resize();
-        }
-      });
-    }
-    const chart = echarts.getInstanceByDom(node) ?? echarts.init(node, null, { locale: 'SV' });
-    chart.setOption({
-      animation: false,
-      grid: { left: 40, right: 16, top: 12, bottom: 56 },
-      xAxis: { type: 'time', axisLabel: { hideOverlap: true } },
-      // Wheel and pinch zoom, drag pans; the slider shows the window.
-      dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 6 }],
-      ...option,
-    }, true);
-    chart.resize();
-  }
-  painted(id);
-}
-
 export function renderOverview(view, data, { range, palette }) {
   if (!view.querySelector('.kpis')) layout(view, data);
 
@@ -143,7 +95,7 @@ export function renderOverview(view, data, { range, palette }) {
   });
 
   // The second chart is drawn after the first has painted.
-  requestAnimationFrame(() => setTimeout(() => {
+  later(() => {
     const volume = weeklyVolume(data.running, range);
     draw('overview-mini_volume', volume, {
       yAxis: { type: 'value', name: 'km', nameGap: 4 },
@@ -157,5 +109,5 @@ export function renderOverview(view, data, { range, palette }) {
         itemStyle: { color: palette.accent },
       }],
     });
-  }));
+  });
 }
