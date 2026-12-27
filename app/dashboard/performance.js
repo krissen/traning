@@ -212,7 +212,8 @@ function drawRecovery(data, range, palette) {
       { type: 'value', scale: true, name: 'bpm', nameGap: 6 },
       { type: 'value', scale: true, splitLine: { show: false }, show: average.length > 0 },
     ],
-    grid: { left: 40, right: 40, top: 28, bottom: 80 },
+    // Room for a legend that wraps on a phone.
+    grid: { left: 40, right: 40, top: 28, bottom: 100 },
     legend: { bottom: 30 },
     tooltip: tooltip(0),
     series: [
