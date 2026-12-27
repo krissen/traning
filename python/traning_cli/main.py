@@ -1024,6 +1024,8 @@ def insight_day(ref_date, push, force):
     if sent:
         update_notify_state(mark_day_summary_sent)
     click.echo(msg)
+    if not sent:
+        raise click.ClickException("day-summary kunde inte skickas")
 
 
 # -- dedup ------------------------------------------------------------------

@@ -1,11 +1,12 @@
 [Unit]
 Description=tRäning data repo git push
+OnFailure=traning-notify@%n.service
 
 [Service]
 Type=oneshot
 User=krisse
 EnvironmentFile=/etc/traning/env
 WorkingDirectory=/home/krisse/dokument/traning-data
-ExecStart=/bin/bash -c 'unpushed=$(git rev-list @{u}..HEAD --count 2>/dev/null); if [ "$unpushed" -gt 0 ] 2>/dev/null; then git push && echo "Pushed $unpushed commits"; else echo "Nothing to push"; fi'
+ExecStart=/bin/bash -c 'set -e; unpushed=$(git rev-list @{u}..HEAD --count); if [ "$unpushed" -gt 0 ]; then git push && echo "Pushed $unpushed commits"; else echo "Nothing to push"; fi'
 StandardOutput=journal
 StandardError=journal
