@@ -8,7 +8,9 @@
 #   n         non-empty messages
 #   konflikt  a hold-back cue AND a go-hard cue in the same message
 #   enum      an internal quality grade or R missing value in the text
-#   ctl, tsb, acwr  unexplained load jargon
+#   motsag    a recovery claim beside Gul/Röd, or "låg belastning" beside
+#             "hög akut volym"
+#   ctl, tsb, acwr, trimp  unexplained load jargon
 
 args <- commandArgs(trailingOnly = TRUE)
 path <- if (length(args) > 0) {
@@ -29,12 +31,18 @@ patterns <- list(
   enum = "\\bpartial\\b|\\bminimal\\b|\\bfull\\b|\\bNA\\b|\\bNULL\\b|\\bNaN\\b",
   ctl = "\\bCTL\\b",
   tsb = "\\bTSB\\b",
-  acwr = "\\bACWR\\b"
+  acwr = "\\bACWR\\b",
+  trimp = "\\bTRIMP\\b|\\bATL\\b"
 )
 hit <- as.data.frame(lapply(patterns, grepl, x = log$message, perl = TRUE))
 hit$konflikt <- hit$lugn & hit$gasa
+has <- function(p) grepl(p, log$message, perl = TRUE)
+hit$motsag <- (has("bra återhämtning") & has("\\bGul\\b|\\bRöd\\b")) |
+  (has("låg belastning") & has("hög akut volym"))
 hit$n <- TRUE
-cols <- c("n", "konflikt", "gasa", "enum", "ctl", "tsb", "acwr")
+cols <- c(
+  "n", "konflikt", "motsag", "gasa", "enum", "ctl", "tsb", "acwr", "trimp"
+)
 
 cat("Fil:", path, "\n")
 cat("Period:", min(log$ts), "till", max(log$ts), "\n\n")
