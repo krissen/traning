@@ -175,9 +175,17 @@ save_table <- function(tbl, output = NULL, default_name = "table",
 #' @return The destination path (invisibly).
 #' @export
 save_atomic <- function(..., file, envir = parent.frame()) {
+  # Forced here: parent.frame() would resolve differently inside the closure.
+  force(envir)
+  .write_atomic(file, function(tmp) save(..., file = tmp, envir = envir))
+}
+
+# Call write(tmp) and rename the result onto `file`, so that a reader sees
+# either the old file or the new one.
+.write_atomic <- function(file, write) {
   tmp <- paste0(file, ".tmp.", Sys.getpid())
   on.exit(if (file.exists(tmp)) unlink(tmp), add = TRUE)
-  save(..., file = tmp, envir = envir)
+  write(tmp)
   if (!file.rename(tmp, file)) {
     stop("save_atomic: rename failed for ", file)
   }
