@@ -164,21 +164,6 @@ test_that("read_health_export filters Connect and aggregates raw data", {
   expect_equal(result$source, "kankad")
 })
 
-test_that("get_readiness adds ln_rmssd column", {
-  df <- tibble::tibble(
-    date = as.Date(rep("2026-01-05", 3)),
-    metric = c(
-      "resting_heart_rate", "heart_rate_variability",
-      "sleep_totalSleep"
-    ),
-    value = c(52, 60, 7.5),
-    source = rep("AW", 3)
-  )
-  result <- get_readiness(df)
-  expect_true("ln_rmssd" %in% names(result))
-  expect_equal(result$ln_rmssd, log(60), tolerance = 1e-6)
-})
-
 # --- Manifest tests ---
 
 test_that(".filter_changed_files detects new files", {
@@ -653,6 +638,68 @@ test_that("one corrupt canonical file does not abort a whole import", {
     health$metric == "vo2_max"], 57)
 })
 
+test_that("a canonical day total replaces the cached one whatever its source", {
+  tmp_data <- withr::local_tempdir()
+  withr::local_envvar(TRANING_DATA = tmp_data)
+  dir <- file.path(tmp_data, "kristian", "health_export", "canonical", "step_count")
+  dir.create(dir, recursive = TRUE)
+  cache <- file.path(tmp_data, "cache", "health_daily.RData")
+  day <- as.Date("2026-04-12")
+  save_health_data(tibble::tibble(
+    date = day + 0:1, metric = "step_count", value = c(0, 8000),
+    source = "Apple Watch f\u00f6r Kristian"
+  ), cache)
+  jsonlite::write_json(
+    list(
+      metric = "step_count", date = "2026-04-12", units = "count",
+      daily_total = 24707,
+      samples = list(list(qty = 24707, date = "2026-04-12 12:00:00 +0200", source = "ok\u00e4nd"))
+    ),
+    file.path(dir, "2026-04-12.json"),
+    auto_unbox = TRUE
+  )
+  # A legacy file for the same day does not outrank the canonical one either.
+  legacy <- file.path(tmp_data, "kristian", "health_export", "metrics")
+  dir.create(legacy)
+  jsonlite::write_json(
+    list(data = list(metrics = list(list(
+      name = "step_count", units = "count",
+      data = list(list(
+        qty = 12, date = "2026-04-12 12:00:00 +0200",
+        source = "Apple Watch f\u00f6r Kristian"
+      ))
+    )))),
+    file.path(legacy, "old.json"),
+    auto_unbox = TRUE
+  )
+
+  suppressMessages(import_health_export(cache_path = cache, verbose = FALSE))
+  health <- load_health_data(cache)
+  expect_equal(health$value[order(health$date)], c(24707, 8000))
+})
+
+test_that("one corrupt legacy file does not abort a whole import", {
+  tmp_data <- withr::local_tempdir()
+  withr::local_envvar(TRANING_DATA = tmp_data)
+  dir <- file.path(tmp_data, "kristian", "health_export", "metrics")
+  dir.create(dir, recursive = TRUE)
+  cache <- file.path(tmp_data, "cache", "health_daily.RData")
+  writeLines("{\"data\": {\"metrics\": [", file.path(dir, "a_broken.json"))
+  jsonlite::write_json(
+    list(data = list(metrics = list(list(
+      name = "vo2_max", units = "ml",
+      data = list(list(qty = 57, date = "2026-09-05 12:00:00 +0200", source = "kankad"))
+    )))),
+    file.path(dir, "b_good.json"),
+    auto_unbox = TRUE
+  )
+  expect_warning(
+    suppressMessages(import_health_export(cache_path = cache, verbose = FALSE)),
+    "a_broken.json"
+  )
+  expect_equal(load_health_data(cache)$value, 57)
+})
+
 test_that("import refreshes manifest when .import_metrics filters out all changes", {
   # Copilot's review caught this: if every candidate file is a metric we
   # skip, files_to_parse goes to length 0, the early-return on "no new
@@ -830,4 +877,86 @@ test_that("read_canonical_file ignores daily_total for non-sum metrics", {
   ), tmp, auto_unbox = TRUE)
   result <- read_canonical_file(tmp)
   expect_false(any(result$value == 99999))
+})
+
+# --- Sum metrics delivered under two source names ----------------------------
+
+.overlap_file <- function(samples, metric = "step_count") {
+  path <- withr::local_tempfile(fileext = ".json", .local_envir = parent.frame())
+  doc <- list(
+    metric = metric, date = "2026-04-15", units = "count",
+    samples = lapply(samples, function(s) {
+      list(date = paste("2026-04-15", s[[1]], "+0200"), source = s[[2]], qty = s[[3]])
+    })
+  )
+  doc$daily_total <- sum(vapply(samples, function(s) s[[3]], numeric(1)))
+  jsonlite::write_json(doc, path, auto_unbox = TRUE)
+  path
+}
+
+test_that("a day delivered in full by two sources is counted once", {
+  # One source per minute, the other per second, as in August 2026.
+  path <- .overlap_file(list(
+    list("08:00:00", "Watch", 100), list("08:01:00", "Watch", 50),
+    list("08:00:10", "Watch|Connect", 60), list("08:00:40", "Watch|Connect", 38),
+    list("08:01:05", "Watch|Connect", 50)
+  ))
+  day <- read_canonical_file(path)
+  expect_equal(nrow(day), 1)
+  expect_equal(day$value, 150)
+})
+
+test_that("only the shared minutes are reduced when two sources overlap in part", {
+  path <- .overlap_file(list(
+    list("08:00:00", "Watch", 100), list("08:01:00", "Watch", 50),
+    list("08:01:00", "Phone", 70), list("08:02:00", "Phone", 30)
+  ))
+  expect_equal(read_canonical_file(path)$value, 100 + 70 + 30)
+})
+
+test_that("sources that cover different minutes are all counted", {
+  path <- .overlap_file(list(
+    list("08:00:00", "Watch", 100), list("08:01:00", "Phone", 50),
+    list("08:02:00", "Watch", 25)
+  ))
+  expect_equal(read_canonical_file(path)$value, 175)
+})
+
+test_that("the overlap rule leaves one source and averaged metrics alone", {
+  same <- list(list("08:00:00", "Watch", 10), list("08:00:00", "Watch", 10))
+  expect_equal(read_canonical_file(.overlap_file(same))$value, 20)
+
+  hrv <- .overlap_file(
+    list(list("08:00:00", "Watch", 40), list("08:00:00", "Oura", 60)),
+    metric = "heart_rate_variability"
+  )
+  expect_setequal(read_canonical_file(hrv)$value, c(40, 60))
+})
+
+test_that("one record describes a night that several apps reported", {
+  rec <- function(source, start, end, hours) {
+    list(
+      date = "2026-05-13 00:00:00 +0200", source = source, totalSleep = hours,
+      sleepStart = paste(start, "+0200"), sleepEnd = paste(end, "+0200")
+    )
+  }
+  night <- function(...) {
+    d <- .parse_sleep(list(...))
+    round(stats::setNames(d$value, sub("sleep_", "", d$metric)), 2)
+  }
+  watch <- rec(
+    "Apple\u00a0Watch f\u00f6r Kristian",
+    "2026-05-12 23:18:00", "2026-05-13 04:48:00", 5.5
+  )
+  nap <- rec("AutoSleep", "2026-05-13 09:10:00", "2026-05-13 10:49:00", 0.9)
+  whole <- c(totalSleep = 5.5, sleepStart = 23.3, sleepEnd = 4.8)
+  expect_identical(night(nap, watch), whole)
+
+  # The watch was put on for the last minutes of the night only.
+  late <- rec(watch$source, "2026-05-13 07:28:00", "2026-05-13 07:46:00", 0.3)
+  phone <- rec("Sleep Cycle", "2026-05-12 22:15:00", "2026-05-13 07:57:00", 6.4)
+  expect_identical(night(late, phone)[["totalSleep"]], 6.4)
+
+  auto <- rec("AutoSleep", "2026-05-12 18:00:00", "2026-05-13 07:30:00", 8.5)
+  expect_identical(night(auto, phone)[["totalSleep"]], 6.4)
 })

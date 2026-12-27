@@ -62,6 +62,7 @@ test_that("fetch.plot.monotony with NULL from/to spans the full history", {
 })
 
 test_that("fetch.plot.pmc with NULL from/to spans the full history", {
+  local_resting_hr()
   sm <- .fixture_long_history()
   p <- fetch.plot.pmc(sm, from = NULL, to = NULL, sport = "running")
   # Suppress pre-existing geom_rect(xmin = -Inf, xmax = Inf) warning on

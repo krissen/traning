@@ -235,16 +235,63 @@
     return(.parse_heart_rate(samples))
   }
 
+  if (name %in% .sum_metrics) {
+    samples <- .largest_source_per_minute(samples)
+  }
+
   # Standard qty format
-  rows <- lapply(samples, function(s) {
-    tibble::tibble(
-      date   = as.Date(substr(s$date, 1, 10)),
-      metric = name,
-      value  = as.numeric(s$qty),
-      source = .coalesce_scalar(s$source, NA_character_)
-    )
-  })
-  dplyr::bind_rows(rows)
+  rows <- tibble::tibble(
+    date   = .sample_dates(samples),
+    metric = name,
+    value  = .sample_numbers(samples, "qty"),
+    source = .sample_sources(samples)
+  )
+  rows[!is.na(rows$date) & !is.na(rows$value), ]
+}
+
+# The same minutes can be delivered under two source names ("Apple Watch"
+# and "Apple Watch|Connect"), and adding both counts them twice. In a minute
+# with several sources only the one with the largest sum is kept. Minutes
+# with one source are untouched, so a watch and a phone that cover
+# different parts of the day both count.
+.largest_source_per_minute <- function(samples) {
+  source <- .sample_sources(samples)
+  source[is.na(source)] <- ""
+  if (length(unique(source)) < 2) {
+    return(samples)
+  }
+  minute <- vapply(samples, function(s) {
+    substr(.coalesce_scalar(s$date, ""), 1, 16)
+  }, character(1))
+  value <- .sample_numbers(samples, "qty")
+  sums <- stats::aggregate(
+    value,
+    by = list(source = source, minute = minute), FUN = sum, na.rm = TRUE
+  )
+  sums <- sums[order(sums$minute, -sums$x), ]
+  winner <- sums[!duplicated(sums$minute), ]
+  samples[source == winner$source[match(minute, winner$minute)]]
+}
+
+# One field from every sample as a vector, NA where it is absent. A day at
+# full resolution has tens of thousands of samples; building one tibble per
+# sample took up to 40 s per file.
+.sample_dates <- function(samples) {
+  as.Date(vapply(samples, function(s) {
+    substr(.coalesce_scalar(s$date, NA_character_), 1, 10)
+  }, character(1)), format = "%Y-%m-%d")
+}
+
+.sample_numbers <- function(samples, field) {
+  vapply(samples, function(s) {
+    as.numeric(.coalesce_scalar(s[[field]], NA_real_))
+  }, numeric(1))
+}
+
+.sample_sources <- function(samples) {
+  vapply(samples, function(s) {
+    as.character(.coalesce_scalar(s$source, NA_character_))
+  }, character(1))
 }
 
 #' Parse heart_rate samples (Min/Avg/Max format)
@@ -252,17 +299,18 @@
 #' @return Tibble in long format with heart_rate_min, _avg, _max metrics
 #' @keywords internal
 .parse_heart_rate <- function(samples) {
-  rows <- lapply(samples, function(s) {
-    d <- as.Date(substr(s$date, 1, 10))
-    src <- .coalesce_scalar(s$source, NA_character_)
-    tibble::tibble(
-      date   = rep(d, 3),
-      metric = c("heart_rate_min", "heart_rate_avg", "heart_rate_max"),
-      value  = c(as.numeric(s$Min), as.numeric(s$Avg), as.numeric(s$Max)),
-      source = rep(src, 3)
-    )
-  })
-  dplyr::bind_rows(rows)
+  n <- length(samples)
+  rows <- tibble::tibble(
+    date = rep(.sample_dates(samples), each = 3),
+    metric = rep(c("heart_rate_min", "heart_rate_avg", "heart_rate_max"), n),
+    value = c(rbind(
+      .sample_numbers(samples, "Min"),
+      .sample_numbers(samples, "Avg"),
+      .sample_numbers(samples, "Max")
+    )),
+    source = rep(.sample_sources(samples), each = 3)
+  )
+  rows[!is.na(rows$date) & !is.na(rows$value), ]
 }
 
 #' Parse sleep_analysis samples
@@ -304,7 +352,7 @@
   )
   time_fields <- c("sleepStart", "sleepEnd", "inBedStart", "inBedEnd")
 
-  rows <- lapply(samples, function(s) {
+  rows <- lapply(.best_sleep_records(samples), function(s) {
     d <- as.Date(substr(s$date, 1, 10))
     src <- .coalesce_scalar(s$source, NA_character_)
 
@@ -342,6 +390,21 @@
   dplyr::bind_rows(rows)
 }
 
+# Several apps can report the same night, and one of them may have caught
+# only a nap or the end of it. One record describes the night: the best
+# source among those that saw at least half of the longest sleep. Averaging
+# them gave neither the hours nor the clock times of any night (23:18 and
+# 09:10 became 16:14).
+.best_sleep_records <- function(samples) {
+  night <- as.character(.sample_dates(samples))
+  hours <- .sample_numbers(samples, "totalSleep")
+  hours[is.na(hours)] <- 0
+  source <- gsub("\u00a0", " ", .sample_sources(samples))
+  fragment <- hours < stats::ave(hours, night, FUN = max) / 2
+  best <- order(fragment, match(source, .sleep_source_priority), -hours)
+  samples[sort(best[!duplicated(night[best])])]
+}
+
 # Map Swedish sleep stage names to metric suffixes
 .sleep_stage_map <- c(
   "I s\u00e4ngen" = "inBed",
@@ -365,7 +428,12 @@
 # has known bugs (duplicate sessions 2013-2015 giving 22.9h, and
 # staging fragments assigned to wrong night giving 0.3h from 2025+).
 # SC average is ~0.5h lower than AW but AW is consistently correct.
-.sleep_source_priority <- .source_priority
+# AutoSleep comes last of the three: on nights the watch also recorded, its
+# wake-up time was off by 205 minutes in median, Sleep Cycle's by 9.
+.sleep_source_priority <- append(
+  setdiff(.source_priority, "AutoSleep"), "AutoSleep",
+  after = match("Sleep Cycle", setdiff(.source_priority, "AutoSleep"))
+)
 
 #' Parse raw sleep segment samples into daily summaries
 #'
@@ -778,8 +846,11 @@ read_canonical_file <- function(path, verbose = FALSE) {
   #      pipeline uses `distinct(date, metric, .keep_all = TRUE)`,
   #      which would otherwise keep a single intra-day sample and
   #      undercount the day. Both paths emit the same shape.
+  # The writer adds up every sample, so its total only holds for a day
+  # where no minute was delivered by two sources.
   if (metric_name %in% .sum_metrics) {
-    if (!is.null(raw$daily_total) && length(raw$daily_total) == 1) {
+    no_overlap <- length(.largest_source_per_minute(samples)) == length(samples)
+    if (no_overlap && length(raw$daily_total) == 1) {
       first_src <- if (length(samples)) {
         s <- samples[[1]]$source
         if (is.null(s)) NA_character_ else as.character(s)
@@ -906,6 +977,10 @@ import_health_export <- function(path = NULL, cache_path = NULL,
                                  force = FALSE, save = TRUE,
                                  verbose = TRUE) {
   if (is.null(cache_path)) cache_path <- .hae_cache_path()
+  if (save && identical(cache_path, .hae_cache_path())) {
+    # On every way out: a run without new data still moves the cache to today.
+    on.exit(.refresh_overview_cache(), add = TRUE)
+  }
 
   # Load existing cache
   existing <- load_health_data(cache_path)
@@ -954,7 +1029,7 @@ import_health_export <- function(path = NULL, cache_path = NULL,
       )
     }
     if (length(files) == 0) {
-      cat("Inga JSON-filer att importera\n")
+      if (verbose) cat("Inga JSON-filer att importera\n")
       return(invisible(existing))
     }
   } else {
@@ -980,7 +1055,7 @@ import_health_export <- function(path = NULL, cache_path = NULL,
       )
     }
     if (length(files_to_parse) == 0) {
-      cat("Alla filer redan importerade — inget att göra\n")
+      if (verbose) cat("Alla filer redan importerade — inget att göra\n")
       return(invisible(existing))
     }
   } else {
@@ -1007,17 +1082,27 @@ import_health_export <- function(path = NULL, cache_path = NULL,
     cat(n_filtered, "filer filtrerade (oanv\u00e4nda metrics)\n")
   }
 
-  new_data <- lapply(files_to_parse, function(f) {
-    if (grepl("/canonical/", f, fixed = TRUE)) {
-      read_canonical_file(f, verbose = verbose)
-    } else {
-      read_health_export(f, verbose = verbose)
-    }
-  })
-  new_data <- dplyr::bind_rows(new_data)
+  is_canonical <- grepl("/canonical/", files_to_parse, fixed = TRUE)
+  from_canonical <- dplyr::bind_rows(
+    lapply(files_to_parse[is_canonical], read_canonical_file, verbose = verbose)
+  )
+  from_legacy <- dplyr::bind_rows(
+    lapply(files_to_parse[!is_canonical], function(f) {
+      # Same rule as in read_canonical_file(): one bad file costs its own
+      # rows, not the import.
+      tryCatch(read_health_export(f, verbose = verbose), error = function(e) {
+        warning("Kunde inte l\u00e4sa h\u00e4lsofil, hoppar \u00f6ver: ", f,
+          " (", conditionMessage(e), ")",
+          call. = FALSE
+        )
+        .empty_health_long()
+      })
+    })
+  )
+  new_data <- dplyr::bind_rows(from_canonical, from_legacy)
 
   if (nrow(new_data) == 0) {
-    cat("Inga nya data\n")
+    if (verbose) cat("Inga nya data\n")
     # We still need to refresh the manifest. Two reasons we get here with
     # candidates outstanding:
     #   1. Files were considered (md5 changed against manifest) but parsed
@@ -1034,8 +1119,31 @@ import_health_export <- function(path = NULL, cache_path = NULL,
     return(invisible(existing))
   }
 
+  # HRV is not taken from one file at a time: a night spans two of them and
+  # needs the sleep times. It is computed at the end, from all of them, also
+  # when no HRV came in: a night can have ended since the last import.
+  without_hrv <- function(d) {
+    if (nrow(d) == 0) d else d[!d$metric %in% .hrv_metrics, ]
+  }
+  from_canonical <- without_hrv(from_canonical)
+  from_legacy <- without_hrv(from_legacy)
+  new_data <- dplyr::bind_rows(from_canonical, from_legacy)
+
   # Merge: new_data first so fresher values win when source rank is tied
   combined <- dplyr::bind_rows(new_data, existing)
+  if (nrow(from_canonical) > 0) {
+    # A canonical file holds everything known about its (date, metric), so
+    # it replaces what is there. Left to the source ranking below, a day's
+    # new total from an unlisted source lost to the old one for good.
+    combined <- dplyr::bind_rows(
+      from_canonical,
+      dplyr::anti_join(
+        dplyr::bind_rows(from_legacy, existing),
+        dplyr::filter(from_canonical, !is.na(.data$value)),
+        by = c("date", "metric")
+      )
+    )
+  }
   combined <- .clean_sources(combined)
   # Rank sources: Apple Watch preferred for both sleep and general metrics.
   is_sleep <- grepl("^sleep_", combined$metric)
@@ -1060,6 +1168,11 @@ import_health_export <- function(path = NULL, cache_path = NULL,
     cat("Filtrerade bort", n_dropped, "rader (oanv\u00e4nda metrics)\n")
   }
   health_daily <- health_daily[keep, ]
+  if (nzchar(Sys.getenv("TRANING_DATA"))) {
+    health_daily <- .with_hrv_nights(
+      health_daily, files_to_parse[!is_canonical]
+    )
+  }
 
   n_new <- nrow(health_daily) - nrow(existing)
   if (verbose) {
@@ -1150,7 +1263,8 @@ pivot_health_wide <- function(health_daily, metrics = NULL) {
 #' Get readiness metrics for a date range
 #'
 #' Returns daily values for the core readiness metrics: resting HR,
-#' HRV (as Ln RMSSD), sleep total, and sleep deep.
+#' sleep, oxygen saturation, respiratory rate and wrist temperature. HRV has
+#' its own reader, \code{.hrv_assessment()}.
 #'
 #' @param health_daily Long-format tibble from \code{import_health_export()}.
 #' @param after Start date (inclusive). NULL = no lower bound.
@@ -1159,7 +1273,7 @@ pivot_health_wide <- function(health_daily, metrics = NULL) {
 #' @export
 get_readiness <- function(health_daily, after = NULL, before = NULL) {
   readiness_metrics <- c(
-    "resting_heart_rate", "heart_rate_variability",
+    "resting_heart_rate",
     "sleep_totalSleep", "sleep_deep", "sleep_rem",
     "sleep_core", "sleep_awake",
     "blood_oxygen_saturation", "respiratory_rate",
@@ -1177,12 +1291,6 @@ get_readiness <- function(health_daily, after = NULL, before = NULL) {
     tidyr::pivot_wider(names_from = metric, values_from = value) |>
     dplyr::arrange(date)
 
-  # Add Ln(RMSSD) if HRV is present
-  if ("heart_rate_variability" %in% names(wide)) {
-    wide <- wide |>
-      dplyr::mutate(ln_rmssd = log(heart_rate_variability))
-  }
-
   wide
 }
 
@@ -1192,7 +1300,8 @@ get_readiness <- function(health_daily, after = NULL, before = NULL) {
 # --import-health --force to include it in the cache.
 .import_metrics <- c(
   # Readiness core (tier 2)
-  "resting_heart_rate", "heart_rate_variability",
+  "resting_heart_rate",
+  "heart_rate_variability", "heart_rate_variability_rmssd",
   "sleep_totalSleep", "sleep_deep",
   # Sleep stages (used by get_readiness, plot_health, Shiny)
   "sleep_rem", "sleep_core", "sleep_awake",
@@ -1240,7 +1349,7 @@ get_readiness <- function(health_daily, after = NULL, before = NULL) {
 
 # Tier 2: daily metrics — report if significant vs 7d average
 .tier2_thresholds <- list(
-  heart_rate_variability = 5, # ms
+  hrv                    = 5, # ms
   resting_heart_rate     = 4, # bpm
   sleep_totalSleep       = 0.5, # hours
   sleep_deep             = 0.3 # hours
@@ -1285,7 +1394,7 @@ get_readiness <- function(health_daily, after = NULL, before = NULL) {
 
 # Human-readable labels for metrics (Swedish)
 .metric_labels <- c(
-  heart_rate_variability           = "HRV",
+  hrv                              = "HRV",
   resting_heart_rate               = "vila",
   sleep_totalSleep                 = "s\u00f6mn",
   sleep_deep                       = "djups\u00f6mn",
@@ -1305,7 +1414,7 @@ get_readiness <- function(health_daily, after = NULL, before = NULL) {
 
 # Units for metrics
 .metric_units <- c(
-  heart_rate_variability           = "ms",
+  hrv                              = "ms",
   resting_heart_rate               = "bpm",
   sleep_totalSleep                 = "h",
   sleep_deep                       = "h",
@@ -1344,6 +1453,10 @@ health_insight_delta <- function(before, after) {
   if (is.null(after) || nrow(after) == 0) {
     return("")
   }
+
+  # One measure of HRV, the one in use now, compared with itself.
+  before <- .with_one_hrv(before, max(after$date))
+  after <- .with_one_hrv(after)
 
   # Find changed (date, metric) pairs
   after_key <- after |>
@@ -1447,7 +1560,7 @@ health_insight_delta <- function(before, after) {
 .readiness_components <- list(
   hrv = list(
     label_neg = "svag HRV", label_pos = "stark HRV", label_ok = "HRV",
-    unit = "ms", digits = 0, baseline_label = "vs 7d"
+    unit = "ms", digits = 0
   ),
   sleep = list(
     label_neg = "kort s\u00f6mn", label_pos = "bra s\u00f6mn", label_ok = "s\u00f6mn",
@@ -1471,8 +1584,7 @@ health_insight_delta <- function(before, after) {
 #' Pull today's readiness row + raw-value baselines for prose rendering
 #'
 #' Internal helper. Takes the same inputs as compute_readiness() but augments
-#' the latest day with raw HRV (ms) and a 7d HRV-ms baseline, plus the raw
-#' sleep 7d baseline. Returns NULL if no readiness row can be produced.
+#' the latest day with the raw sleep 7d baseline. Returns NULL if no readiness row can be produced.
 #'
 #' @keywords internal
 .readiness_for_insight <- function(health_daily, summaries, on_date = NULL,
@@ -1497,21 +1609,6 @@ health_insight_delta <- function(before, after) {
     return(NULL)
   }
 
-  # Raw HRV in ms (prose uses ms, not ln_rmssd)
-  hrv_today <- health_daily |>
-    dplyr::filter(metric == "heart_rate_variability", date == on_date) |>
-    dplyr::pull(value)
-  hrv_today <- if (length(hrv_today) >= 1) mean(hrv_today, na.rm = TRUE) else NA_real_
-
-  hrv_7d <- health_daily |>
-    dplyr::filter(
-      metric == "heart_rate_variability",
-      date >= on_date - 7, date < on_date
-    ) |>
-    dplyr::pull(value)
-  hrv_7d_mean <- if (length(hrv_7d) >= 2) mean(hrv_7d, na.rm = TRUE) else NA_real_
-  hrv_7d_sd <- if (length(hrv_7d) >= 2) stats::sd(hrv_7d, na.rm = TRUE) else NA_real_
-
   # Raw sleep 7d mean
   sleep_7d <- health_daily |>
     dplyr::filter(
@@ -1523,9 +1620,6 @@ health_insight_delta <- function(before, after) {
 
   list(
     row = row,
-    hrv_ms = hrv_today,
-    hrv_ms_7d = hrv_7d_mean,
-    hrv_ms_7d_sd = hrv_7d_sd,
     sleep_7d = sleep_7d_mean
   )
 }
@@ -1537,15 +1631,12 @@ health_insight_delta <- function(before, after) {
   row <- ctx$row
   list(
     hrv = list(
-      value = if (is.finite(ctx$hrv_ms)) round(ctx$hrv_ms, 0) else NA_real_,
-      delta = if (is.finite(ctx$hrv_ms) && is.finite(ctx$hrv_ms_7d)) {
-        round(ctx$hrv_ms - ctx$hrv_ms_7d, 0)
-      } else {
-        NA_real_
-      },
+      # Without a baseline there is no judgement, so HRV counts as missing.
+      value = if (is.finite(row$hrv_score)) round(row$hrv_ms, 0) else NA_real_,
+      delta = round(row$hrv_7d - row$hrv_base, 0),
       flag = isTRUE(row$hrv_flag),
       score = row$hrv_score,
-      sd = if (is.finite(ctx$hrv_ms_7d_sd)) round(ctx$hrv_ms_7d_sd, 0) else NA_real_
+      week = row$hrv_7d, low = row$hrv_low, high = row$hrv_high
     ),
     sleep = list(
       value = if (is.finite(row$sleep_total)) round(row$sleep_total, 1) else NA_real_,
@@ -1635,29 +1726,33 @@ health_insight_delta <- function(before, after) {
     ))
   }
 
+  # HRV is judged on the week, so the week and the normal zone are shown.
+  if (name == "hrv") {
+    if (kind == "pos" && round(c$week) <= round(c$high)) label <- spec$label_ok
+    ms <- function(x) fmt_dec_sv(x, digits = 0)
+    return(paste0(
+      label, " (", val_str, " ms i natt, 7d-snitt ", ms(c$week),
+      ", normalt ", ms(c$low), "\u2013", ms(c$high), ")"
+    ))
+  }
+
   # Drop the "vs Xd" suffix when delta rounds to zero \u2014 adds no information
   delta_meaningful <- !is.na(c$delta) &&
     abs(c$delta) >= switch(name,
-      hrv = 1,
       sleep = 0.1,
       rhr = 0.5,
       wrist_temp = 0.05,
       0
     )
-  sd_str <- if (name == "hrv" && !is.null(c$sd) && is.finite(c$sd)) {
-    paste0(", SD \u00b1", fmt_dec_sv(c$sd, digits = 0), " ms")
-  } else {
-    ""
-  }
   if (delta_meaningful) {
     sign_str <- if (c$delta > 0) "+" else ""
     paste0(
       label, " (", val_str, unit_str, ", ", sign_str,
       fmt_dec_sv(c$delta, digits = spec$digits), " ",
-      spec$baseline_label, sd_str, ")"
+      spec$baseline_label, ")"
     )
   } else {
-    paste0(label, " (", val_str, unit_str, sd_str, ")")
+    paste0(label, " (", val_str, unit_str, ")")
   }
 }
 
@@ -2230,11 +2325,11 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
     if (!is.null(weekly_line)) parts <- c(parts, weekly_line)
   }
 
-  # Smart insight: at most one prioritized trend line (streak / ACWR /
-  # HRV-trend). Opt-out: TRANING_NOTIFY_CONTEXT=false.
+  # Smart insight: at most one prioritized trend line (streak / ACWR).
+  # Opt-out: TRANING_NOTIFY_CONTEXT=false.
   if (.notify_context_enabled()) {
     ctx_line <- .insight_context_line(summaries, health_daily, row$date,
-      status = status, load_flag = isTRUE(comps$load$flag)
+      load_flag = isTRUE(comps$load$flag)
     )
     if (!is.null(ctx_line)) parts <- c(parts, ctx_line)
   }

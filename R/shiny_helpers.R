@@ -224,10 +224,15 @@ load_session_data <- function(data_dir = Sys.getenv("TRANING_DATA")) {
 #'
 #' @param data_dir Datakatalogen (default: `TRANING_DATA`-miljö-
 #'   variabeln). Används som rot för cache-pathen.
+#' @param summaries Passtabellen som listan ska indexeras mot.
+#'   Inspelningarna paras mot dess rader på starttid, så listan stämmer
+#'   även om filerna på disk skrivits om sedan tabellen laddades. `NULL`
+#'   läser tabellen från disk.
 #' @return En lista av trackeR-körningsobjekt, aligned till
 #'   `summaries`-raderna (samma kontrakt som `my_dbs_load()$myruns`).
 #' @export
-load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA")) {
+load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA"),
+                        summaries = NULL) {
   if (!nzchar(data_dir)) {
     stop("TRANING_DATA is not set. Copy .Renviron.example to .Renviron and set the path.")
   }
@@ -235,9 +240,13 @@ load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA")) {
   if (!file.exists(db_myruns)) {
     return(list())
   }
+  if (is.null(summaries)) {
+    db_summaries <- file.path(data_dir, "cache", "summaries.RData")
+    return(my_dbs_load(db_summaries, db_myruns)$myruns)
+  }
   e <- new.env()
   load(db_myruns, envir = e)
-  e$myruns
+  .align_myruns(summaries, e$myruns)$myruns
 }
 
 # Normalisera en NA/NULL-gräns till NULL. `mod_date_preset` returnerar

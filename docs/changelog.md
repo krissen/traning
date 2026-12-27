@@ -1,5 +1,18 @@
 # tRäning — Changelog
 
+## 2026-12-27 — Dagsformen räknar på rätt data
+
+- **Vilopulsen jämförs med den egna.** På servern saknades filen med vilopulshistorik, så dagsformen jämförde mot fast 50 slag. Nu hämtas baslinjen ur hälsodatan (snitt 54,7). 87 av de senaste 365 dagarna byter färg, 78 av dem från gul till grön.
+- **HRV mäts som i litteraturen.** Från 2026-09-26, när klockan började leverera RMSSD, används det måttet; dessförinnan SDNN, som en egen serie som aldrig blandas med den nya. Dygnsvärdet är nattens medel i stället för dygnets första mätning, och dagsformen bedömer veckans medel mot den egna normalzonen. De första 20 dygnen efter bytet saknar HRV i poängen. Det som tidigare kallades RMSSD i kod och svar var SDNN; namnen är rättade. Definitionen och vad som är belagt står i `docs/dev/hrv-definition.md`.
+- **Raden "HRV sjunkande trend" är borta.** HRV-delen bedömer själv veckan, och trendraden larmade oftast när HRV inte var flaggad.
+- **Sömnen tas från en källa per natt.** När flera appar rapporterat samma natt blev sömnen ett medelvärde av dem, klockslagen inräknade; en natt på 5,5 timmar och en tupplur kunde bli 3,2 timmars sömn. 52 nätter det senaste året ändras.
+- **Passens sekunddata hör till rätt pass.** Inspelningarna låg förskjutna mot passlistan sedan i våras, så pulszoner och pulsdrift räknades på fel pass för nästan hela historiken. Uppgiften från augusti om att en förskjuten cache rättas vid nästa inläsning stämde inte. `scripts/myruns_pairing.R` parar om dem efter starttid, och `traning doctor run --check recordings` larmar om det händer igen.
+- **Zoner och pulsdrift följer passet, inte radnumret**, så en ny import mitt i historiken flyttar dem inte.
+- **Dygnssummor räknas en gång.** Minuter som två källor levererat, till exempel steg från klocka och telefon, summerades dubbelt. Nu räknas den största källan per minut. `scripts/health_day_totals.R` jämför cachen med dygnsfilerna.
+- **Diagram utan data säger det.** 189 av 2 028 kombinationer av panel, period och sport gav ett fel i stället för ett diagram, och fem hälsopaneler en tom yta. Alla säger nu att data saknas.
+- **Översikten är färsk efter varje import**, också efter en hälsopush; förut räknades den om först vid nästa besök.
+- **En hälsopush utan nya data ger svar.** Den skrev text där mottagaren väntade JSON, så svaret kastades och ingen notis kunde skickas.
+- **Testerna rör inte den riktiga datakatalogen.**
 ## 2026-12-27 — Ny dashboard, andra fliken: Träning
 
 - **Träning i den nya sidan.** Fitness, trötthet och form (PMC), belastningskvot (ACWR), monotoni och belastning samt förändring i mediantempo per vecka, med datatabeller. Fliken ritas på en tredjedels sekund mot 0,7–1,2 s i Shiny.

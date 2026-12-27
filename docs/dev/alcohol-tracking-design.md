@@ -549,7 +549,7 @@ including one contaminates the reference with the very thing the
 comparison is trying to see.
 
 This baseline is **separate from, and does not modify, the readiness
-baselines**. The readiness windows, 7 days for HRV, 30 days for resting
+baselines**. The readiness windows, 42 days for HRV, 30 days for resting
 heart rate, 14 days for wrist temperature, are unconditional
 descriptions of recent state, and that is correct for their purpose. If
 four nights running involved alcohol, the readiness baseline should
@@ -701,7 +701,7 @@ metric sits in tier 3.
 
 They have their own opt-out, `TRANING_ALCOHOL_NOTIFY`, and are not
 behind `TRANING_NOTIFY_CONTEXT`: that switch exists to silence the
-streak, ACWR and HRV-trend lines, which is a different decision from
+streak and ACWR lines, which is a different decision from
 silencing the energy account.
 
 They also survive a morning with no readiness verdict. When the watch
@@ -711,15 +711,12 @@ where it is still true.
 
 **Position in the notification.** The alcohol lines are appended last,
 after the readiness verdict, the components, the activity and weekly
-recaps, and the context line. The context line can carry an imperative
-("HRV sjunkande trend — ta det lugnt idag"), which belongs to the
-readiness verdict; the alcohol line sits after it rather than between
-the verdict and its advice, so it is never read as part of the
-prescription. The alcohol text itself carries no imperative, per rule 6.
+recaps, and the context line. The context line belongs to the readiness
+verdict; the alcohol line sits after it rather than between the two, so
+it is never read as part of the verdict. The alcohol text itself carries no imperative, per rule 6.
 
 They are **additive**, not candidates in the single-slot context chain
-(`.insight_context_line()`, which emits at most one of comeback / ACWR /
-HRV-downtrend). The product decision is an energy line after every
+(`.insight_context_line()`, which emits at most one of comeback / ACWR). The product decision is an energy line after every
 logged evening; as a candidate the line would fall silent whenever a
 training-state line had something to say, which is most days. Both
 alcohol lines are silent on a dry night and outside a logging-active

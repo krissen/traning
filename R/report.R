@@ -669,7 +669,8 @@ report_readiness <- function(data, n = 14,
       Datum = date,
       Beredskap = round(readiness_score, 0),
       Status = readiness_status,
-      `Ln RMSSD` = round(ln_rmssd, 2),
+      HRV = round(hrv_ms, 0),
+      `HRV 7d` = round(hrv_7d, 0),
       `HRV z` = round(hrv_z, 1),
       Vilopuls = round(resting_hr, 0),
       `VP avvik` = round(rhr_deviation, 1),
@@ -679,7 +680,7 @@ report_readiness <- function(data, n = 14,
       Kvalitet = data_quality
     )
   cols <- c(
-    "Datum", "Beredskap", "Status", "Ln RMSSD", "HRV z",
+    "Datum", "Beredskap", "Status", "HRV", "HRV 7d", "HRV z",
     "Vilopuls", "VP avvik", "Sömn", "TRIMP", "TSB"
   )
   if (has_wt) {
@@ -702,16 +703,28 @@ report_readiness <- function(data, n = 14,
 #' @param data A traning_data bundle (or, via the legacy shim, a bare
 #'   summaries data.frame with \code{health_daily = ...} folded in).
 #'   Must carry \code{@health_daily}.
-#' @param metric Character metric name (e.g. "resting_heart_rate").
+#' @param metric Character metric name (e.g. "resting_heart_rate"), or
+#'   "hrv" for the HRV series in use on each day, with the measure named.
 #' @param n Number of rows (default 30). Ignored when from/to given.
 #' @param from Date or NULL. Start of display window (inclusive).
 #' @param to Date or NULL. End of display window (exclusive).
-#' @return Tibble with Datum, Värde columns, newest first.
+#' @return Tibble with Datum, Värde columns (and Mått for "hrv"), newest first.
 #' @export
 report_metric <- function(data, metric, n = 30,
                           from = NULL, to = NULL) {
   td <- .as_traning_data(data)
   health_daily <- td@health_daily
+  if (metric == "hrv") {
+    hrv <- .hrv_series(health_daily)
+    return(.filter_or_tail(
+      tibble::tibble(
+        Datum = hrv$date, "V\u00e4rde" = round(hrv$value, 1),
+        "M\u00e5tt" = hrv$measure
+      ),
+      n, from, to, "Datum",
+      closed_upper = TRUE
+    ))
+  }
   df <- health_daily |>
     dplyr::filter(.data$metric == .env$metric) |>
     dplyr::transmute(

@@ -33,12 +33,17 @@
   }, numeric(1))
 }
 
-#' Score HRV z-score to 0-100
-#' @param hrv_z Numeric vector of z-scores.
+#' Score HRV to 0-100
+#'
+#' 50 at the lower edge of the normal zone, 75 at the baseline, 100 at the
+#' upper edge. A project convention.
+#' @param hrv_z The week's distance from the baseline, in SD.
 #' @return Numeric vector of scores.
 #' @keywords internal
 .score_hrv <- function(hrv_z) {
-  .piecewise_score(hrv_z, c("-2" = 0, "-1" = 50, "0" = 75, "1" = 100))
+  .piecewise_score(
+    hrv_z / .hrv_zone_sd, c("-2" = 0, "-1" = 50, "0" = 75, "1" = 100)
+  )
 }
 
 #' Score sleep duration to 0-100
@@ -199,49 +204,34 @@ compute_readiness <- function(health_daily, summaries,
   spine <- tibble::tibble(date = all_dates)
 
   # Join health
+  components <- c(
+    "resting_heart_rate", "sleep_totalSleep", "sleep_deep", "sleep_rem"
+  )
   health_cols <- health |>
     dplyr::select(
       date,
-      dplyr::any_of(c(
-        "resting_heart_rate", "heart_rate_variability",
-        "ln_rmssd", "sleep_totalSleep",
-        "sleep_deep", "sleep_rem",
-        "apple_sleeping_wrist_temperature"
-      ))
+      dplyr::any_of(c(components, "apple_sleeping_wrist_temperature"))
     )
   spine <- spine |> dplyr::left_join(health_cols, by = "date")
-  # A metric with no data at all has no column, and the scores below expect one.
-  for (column in setdiff(
-    c(
-      "resting_heart_rate", "ln_rmssd",
-      "sleep_totalSleep", "sleep_deep", "sleep_rem"
-    ),
-    names(spine)
-  )) {
-    spine[[column]] <- NA_real_
-  }
+  # A metric that was never measured is a missing component, not an error.
+  spine[setdiff(components, names(spine))] <- NA_real_
 
   # Join PMC
   pmc_cols <- pmc |>
     dplyr::select(date, daily_trimp, atl, ctl, tsb)
   spine <- spine |> dplyr::left_join(pmc_cols, by = "date")
 
-  # 4. HRV baselines (7-day rolling)
-  spine <- spine |>
-    dplyr::mutate(
-      ln_rmssd_7d_mean = .rolling_mean(ln_rmssd, 7),
-      ln_rmssd_7d_sd = .rolling_sd(ln_rmssd, 7),
-      hrv_z = dplyr::if_else(
-        !is.na(ln_rmssd_7d_sd) & ln_rmssd_7d_sd > 0,
-        (ln_rmssd - ln_rmssd_7d_mean) / ln_rmssd_7d_sd,
-        NA_real_
-      )
-    )
+  # 4. HRV: the week against the normal zone, within one measure
+  spine <- dplyr::left_join(spine, .hrv_assessment(health_daily), by = "date")
 
-  # 5. RHR baseline (30-day rolling from physiology module)
-  rhr_baseline <- tryCatch(
-    get_hr_rest(spine$date),
-    error = function(e) rep(NA_real_, nrow(spine))
+  # 5. RHR baseline (30-day rolling from physiology module), from the same
+  # series the daily value comes from, and only for days that have a value
+  # to compare with it.
+  rhr_baseline <- rep(NA_real_, nrow(spine))
+  measured <- !is.na(spine$resting_heart_rate)
+  rhr_baseline[measured] <- get_hr_rest(
+    spine$date[measured],
+    health_daily = health_daily
   )
   spine <- spine |>
     dplyr::mutate(
@@ -319,7 +309,7 @@ compute_readiness <- function(health_daily, summaries,
   # 10. Flags
   spine <- spine |>
     dplyr::mutate(
-      hrv_flag = !is.na(hrv_z) & hrv_z < -1,
+      hrv_flag = !is.na(hrv_z) & hrv_z < -.hrv_zone_sd,
       rhr_flag = .consecutive_flag(rhr_deviation, threshold = 5, min_run = 3),
       sleep_flag = !is.na(sleep_totalSleep) & sleep_totalSleep < 7 &
         !is.na(hrv_z) & hrv_z < 0,
@@ -358,7 +348,8 @@ compute_readiness <- function(health_daily, summaries,
   # 12. Select and rename output columns
   base_cols <- c(
     "date", "readiness_score", "readiness_status",
-    "ln_rmssd", "ln_rmssd_7d_mean", "ln_rmssd_7d_sd", "hrv_z",
+    "hrv_measure", "hrv_ms", "hrv_7d", "hrv_base", "hrv_low", "hrv_high",
+    "hrv_z",
     "hrv_score", "hrv_flag",
     "resting_heart_rate", "rhr_30d_mean", "rhr_deviation",
     "rhr_score", "rhr_flag",

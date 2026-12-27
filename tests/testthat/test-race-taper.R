@@ -234,6 +234,7 @@ test_that("compute_race_readiness returns Otillräcklig data with empty inputs",
 
 
 test_that("compute_race_readiness produces a score with PMC data only", {
+  local_resting_hr()
   s <- .fixture_summaries_for_taper(weeks_back = 12L, weekly_km = 40)
   r <- compute_race_readiness(s, Sys.Date() + 21L)
   expect_false(is.na(r$score))
@@ -247,6 +248,7 @@ test_that("compute_race_readiness produces a score with PMC data only", {
 
 
 test_that("compute_race_readiness prose mentions days_until and status", {
+  local_resting_hr()
   s <- .fixture_summaries_for_taper(weeks_back = 12L, weekly_km = 40)
   r <- compute_race_readiness(s, Sys.Date() + 21L)
   expect_match(r$prose, "21 dagar kvar")
@@ -256,6 +258,7 @@ test_that("compute_race_readiness prose mentions days_until and status", {
 
 
 test_that("readiness prose lists missing components", {
+  local_resting_hr()
   # PMC only — health_daily is NULL so HRV and resting HR get
   # dropped from the average. The prose must say so explicitly,
   # not silently use the running-only components and pretend
@@ -308,6 +311,7 @@ test_that("compute_taper_plan gives identical output for bundle and bare-summari
 
 
 test_that("compute_race_readiness gives identical output for bundle and bare-summaries calls", {
+  local_resting_hr()
   s <- .fixture_summaries_for_taper(weeks_back = 12L, weekly_km = 40)
   bundle <- traning_data(summaries = s)
   expect_identical(

@@ -162,41 +162,58 @@ get_hr_max <- function(summaries = NULL, sport = "running") {
   185
 }
 
+# Daily resting heart rate: the series in health_daily, preceded by
+# resting_hr.RData (the old CSV export) for dates before it begins. NULL
+# reads health_daily from its cache, so that a caller without health data at
+# hand still gets the measured baseline.
+#
+# Same screening as import_resting_hr(): Garmin Connect values and values
+# outside 30-100 bpm are not a resting pulse (Connect rows of 125-133 bpm
+# occur).
+.resting_hr_series <- function(health_daily = NULL) {
+  if (is.null(health_daily) && nzchar(Sys.getenv("TRANING_DATA"))) {
+    health_daily <- load_health_data()
+  }
+  series <- tibble::tibble(date = as.Date(character(0)), rhr = numeric(0))
+  if (!is.null(health_daily) && nrow(health_daily) > 0) {
+    series <- health_daily %>%
+      dplyr::filter(
+        .data$metric == "resting_heart_rate",
+        .data$value >= 30, .data$value <= 100,
+        !stringr::str_detect(dplyr::coalesce(.data$source, ""), "Connect")
+      ) %>%
+      dplyr::transmute(date = .data$date, rhr = .data$value)
+  }
+  history <- load_resting_hr()
+  if (!is.null(history)) {
+    if (nrow(series) > 0) history <- history[history$date < min(series$date), ]
+    series <- dplyr::bind_rows(history[, c("date", "rhr")], series)
+  }
+  series
+}
+
 #' Get resting heart rate for a given date or date vector
 #'
-#' Returns time-varying HRrest using Apple Watch data when available,
-#' using a backward-looking 30-day rolling mean (mean of the 30 days
-#' preceding each target date). Falls back to the \code{HR_REST} env var,
-#' then to 50 bpm.
-#'
-#' When the date vector spans both covered and uncovered periods, AW-derived
-#' values are returned for covered dates and fallback values elsewhere.
+#' Returns time-varying HRrest: the mean of the measured resting heart rate
+#' over the 30 days preceding each target date. Dates with no measurement in
+#' that window get the \code{HR_REST} env var, or else 50 bpm. That is
+#' expected for the years before the first measurement; a warning is given
+#' when it happens because the series is missing or has ended.
 #'
 #' @param date Date vector (Date or character "YYYY-MM-DD"). Can be length > 1.
-#' @param rhr_data Optional tibble from \code{import_resting_hr()}. If
-#'   \code{NULL}, attempts to load from cached resting_hr.RData; if the cache
-#'   does not exist, falls back to a fixed value.
+#' @param rhr_data Optional tibble with \code{date} and \code{rhr}, e.g. from
+#'   \code{import_resting_hr()}. Used as it is when supplied.
+#' @param health_daily Optional tibble from \code{load_health_data()} to take
+#'   the series from. If both are \code{NULL} it is read from the cache.
 #' @return Numeric vector of the same length as \code{date} (bpm).
 #' @export
-get_hr_rest <- function(date, rhr_data = NULL) {
+get_hr_rest <- function(date, rhr_data = NULL, health_daily = NULL) {
   date <- as.Date(date)
-
-  # Attempt to load cached data if rhr_data not supplied
-  if (is.null(rhr_data)) {
-    rhr_data <- load_resting_hr()
-  }
+  if (is.null(rhr_data)) rhr_data <- .resting_hr_series(health_daily)
 
   # Determine fallback value from env var or fixed default
   fallback_env <- suppressWarnings(as.numeric(Sys.getenv("HR_REST", unset = "")))
   fallback <- if (!is.na(fallback_env) && fallback_env > 0) fallback_env else 50
-
-  # Without AW data, return scalar fallback for all dates
-  if (is.null(rhr_data) || nrow(rhr_data) == 0) {
-    return(rep(fallback, length(date)))
-  }
-
-  rhr_min <- min(rhr_data$date)
-  rhr_max <- max(rhr_data$date)
 
   # Compute the backward-looking 30-day rolling mean per *unique* date,
   # then map back to the requested vector. Callers like compute_trimp
@@ -205,18 +222,24 @@ get_hr_rest <- function(date, rhr_data = NULL) {
   # session on the same date.
   uniq <- sort(unique(date))
   uniq_vals <- vapply(uniq, function(d) {
-    if (d < rhr_min || d > rhr_max + 1) {
-      return(fallback)
-    }
-    window_vals <- rhr_data$rhr[
-      rhr_data$date >= d - 30 & rhr_data$date <= d - 1
-    ]
-    if (length(window_vals) == 0) {
-      fallback
-    } else {
-      mean(window_vals, na.rm = TRUE)
-    }
+    mean(
+      rhr_data$rhr[rhr_data$date >= d - 30 & rhr_data$date <= d - 1],
+      na.rm = TRUE
+    )
   }, numeric(1))
+
+  missing <- is.nan(uniq_vals)
+  uniq_vals[missing] <- fallback
+  # -Inf for an empty series, so that every date is past its end.
+  last <- if (nrow(rhr_data) == 0) -Inf else as.numeric(max(rhr_data$date))
+  past_end <- uniq[missing & as.numeric(uniq) > last]
+  if (length(past_end) > 0) {
+    warning(
+      "Vilopuls saknas: reservv\u00e4rdet ", fallback, " slag/min anv\u00e4nds f\u00f6r ",
+      length(past_end), " datum (", min(past_end), " till ", max(past_end), ").",
+      call. = FALSE
+    )
+  }
 
   uniq_vals[match(date, uniq)]
 }

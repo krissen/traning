@@ -1241,7 +1241,7 @@ compute_alcohol_week <- function(alcohol, health_daily = NULL,
     unit = "slag", digits = 0, scale = 1, log = FALSE, sign = 1
   ),
   hrv = list(
-    metric = "heart_rate_variability", label = "HRV",
+    metric = "hrv", label = "HRV",
     unit = "ms", digits = 0, scale = 1, log = TRUE, sign = -1
   ),
   sleep = list(
@@ -1316,16 +1316,17 @@ compute_alcohol_baseline <- function(health_daily, alcohol, on_date = NULL,
   }
 
   out <- list(on_date = on_date, n_nights = length(dry))
-  hd <- health_daily
+  hd <- .with_one_hrv(health_daily, on_date)
   hd$date <- as.Date(hd$date)
   for (nm in names(.alcohol_measures)) {
     spec <- .alcohol_measures[[nm]]
     vals <- hd$value[hd$metric == spec$metric & hd$date %in% dry]
     vals <- vals[is.finite(vals)] * spec$scale
-    # The gate runs on the log scale for HRV: RMSSD is close to
-    # log-normal, so a symmetric threshold on the raw scale would treat
-    # a fall and a rise of the same size as equally unusual when they
-    # are not.
+    # After the change of HRV measure the new one has few nights at first.
+    if (nm == "hrv" && length(vals) < min_nights) vals <- numeric()
+    # The gate runs on the log scale for HRV, as the literature analyses
+    # it: a symmetric threshold on the raw scale would treat a fall and a
+    # rise of the same number of ms as equally unusual.
     stats_raw <- .robust_stats(vals)
     stats_gate <- if (isTRUE(spec$log)) .robust_stats(log(vals[vals > 0])) else stats_raw
     out[[nm]] <- list(
@@ -1379,7 +1380,7 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
     return(empty)
   }
 
-  hd <- health_daily
+  hd <- .with_one_hrv(health_daily, on_date)
   hd$date <- as.Date(hd$date)
   rows <- lapply(names(.alcohol_measures), function(nm) {
     spec <- .alcohol_measures[[nm]]
@@ -1426,7 +1427,7 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
 #'
 #' Their own switch, \code{TRANING_ALCOHOL_NOTIFY}. They used to sit
 #' behind \code{TRANING_NOTIFY_CONTEXT}, which exists to silence the
-#' streak, ACWR and HRV-trend lines: a different feature with a different
+#' streak and ACWR lines: a different feature with a different
 #' rationale, and silencing those should not silence the energy account.
 #' Defaults to on, like the other notification switches.
 #'

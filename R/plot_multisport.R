@@ -307,6 +307,9 @@ plot_sport_ctl_overlay <- function(data,
 
   if (!is.null(from)) series <- dplyr::filter(series, date >= as.Date(from))
   if (!is.null(to)) series <- dplyr::filter(series, date < as.Date(to))
+  if (nrow(series) == 0) {
+    return(.empty_plot("CTL-overlay: ingen TRIMP-data i fönstret"))
+  }
 
   # Plot-specific labelling: .sport_label_sv() turns "all" into the
   # generic "Aktivitet", which is ambiguous next to running/cycling

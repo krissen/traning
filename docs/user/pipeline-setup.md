@@ -226,6 +226,10 @@ The receiver is intended to be Tailscale-only on kailash. If you later move
 the HAE client off tailnet, change `TRANING_RECEIVER_HOST` in
 `/etc/traning/env` and redeploy the units from the repo.
 
+### Recordings on the wrong session
+
+`traning doctor run --check recordings` compares the first time stamp of every per-second recording with the session it is stored on. A recording on the wrong session gives that session another one's heart-rate zones and decoupling, without any error. R corrects this in memory each time it reads the cache; `Rscript scripts/myruns_pairing.R [CACHE_DIR] --apply` corrects the files (without `--apply` it only reports). Run `Rscript inst/cli.R --repair` afterwards to read in recordings that are missing altogether.
+
 ### Running the freshness check from a dev machine
 
 `traning doctor run --check freshness` asks the receiver when each flow

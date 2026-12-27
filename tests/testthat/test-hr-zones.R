@@ -361,3 +361,83 @@ test_that("traning_data validator rejects zone_data with mismatched empty sport"
     regexp = "sport"
   )
 })
+
+# --- load_zone_distribution (cache) ------------------------------------------
+
+.zone_rows <- function(start) {
+  tibble::tibble(
+    sessionStart = as.POSIXct(start, tz = "UTC"), sport = "running",
+    distance = 5000, duration = as.difftime(30, units = "mins")
+  )
+}
+.zone_run <- function(hr) data.frame(heart_rate = rep(hr, 60))
+.quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+
+test_that("two sessions on one day are both kept, also when one arrives later", {
+  cache <- withr::local_tempfile(fileext = ".RData")
+  rows <- .zone_rows(c("2026-01-01 07:00", "2026-01-01 18:00", "2026-01-02 07:00"))
+  runs <- list(.zone_run(120), .zone_run(175), .zone_run(120))
+  load_zones <- function(i) {
+    .quiet(load_zone_distribution(rows[i, ], runs[i], hr_max = 180, cache_path = cache))
+  }
+
+  expect_equal(nrow(load_zones(c(1, 3))$per_activity), 2)
+  res <- load_zones(1:3)
+  expect_equal(nrow(res$per_activity), 3)
+  expect_equal(res$per_activity$z3_pct, c(0, 100, 0))
+})
+
+test_that("a call without myruns does not mark sessions as empty for good", {
+  cache <- withr::local_tempfile(fileext = ".RData")
+  rows <- .zone_rows(c("2026-01-01 07:00", "2026-01-02 07:00"))
+  runs <- list(.zone_run(120), .zone_run(120))
+
+  .quiet(load_zone_distribution(rows, NULL, hr_max = 180, cache_path = cache))
+  expect_false(file.exists(cache))
+
+  # One recording missing: retried once it is there, while a recording that
+  # was read and has no heart rate is remembered.
+  .quiet(load_zone_distribution(rows, list(runs[[1]], NULL),
+    hr_max = 180, cache_path = cache
+  ))
+  res <- .quiet(load_zone_distribution(rows, runs, hr_max = 180, cache_path = cache))
+  expect_equal(nrow(res$per_activity), 2)
+  expect_equal(res$skipped, 0)
+})
+
+test_that("a session without heart rate is counted as skipped and not reread", {
+  cache <- withr::local_tempfile(fileext = ".RData")
+  rows <- .zone_rows(c("2026-01-01 07:00", "2026-01-02 07:00"))
+  runs <- list(.zone_run(120), .zone_run(NA_real_))
+  first <- .quiet(load_zone_distribution(rows, runs, hr_max = 180, cache_path = cache))
+  expect_equal(first$skipped, 1)
+  expect_message(
+    second <- load_zone_distribution(rows, runs, hr_max = 180, cache_path = cache),
+    "inga nya sessioner"
+  )
+  expect_equal(second$skipped, 1)
+})
+
+test_that("a changed HRmax reaches cached sessions", {
+  cache <- withr::local_tempfile(fileext = ".RData")
+  rows <- .zone_rows("2026-01-01 07:00")
+  runs <- list(.zone_run(150))
+  z1 <- function(hr_max) {
+    .quiet(load_zone_distribution(rows, runs,
+      hr_max = hr_max, cache_path = cache
+    ))$per_activity$z1_pct
+  }
+  expect_equal(z1(200), 100)
+  expect_equal(z1(160), 0)
+})
+
+test_that("a session that has left summaries leaves the zones", {
+  cache <- withr::local_tempfile(fileext = ".RData")
+  rows <- .zone_rows(c("2026-01-01 07:00", "2026-01-02 07:00"))
+  runs <- list(.zone_run(120), .zone_run(120))
+  .quiet(load_zone_distribution(rows, runs, hr_max = 180, cache_path = cache))
+  res <- .quiet(load_zone_distribution(rows[2, ], runs[2],
+    hr_max = 180, cache_path = cache
+  ))
+  expect_equal(res$per_activity$sessionStart, as.Date("2026-01-02"))
+})

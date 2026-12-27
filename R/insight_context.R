@@ -7,7 +7,9 @@
 #      means today minus last-run-date == 3, i.e. 2 rest days in
 #      between.
 #   2. ACWR commentary: low (< 0.8) or elevated (> 1.3).
-#   3. HRV trend: 7-day linear slope < -0.5 ms/day.
+#
+# HRV has no line here: its component in the push already judges the week
+# against the normal zone (docs/dev/hrv-definition.md).
 #
 # The alcohol line is deliberately NOT a candidate here. It is additive
 # and composed in health_insight_readiness(), because the product
@@ -17,7 +19,7 @@
 #
 # The first match wins; later helpers are only consulted if the
 # higher-priority one is silent. Keeps the notification readable —
-# no chance of three trend lines piling onto the morning push.
+# no chance of several trend lines piling onto the morning push.
 #
 # Opt-out: TRANING_NOTIFY_CONTEXT=false in .Renviron.
 
@@ -131,78 +133,6 @@
 }
 
 
-# --- HRV trend --------------------------------------------------------------
-
-#' Generate an HRV downtrend line when the 7-day slope is meaningfully negative
-#' @keywords internal
-.insight_hrv_trend_line <- function(health_daily, on_date,
-                                    slope_threshold = -0.5,
-                                    window_days = 7L,
-                                    min_samples = 5L,
-                                    status = NA_character_) {
-  if (is.null(health_daily) || nrow(health_daily) == 0L) {
-    return(NULL)
-  }
-  hrv <- health_daily[health_daily$metric == "heart_rate_variability", ,
-    drop = FALSE
-  ]
-  if (nrow(hrv) < min_samples) {
-    return(NULL)
-  }
-
-  hrv$date <- as.Date(hrv$date)
-  hrv <- hrv[order(hrv$date), ]
-  window_end <- as.Date(on_date)
-  window_start <- window_end - (as.integer(window_days) - 1L)
-  in_window <- hrv[hrv$date >= window_start & hrv$date <= window_end, ]
-  in_window <- in_window[!is.na(in_window$value), ]
-  if (nrow(in_window) < min_samples) {
-    return(NULL)
-  }
-
-  # Linear least squares on (day_offset, value). lsfit() avoids the
-  # weight of pulling in lm()/summary().
-  x <- as.numeric(in_window$date - window_start)
-  y <- in_window$value
-  fit <- tryCatch(stats::lsfit(x, y), error = function(e) NULL)
-  if (is.null(fit)) {
-    return(NULL)
-  }
-  slope <- fit$coefficients[[2]]
-
-  if (is.finite(slope) && slope < slope_threshold) {
-    # The instruction would contradict a Grön verdict.
-    head <- if (status %in% c("Gul", "Röd")) {
-      "HRV sjunkande trend — ta det lugnt idag."
-    } else {
-      "HRV sjunkande trend."
-    }
-    # Today's value can sit above the 7-day mean while the week still
-    # slopes down. Say both, so the line does not read as a contradiction
-    # of an "OK/stark" HRV component.
-    today_value <- mean(hrv$value[hrv$date == window_end], na.rm = TRUE)
-    # Use the same preceding-seven-day baseline as the HRV component
-    # (.readiness_for_insight()), not the six earlier days inside the
-    # slope window — otherwise the note can contradict the component it
-    # is meant to reconcile.
-    prior <- hrv$value[hrv$date >= window_end - 7L & hrv$date < window_end]
-    prior_mean <- if (length(prior) >= 2L) mean(prior, na.rm = TRUE) else NA_real_
-    if (is.finite(today_value) && is.finite(prior_mean) &&
-      today_value > prior_mean) {
-      return(sprintf(
-        paste(
-          "%s Dagens HRV ligger",
-          "%+.0f ms över 7d-snittet, men veckolutvecklingen pekar nedåt."
-        ),
-        head, today_value - prior_mean
-      ))
-    }
-    return(head)
-  }
-  NULL
-}
-
-
 # --- Composer ---------------------------------------------------------------
 
 #' Pick at most one insight-context line, by priority
@@ -211,7 +141,6 @@
 #' \enumerate{
 #'   \item Comeback streak (\code{.insight_streak_line}).
 #'   \item ACWR commentary (\code{.insight_acwr_line}).
-#'   \item HRV downtrend (\code{.insight_hrv_trend_line}).
 #' }
 #'
 #' The alcohol line is not among them. It carries an energy figure that
@@ -223,7 +152,6 @@
 #'
 #' @keywords internal
 .insight_context_line <- function(summaries, health_daily, on_date,
-                                  status = NA_character_,
                                   load_flag = FALSE) {
   candidates <- list(
     function() .insight_streak_line(summaries, on_date),
@@ -231,9 +159,6 @@
       .insight_acwr_line(summaries, on_date,
         health_daily = health_daily, load_flag = load_flag
       )
-    },
-    function() {
-      .insight_hrv_trend_line(health_daily, on_date, status = status)
     }
   )
   for (fn in candidates) {
