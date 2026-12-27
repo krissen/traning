@@ -1,0 +1,9 @@
+[Unit]
+Description=Rebuild the dashboard after midnight, when the day-dependent values change
+
+[Timer]
+OnCalendar=*-*-* 00:05:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
