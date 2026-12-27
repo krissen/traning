@@ -235,6 +235,9 @@ function drawSleep(data, range, palette) {
   const days = spanDays(range);
   const rows = records(data.sleep, (d) => inRange(d, range));
   const colours = palette.sleep_stages;
+  // Bars stack by position, not by date: every stage gets every period,
+  // with null where it has no value.
+  const periods = [...new Set(rows.map((r) => period(r.date, days)))];
   const stages = STAGES.map(([field, name]) => {
     const sums = new Map();
     for (const r of rows) {
@@ -247,7 +250,7 @@ function drawSleep(data, range, palette) {
       name,
       type: 'bar',
       stack: 'faser',
-      data: [...sums].map(([key, [sum, n]]) => [key, sum / n]),
+      data: periods.map((key) => [key, sums.has(key) ? sums.get(key)[0] / sums.get(key)[1] : null]),
       itemStyle: { color: colours[field], opacity: 0.75 },
     };
   });

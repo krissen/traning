@@ -296,7 +296,12 @@ def check_health(got, expected):
     ok["sleep"] = (
         near(got["sleep"]["rows"], rows_of(expected["sleep"]), 0.00501)
         and all(
-            near(chart.get(n, []), pairs_of(expected["sleep_bars"][f"sleep_{k}"]), 1e-3)
+            near(
+                # A stage holds null for a period it has no value in.
+                [p for p in chart.get(n, []) if p[1] is not None],
+                pairs_of(expected["sleep_bars"][f"sleep_{k}"]),
+                1e-3,
+            )
             for n, k in names.items()
         )
         and same_curve(chart.get("Total sömn"), expected["sleep_curve"])
