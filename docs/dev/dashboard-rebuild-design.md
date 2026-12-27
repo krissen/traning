@@ -226,6 +226,8 @@ Slices 1 to 5 are built. Measured on the laptop with slice 2: `--dashboard` take
 
 Slice 5, measured on the laptop: `--dashboard` takes about 12 s in R for all built tabs (14 s wall clock), of which the sport files are about half and the profile files a third; the server limit is a minute and is not measured yet. If it is too slow there, the sports can be built in parallel. The data is 8.8 MB; a tab change fetches at most 278 kB gzip (`sport/all.json`), and `profile/running.json` is 101 kB. A first visit is 455 kB on the wire, of which ECharts is 369 kB. Utveckling is drawn in 0.19 s and Löpprofil in 0.16 s, against 1.3 to 1.7 s and 1.7 to 2.0 s in Shiny.
 
+Slices 3 and 4, measured on the laptop while other jobs loaded it heavily (load average 130 to 300 on 8 cores), so compare the columns, not the seconds with those above: Hälsa is drawn in 0.37 s and Prestation in 0.20 s for 12 months (0.96 and 0.52 s for "all"), against 3.6 and 2.7 s in Shiny. `health.json` is 216 kB and `perf/running.json` 89 kB gzip. `--dashboard` took 58 s with warm caches and 62 s when the decoupling caches were built, of which Hälsa is about 5 s and Prestation 14 s; the server limit of a minute has not been measured there and may not hold.
+
 ### Differences from Shiny
 
 - The PMC chart takes its TSB bands and their names from `.tsb_band()`, as the KPI card and the notifications do: four bands, against the five zones and other names of `fetch.plot.pmc`.
