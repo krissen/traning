@@ -1120,15 +1120,12 @@ test_that("dedup_summaries repairs a skewed myruns before removing rows", {
   )
   paths <- .matrix_cache(tmp, summaries, list(NULL, "run-y"))
 
-  # Two messages, in order: my_dbs_load() reports the skew it refuses to
-  # repair, then .align_myruns() repairs it.
   msgs <- testthat::capture_messages(
     dedup_summaries(paths$summaries, paths$myruns,
       dry_run = FALSE,
       verbose = FALSE
     )
   )
-  expect_match(paste(msgs, collapse = "\n"), "olika längd")
   expect_match(paste(msgs, collapse = "\n"), "ur synk")
 
   after <- my_dbs_load(paths$summaries, paths$myruns)

@@ -71,49 +71,14 @@
   paste(col("sessionStart"), col("source"), sep = "\u001f")
 }
 
-#' Bring `myruns` back to the same length as `summaries`
-#'
-#' `myruns` is coupled to `summaries` by position only, and caches
-#' written before that coupling was enforced can be off by a handful of
-#' entries. Pad with `NULL` placeholders (or drop unreachable trailing
-#' entries) rather than letting the mismatch propagate silently.
-#'
-#' @param summaries Summaries data frame.
-#' @param myruns List of trackeR run objects.
-#' @param quiet Logical. Suppress the message describing the repair.
-#' @return List with `summaries` (unchanged) and a length-corrected `myruns`.
-#' @keywords internal
-.align_myruns <- function(summaries, myruns, quiet = FALSE) {
-  n <- nrow(summaries)
-  if (is.null(myruns)) myruns <- list()
-  if (length(myruns) == n) {
-    return(list(summaries = summaries, myruns = myruns))
-  }
-
-  # An entirely empty myruns is the documented "summaries-only cache"
-  # shape, not corruption — pad it without the alarm. A *partial*
-  # mismatch is the signal worth surfacing.
-  if (!quiet && length(myruns) > 0) {
-    message(
-      "myruns/summaries ur synk: ", length(myruns), " run-objekt mot ",
-      n, " rader — justerar längden."
-    )
-  }
-  if (length(myruns) < n) {
-    myruns <- c(myruns, vector("list", n - length(myruns)))
-  } else {
-    # Entries past the last summaries row are unreachable by any caller.
-    myruns <- myruns[seq_len(n)]
-  }
-  list(summaries = summaries, myruns = myruns)
-}
-
 #' Save summaries and myruns to RData files
 #'
 #' `summaries` is sorted by `sessionStart` and deduplicated per source
 #' before writing. `myruns` is reordered and subset by the *same*
 #' permutation: the two objects are coupled by position, so sorting one
 #' without the other silently pairs every row with the wrong trackeR run.
+#' Recordings that already sit on the wrong row when they arrive are moved
+#' to the right one first, see `.align_myruns()`.
 #'
 #' @param db_summaries Path to summaries.RData
 #' @param db_myruns Path to myruns.RData
@@ -256,17 +221,11 @@ my_dbs_load <- function(db_summaries, db_myruns, load_myruns = TRUE) {
   # site guarding its own columns.
   summaries <- .normalize_summaries_types(summaries)
 
-  # Report — but don't repair — a positional mismatch between the two
-  # caches. Repairing here would silently rewrite what the caller sees
-  # without writing it back; my_dbs_save() does the actual alignment.
-  if (load_myruns && is.data.frame(summaries) && length(myruns) > 0 &&
-    length(myruns) != nrow(summaries)) {
-    message(
-      "Varning: myruns (", length(myruns), ") och summaries (",
-      nrow(summaries), ") har olika längd — ",
-      "positionskopplingen är ur synk. ",
-      "Nästa my_dbs_save() justerar längden."
-    )
+  # Every consumer indexes myruns by row, so a recording on the wrong row
+  # is corrected before anyone sees it. The files stay as they are until
+  # the next my_dbs_save(), or until scripts/myruns_pairing.R --apply.
+  if (is.data.frame(summaries) && length(myruns) > 0) {
+    myruns <- .align_myruns(summaries, myruns)$myruns
   }
 
   my_templist <- list()
@@ -512,6 +471,8 @@ get_new_workouts <- function(files, summaries, myruns, verbose = FALSE,
     # any loop counter: files are skipped without touching summaries, so
     # the two drift apart and indexing by the counter silently paired a
     # row with the wrong trackeR object.
+    # A file with two sessions gives two rows and one recording;
+    # .align_myruns() splits it on save.
     myruns[[nrow(summaries)]] <<- parsed
     existing_basenames <<- c(existing_basenames, basename(thefile))
     existing_starts <<- c(existing_starts, ss)
