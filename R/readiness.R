@@ -229,7 +229,8 @@ compute_readiness <- function(health_daily, summaries,
     )
 
   # 5. RHR baseline (30-day rolling from physiology module), from the same
-  # series the daily value comes from, and only for days that have one to compare with the baseline.
+  # series the daily value comes from, and only for days that have a value
+  # to compare with it.
   rhr_baseline <- rep(NA_real_, nrow(spine))
   measured <- !is.na(spine$resting_heart_rate)
   rhr_baseline[measured] <- get_hr_rest(
