@@ -488,7 +488,9 @@ device_changes <- function(log, platform = NULL, after = NULL, before = NULL) {
       # The host plot's aesthetics name columns the device log does not have.
       inherit.aes = FALSE,
       angle = 90, hjust = 1.1, vjust = -0.3, size = 2.6,
-      colour = traning_palette$secondary
+      colour = traning_palette$secondary,
+      # The plot's own aesthetics name columns `changes` does not have.
+      inherit.aes = FALSE
     )
   )
 

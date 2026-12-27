@@ -513,6 +513,35 @@ test_that("fetch.plot.resting_hr is unchanged when there is no device log at all
   })
 })
 
+test_that("the health plots still build when the log has a change in range", {
+  # A plot's global aesthetics must not reach the device layers, which
+  # only show up as an error when the plot is built.
+  dates <- seq(as.Date("2025-06-01"), as.Date("2026-01-01"), by = "day")
+  hd <- do.call(rbind, lapply(
+    c(
+      "resting_heart_rate", "heart_rate_variability", "vo2_max",
+      "sleep_totalSleep", "sleep_deep"
+    ),
+    function(m) tibble::tibble(date = dates, metric = m, value = 6 + seq_along(dates) %% 3)
+  ))
+  td <- traning_data(
+    summaries = tibble::tibble(sessionStart = as.POSIXct(character())),
+    health_daily = hd
+  )
+  path <- .write_devices_csv(
+    "2025-09-01,apple_watch,Ultra 2,watchOS 26.6,exact,manual,Ny klocka"
+  )
+
+  withr::with_envvar(c(TRANING_DATA = dirname(dirname(path))), {
+    for (plot in list(
+      fetch.plot.resting_hr, fetch.plot.hrv, fetch.plot.sleep,
+      fetch.plot.vo2max
+    )) {
+      expect_no_error(suppressMessages(ggplot2::ggplot_build(plot(td))))
+    }
+  })
+})
+
 .make_ef_summaries <- function(n = 40) {
   dates <- seq(Sys.Date() - 2 * n, Sys.Date() - 1, by = 2)[1:n]
   tibble::tibble(
