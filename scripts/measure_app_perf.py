@@ -135,7 +135,7 @@ APPS = {
         "ready": "#overview-vb_readiness",
         "preset": "v => { const e = document.getElementById('preset'); e.value = v;"
         " e.dispatchEvent(new Event('change')) }",
-        "tabs": ["training", "progress", "profile"],
+        "tabs": ["training", "progress", "health", "performance", "profile"],
         "tab_link": '#tabs a[data-tab="{}"]',
     },
 }
