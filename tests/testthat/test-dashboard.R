@@ -240,24 +240,25 @@ test_that("Hälsa states the verdict in the words of the notification", {
   expect_equal(length(out$readiness$date), length(out$readiness$score))
 })
 
-test_that("the ACWR bands of the chart are those of the notification line", {
+test_that("the ACWR notification line follows .ACWR_BANDS", {
   today <- Sys.Date()
+  bands <- .ACWR_BANDS
+  bands[[1]]$high <- 0.5
+  bands[[3]] <- list(low = 1.1, high = 1.2, label = "ord tre")
+  bands[[4]] <- list(low = 1.2, high = 10, label = "ord fyra")
   line <- function(ratio) {
     testthat::local_mocked_bindings(
+      .ACWR_BANDS = bands,
       compute_acwr = function(...) data.frame(date = today, acwr = ratio)
     )
     .insight_acwr_line(data.frame(x = 1), today)
   }
-  words <- function(ratio) gsub("^.*snittet(, )?|\\.$", "", line(ratio))
-  high <- .ACWR_BANDS[[3]]
-  top <- .ACWR_BANDS[[4]]
-  expect_equal(words(high$low + 0.01), high$label)
-  expect_equal(words(top$low + 0.01), top$label)
-  expect_equal(words(top$low), high$label)
-  expect_null(line(high$low))
+  expect_match(line(1.15), "snittet, ord tre\\.$")
+  expect_match(line(1.25), "snittet, ord fyra\\.$")
+  expect_null(line(1.1))
+  expect_null(line(0.6))
   # Below the lower limit the line states the figure without a word.
-  expect_equal(words(.ACWR_BANDS[[1]]$high - 0.01), "")
-  expect_null(line(.ACWR_BANDS[[1]]$high))
+  expect_match(line(0.4), "snittet\\.$")
 })
 
 test_that("build_dashboard reads everything from data_dir", {

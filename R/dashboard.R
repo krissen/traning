@@ -237,8 +237,8 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
   )
 }
 
-# The limits and words of the ACWR line in the notifications
-# (.insight_acwr_line, which holds them as literals; a test keeps the two equal).
+# The limits and words of ACWR, for the chart and the line in the
+# notifications (.insight_acwr_line).
 .ACWR_BANDS <- list(
   list(low = 0, high = 0.8, label = "mindre än vanligt"),
   list(low = 0.8, high = 1.3, label = "som vanligt"),

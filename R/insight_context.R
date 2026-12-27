@@ -113,16 +113,20 @@
 
   # Facts only, no recovery claim or instruction: the line is appended
   # whatever today's verdict is (docs/dev/notify-stance.md).
-  note <- if (acwr < 0.8) {
+  # Limits and words are those of the dashboard chart (.ACWR_BANDS).
+  low <- .ACWR_BANDS[[1]]
+  high <- .ACWR_BANDS[[3]]
+  top <- .ACWR_BANDS[[4]]
+  note <- if (acwr < low$high) {
     # A flagged "hög akut volym" yesterday would read as the opposite.
     if (load_flag) {
       return(NULL)
     }
     ""
-  } else if (acwr > 1.5) {
-    ", klart mer än vanligt"
-  } else if (acwr > 1.3) {
-    ", mer än vanligt"
+  } else if (acwr > top$low) {
+    paste0(", ", top$label)
+  } else if (acwr > high$low) {
+    paste0(", ", high$label)
   } else {
     return(NULL)
   }
