@@ -12,5 +12,9 @@
     "mindful_minutes",
     "time_in_daylight",
     "alcohol_consumption"
-  ]
+  ],
+  "hrv_metrics": {
+    "RMSSD": "heart_rate_variability_rmssd",
+    "SDNN": "heart_rate_variability"
+  }
 }

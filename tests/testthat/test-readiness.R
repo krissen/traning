@@ -33,9 +33,10 @@ test_that(".piecewise_score handles multi-segment breakpoints", {
 
 test_that(".score_hrv maps z-scores correctly", {
   expect_equal(traning:::.score_hrv(0), 75)
-  expect_equal(traning:::.score_hrv(-2), 0)
-  expect_equal(traning:::.score_hrv(1), 100)
-  expect_equal(traning:::.score_hrv(-1), 50)
+  # In SD from the baseline; the normal zone is half an SD each way.
+  expect_equal(traning:::.score_hrv(-1), 0)
+  expect_equal(traning:::.score_hrv(0.5), 100)
+  expect_equal(traning:::.score_hrv(-0.5), 50)
 })
 
 test_that(".score_sleep maps hours correctly", {
@@ -174,7 +175,8 @@ test_that("compute_readiness returns expected columns", {
 
   expected_cols <- c(
     "date", "readiness_score", "readiness_status",
-    "ln_rmssd", "hrv_z", "hrv_score", "hrv_flag",
+    "hrv_measure", "hrv_ms", "hrv_7d", "hrv_low", "hrv_high", "hrv_z",
+    "hrv_score", "hrv_flag",
     "resting_hr", "rhr_deviation", "rhr_score", "rhr_flag",
     "sleep_total", "sleep_score", "sleep_flag",
     "daily_trimp", "atl", "ctl", "tsb", "trimp_score",

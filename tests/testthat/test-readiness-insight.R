@@ -666,10 +666,18 @@ test_that(".render_component load: unflagged day keeps the TSB reading", {
   expect_match(out, "belastning \\(TSB \\+9,4\\)")
 })
 
-test_that(".render_component hrv: includes the 7d SD", {
-  comp <- list(value = 84, delta = 14, flag = FALSE, score = 90, sd = 12)
+test_that(".render_component hrv: shows the week against the normal zone", {
+  comp <- list(
+    value = 40, delta = -9, flag = TRUE, score = 30,
+    week = 45.2, low = 47.1, high = 61.8
+  )
+  zone <- "\\(40 ms i natt, 7d-snitt 45, normalt 47\u201362\\)"
+  out <- traning:::.render_component("hrv", comp, kind = "neg")
+  expect_match(out, paste0("^svag HRV ", zone))
 
-  out <- traning:::.render_component("hrv", comp, kind = "pos")
-
-  expect_match(out, "SD \u00b112 ms")
+  # Good, but still inside the normal zone, is not "stark".
+  comp$week <- 60
+  expect_match(traning:::.render_component("hrv", comp, kind = "pos"), "^HRV ")
+  comp$week <- 65
+  expect_match(traning:::.render_component("hrv", comp, kind = "pos"), "^stark")
 })

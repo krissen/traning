@@ -164,21 +164,6 @@ test_that("read_health_export filters Connect and aggregates raw data", {
   expect_equal(result$source, "kankad")
 })
 
-test_that("get_readiness adds ln_rmssd column", {
-  df <- tibble::tibble(
-    date = as.Date(rep("2026-01-05", 3)),
-    metric = c(
-      "resting_heart_rate", "heart_rate_variability",
-      "sleep_totalSleep"
-    ),
-    value = c(52, 60, 7.5),
-    source = rep("AW", 3)
-  )
-  result <- get_readiness(df)
-  expect_true("ln_rmssd" %in% names(result))
-  expect_equal(result$ln_rmssd, log(60), tolerance = 1e-6)
-})
-
 # --- Manifest tests ---
 
 test_that(".filter_changed_files detects new files", {

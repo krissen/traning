@@ -2133,6 +2133,7 @@ compute_race_readiness <- function(data, target_date,
 
   # Health components
   if (!is.null(health_daily) && nrow(health_daily) > 0L) {
+    health_daily <- .with_one_hrv(health_daily)
     .stability_component <- function(metric_name, good, bad,
                                      direction = "higher-is-better") {
       hd <- health_daily[health_daily$metric == metric_name, , drop = FALSE]
@@ -2158,7 +2159,7 @@ compute_race_readiness <- function(data, target_date,
         baseline_days = length(last28)
       )
     }
-    hrv <- .stability_component("heart_rate_variability",
+    hrv <- .stability_component("hrv",
       good = 0.5, bad = 3,
       direction = "higher-is-better"
     )

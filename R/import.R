@@ -25,6 +25,7 @@
   # via `%in% .sum_metrics`.
   taxonomy <- .load_metric_taxonomy()
   .sum_metrics <<- taxonomy$sum_metrics
+  .hrv_metrics <<- unlist(taxonomy$hrv_metrics)
 }
 
 # Copy the non-structural attributes of `old` onto `new`. Base

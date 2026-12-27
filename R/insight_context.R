@@ -141,9 +141,8 @@
   if (is.null(health_daily) || nrow(health_daily) == 0L) {
     return(NULL)
   }
-  hrv <- health_daily[health_daily$metric == "heart_rate_variability", ,
-    drop = FALSE
-  ]
+  hrv <- .with_one_hrv(health_daily, on_date)
+  hrv <- hrv[hrv$metric == "hrv", , drop = FALSE]
   if (nrow(hrv) < min_samples) {
     return(NULL)
   }

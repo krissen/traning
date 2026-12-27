@@ -98,7 +98,10 @@ fetch.plot.resting_hr <- function(data, from = NULL, to = NULL, show_devices = T
 
 # --- HRV trend ---------------------------------------------------------------
 
-#' HRV (Ln RMSSD) trend with 7-day rolling baseline
+#' HRV: each night, the 7-day mean and the normal zone
+#'
+#' SDNN and RMSSD are drawn as two lines that never join. The subtitle names
+#' the measures shown.
 #'
 #' @param data A traning_data bundle (or, via the legacy shim, a bare
 #'   summaries data.frame with \code{health_daily = ...} folded in).
@@ -112,11 +115,7 @@ fetch.plot.resting_hr <- function(data, from = NULL, to = NULL, show_devices = T
 fetch.plot.hrv <- function(data, from = NULL, to = NULL, show_devices = TRUE) {
   td <- .as_traning_data(data)
   health_daily <- td@health_daily
-  hrv <- health_daily |>
-    dplyr::filter(metric == "heart_rate_variability") |>
-    dplyr::arrange(date) |>
-    dplyr::mutate(ln_rmssd = log(value))
-
+  hrv <- .hrv_assessment(health_daily)
   if (!is.null(from)) hrv <- hrv |> dplyr::filter(date >= as.Date(from))
   if (!is.null(to)) hrv <- hrv |> dplyr::filter(date <= as.Date(to))
 
@@ -128,23 +127,17 @@ fetch.plot.hrv <- function(data, from = NULL, to = NULL, show_devices = TRUE) {
   pt_size <- if (span_days <= 30) 2 else 0.8
   pt_alpha <- if (span_days <= 30) 0.5 else 0.2
 
-  # 7-day rolling mean and SD
-  hrv <- hrv |>
-    dplyr::mutate(
-      roll_mean = .rolling_mean(ln_rmssd, 7),
-      roll_sd   = .rolling_sd(ln_rmssd, 7),
-      upper     = roll_mean + roll_sd,
-      lower     = roll_mean - roll_sd
-    )
-
-  p <- ggplot2::ggplot(hrv, ggplot2::aes(x = date)) +
-    ggplot2::geom_ribbon(ggplot2::aes(ymin = lower, ymax = upper),
+  p <- ggplot2::ggplot(
+    hrv, ggplot2::aes(x = date, group = .data$hrv_measure)
+  ) +
+    ggplot2::geom_ribbon(
+      ggplot2::aes(ymin = .data$hrv_low, ymax = .data$hrv_high),
       fill = traning_palette$status[["blue"]], alpha = 0.2, na.rm = TRUE
     ) +
-    ggplot2::geom_point(ggplot2::aes(y = ln_rmssd),
+    ggplot2::geom_point(ggplot2::aes(y = .data$hrv_ms),
       alpha = pt_alpha, size = pt_size, colour = "grey50"
     ) +
-    ggplot2::geom_line(ggplot2::aes(y = roll_mean),
+    ggplot2::geom_line(ggplot2::aes(y = .data$hrv_7d),
       colour = traning_palette$status[["blue"]], linewidth = 0.8, na.rm = TRUE
     )
 
@@ -159,12 +152,22 @@ fetch.plot.hrv <- function(data, from = NULL, to = NULL, show_devices = TRUE) {
   p <- p +
     .adaptive_date_scale(span_days) +
     ggplot2::labs(
-      title = "HRV — Ln(RMSSD) med 7-dagars baseline",
-      x = NULL, y = "Ln(RMSSD)"
+      title = "HRV — nattvärden, 7-dagarssnitt och normalzon",
+      subtitle = .hrv_measures_shown(hrv),
+      x = NULL, y = "ms"
     ) +
     ggplot2::theme_minimal()
 
   p
+}
+
+# "SDNN" or "SDNN till 2026-09-25, RMSSD från 2026-09-26".
+.hrv_measures_shown <- function(hrv) {
+  if (length(unique(hrv$hrv_measure)) < 2) {
+    return(hrv$hrv_measure[1])
+  }
+  start <- min(hrv$date[hrv$hrv_measure == "RMSSD"])
+  paste0("SDNN till ", start - 1, ", RMSSD från ", start)
 }
 
 # --- Sleep trend --------------------------------------------------------------
@@ -556,30 +559,32 @@ fetch.plot.readiness_score <- function(data, hr_max = NULL, hr_rest = NULL,
     theme_panel
 
   # Panel 2: HRV with baseline band
-  r_hrv <- r |> dplyr::filter(!is.na(ln_rmssd))
-  p2 <- ggplot2::ggplot(r_hrv, ggplot2::aes(x = date)) +
+  r_hrv <- r |> dplyr::filter(!is.na(.data$hrv_ms))
+  p2 <- ggplot2::ggplot(
+    r_hrv, ggplot2::aes(x = date, group = .data$hrv_measure)
+  ) +
     ggplot2::geom_ribbon(
-      ggplot2::aes(
-        ymin = ln_rmssd_7d_mean - ln_rmssd_7d_sd,
-        ymax = ln_rmssd_7d_mean + ln_rmssd_7d_sd
-      ),
+      ggplot2::aes(ymin = .data$hrv_low, ymax = .data$hrv_high),
       fill = traning_palette$status[["blue"]], alpha = 0.2, na.rm = TRUE
     ) +
-    ggplot2::geom_point(ggplot2::aes(y = ln_rmssd),
+    ggplot2::geom_point(ggplot2::aes(y = .data$hrv_ms),
       alpha = if (span_days <= 30) 0.5 else 0.3,
       size = if (span_days <= 30) 2 else 0.8,
       colour = "grey50"
     ) +
-    ggplot2::geom_line(ggplot2::aes(y = ln_rmssd_7d_mean),
+    ggplot2::geom_line(ggplot2::aes(y = .data$hrv_7d),
       colour = traning_palette$status[["blue"]], linewidth = 0.7, na.rm = TRUE
     ) +
     ggplot2::geom_point(
       data = r_hrv |> dplyr::filter(hrv_flag),
-      ggplot2::aes(y = ln_rmssd), colour = traning_palette$status[["red"]],
+      ggplot2::aes(y = .data$hrv_7d), colour = traning_palette$status[["red"]],
       shape = 17, size = 2
     ) +
     date_scale +
-    ggplot2::labs(title = "HRV — Ln(RMSSD)", y = "Ln(RMSSD)") +
+    ggplot2::labs(
+      title = paste0("HRV — ", if (nrow(r_hrv) > 0) .hrv_measures_shown(r_hrv)),
+      y = "ms"
+    ) +
     theme_panel
 
   # Panel 3: Sleep
