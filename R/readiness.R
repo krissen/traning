@@ -199,17 +199,18 @@ compute_readiness <- function(health_daily, summaries,
   spine <- tibble::tibble(date = all_dates)
 
   # Join health
+  components <- c(
+    "resting_heart_rate", "heart_rate_variability", "ln_rmssd",
+    "sleep_totalSleep", "sleep_deep", "sleep_rem"
+  )
   health_cols <- health |>
     dplyr::select(
       date,
-      dplyr::any_of(c(
-        "resting_heart_rate", "heart_rate_variability",
-        "ln_rmssd", "sleep_totalSleep",
-        "sleep_deep", "sleep_rem",
-        "apple_sleeping_wrist_temperature"
-      ))
+      dplyr::any_of(c(components, "apple_sleeping_wrist_temperature"))
     )
   spine <- spine |> dplyr::left_join(health_cols, by = "date")
+  # A metric that was never measured is a missing component, not an error.
+  spine[setdiff(components, names(spine))] <- NA_real_
 
   # Join PMC
   pmc_cols <- pmc |>

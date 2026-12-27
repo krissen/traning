@@ -245,3 +245,21 @@ test_that("compute_readiness(pmc=) returns identical results to the default path
   r_injected <- suppressWarnings(compute_readiness(hd, s, pmc = pmc))
   expect_identical(r_default, r_injected)
 })
+
+test_that("compute_readiness scores the rest when a metric was never measured", {
+  days <- seq(as.Date("2026-04-01"), as.Date("2026-04-20"), by = "day")
+  hd <- tibble::tibble(
+    date = rep(days, 2),
+    metric = rep(c("resting_heart_rate", "heart_rate_variability"), each = 20),
+    value = c(50 + seq_len(20) %% 3, 60 + seq_len(20) %% 7), source = "test"
+  )
+  s <- tibble::tibble(
+    sessionStart = as.POSIXct("2026-04-10 08:00:00", tz = "UTC"),
+    sport = "running", distance = 8000, avgHeartRateMoving = 145,
+    durationMoving = as.difftime(48, units = "mins")
+  )
+  r <- compute_readiness(hd, s, before = as.Date("2026-04-20"))
+  last <- r[r$date == as.Date("2026-04-20"), ]
+  expect_true(is.na(last$sleep_score))
+  expect_false(is.na(last$readiness_score))
+})
