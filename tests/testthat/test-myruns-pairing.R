@@ -130,3 +130,17 @@ test_that("a file with two sessions gives each row its own recording", {
   expect_equal(.starts_of(res$myruns), as.numeric(summaries$sessionStart))
   expect_silent(.align_myruns(summaries, res$myruns))
 })
+
+test_that("load_myruns pairs the list with the table it is given", {
+  dir <- withr::local_tempdir()
+  dir.create(file.path(dir, "cache"))
+  .drifted_cache(file.path(dir, "cache"))
+
+  # A session table loaded before the last import has fewer rows.
+  older <- .rows(.day(c(1, 10, 30)))
+  myruns <- suppressMessages(load_myruns(dir, summaries = older))
+  expect_equal(.starts_of(myruns), as.numeric(older$sessionStart))
+
+  on_disk <- suppressMessages(load_myruns(dir))
+  expect_length(on_disk, 7)
+})

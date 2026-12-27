@@ -189,8 +189,18 @@ health_cache_path <- traning:::.hae_cache_path()
   .memo("summaries", .mtime_num(db_summaries), .load_summaries_only)
 }
 
-.get_myruns <- function() {
-  .memo("myruns", .mtime_num(db_myruns), .load_myruns_only)
+# Every consumer indexes myruns by summaries row, so a recording on the
+# wrong row is corrected here, as my_dbs_load() does. The result depends on
+# both files.
+.get_myruns <- function(summaries) {
+  key <- list(.mtime_num(db_myruns), .mtime_num(db_summaries))
+  .memo("myruns", key, function() {
+    myruns <- .load_myruns_only()
+    if (length(myruns) == 0) {
+      return(myruns)
+    }
+    traning:::.align_myruns(summaries, myruns)$myruns
+  })
 }
 
 # Garmin-augmented summaries. Depends on the raw summaries mtime AND the
@@ -278,7 +288,7 @@ build_bundle <- function(func_name, func_args) {
     summaries <- .get_summaries()
   }
   if (needs("m")) {
-    myruns <- .get_myruns()
+    myruns <- .get_myruns(summaries)
   }
 
   if (needs("g") && dir.exists(gc_json_dir)) {
