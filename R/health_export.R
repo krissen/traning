@@ -556,28 +556,29 @@
       )
     )
 
-  # Sleep times: earliest start, latest end per night
-  sleep_times <- df |>
-    dplyr::filter(metric_suffix != "inBed") |>
-    dplyr::group_by(date) |>
-    dplyr::summarise(
-      sleepStart = min(start_ts),
-      sleepEnd = max(end_ts),
-      .groups = "drop"
-    )
-
-  bed_times <- df |>
-    dplyr::filter(metric_suffix == "inBed") |>
-    dplyr::group_by(date) |>
-    dplyr::summarise(
-      inBedStart = min(start_ts),
-      inBedEnd = max(end_ts),
-      .groups = "drop"
-    )
-
-  daily <- daily |>
-    dplyr::left_join(sleep_times, by = "date") |>
-    dplyr::left_join(bed_times, by = "date")
+  # Sleep times: earliest start, latest end per night, asleep and in bed
+  # apart. A kind with no segments gets no columns: min() of nothing warns.
+  in_bed <- df$metric_suffix == "inBed"
+  if (any(!in_bed)) {
+    sleep_times <- df[!in_bed, ] |>
+      dplyr::group_by(date) |>
+      dplyr::summarise(
+        sleepStart = min(start_ts),
+        sleepEnd = max(end_ts),
+        .groups = "drop"
+      )
+    daily <- dplyr::left_join(daily, sleep_times, by = "date")
+  }
+  if (any(in_bed)) {
+    bed_times <- df[in_bed, ] |>
+      dplyr::group_by(date) |>
+      dplyr::summarise(
+        inBedStart = min(start_ts),
+        inBedEnd = max(end_ts),
+        .groups = "drop"
+      )
+    daily <- dplyr::left_join(daily, bed_times, by = "date")
+  }
 
   # Pivot back to long format matching .parse_sleep_aggregated output
   numeric_cols <- intersect(
