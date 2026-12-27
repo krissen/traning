@@ -1,14 +1,17 @@
 #!/usr/bin/env Rscript
-# Compare ways of reducing a day's HRV measurements to one value, and what
-# each would do to the readiness colour.
+# Measure the HRV series: how many measurements each night has, what to do on
+# a night without sleep data, how much the values vary, how long the baseline
+# has to be, and what other definitions of the day's value would do to the
+# readiness colour.
 #
 #   Rscript scripts/analysis/hrv_definitions.R [--days=365] [--csv=FILE]
 #
 # Reads $TRANING_DATA (canonical HRV files, sleep windows and training load)
-# and writes nothing there. "lagrat" is the value in health_daily.RData. The
-# other definitions are computed from the files: the day's mean and median,
-# and the mean and median of the measurements inside the sleep window (which
-# may start the evening before). The period ends at the newest HRV file.
+# and writes nothing there. RMSSD is measured from its first day, SDNN over
+# the year before. "vaken_pct" is the share of measurements a clock window
+# would take in outside the recorded sleep. "slump_pct" is how often a week
+# falls below the normal zone when nothing has changed (the nights shuffled).
+# The last table compares with the night mean that is stored, over --days.
 # --csv writes one row per day with every value, score and colour.
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -24,169 +27,209 @@ pkgload::load_all(file.path(dirname(normalizePath(script)), "..", ".."),
   quiet = TRUE
 )
 
-files <- list.files(
-  file.path(.hae_dir(), "canonical", "heart_rate_variability"),
-  pattern = "^\\d{4}-\\d{2}-\\d{2}\\.json$", full.names = TRUE
-)
-file_dates <- as.Date(sub("\\.json$", "", basename(files)))
-to <- max(file_dates)
-from <- to - n_days + 1
-# A month more than the period, so that the rolling baselines are filled.
-files <- files[file_dates >= from - 31]
-
-# Early 2026 the export put the day's mean first, as a sample at 00:00:00.
-# It is not a measurement and is told apart by its value.
-read_samples <- function(path) {
-  s <- jsonlite::fromJSON(path, simplifyVector = FALSE)$samples
-  d <- tibble::tibble(
-    at = as.POSIXct(substr(.pluck(s, "date"), 1, 19), tz = "UTC"),
-    ms = as.numeric(.pluck(s, "qty"))
-  )
-  midnight <- format(d$at, "%H:%M:%S") == "00:00:00"
-  if (sum(midnight) == 1 && !all(midnight)) {
-    is_mean <- abs(d$ms[midnight] - mean(d$ms[!midnight])) < 0.5
-    if (is_mean) d <- d[!midnight, ]
-    d$had_mean <- is_mean
-  } else {
-    d$had_mean <- FALSE
-  }
-  d
-}
-.pluck <- function(samples, field) {
-  vapply(samples, function(s) as.character(s[[field]]), character(1))
-}
-
-samples <- dplyr::bind_rows(lapply(files, read_samples))
-samples$day <- as.Date(samples$at)
 health <- load_health_data()
+windows <- .sleep_windows(health)
+set.seed(1)
+switch_date <- as.Date("2026-09-26") # first day with RMSSD
 
-window <- health[
-  health$metric %in% c("sleep_sleepStart", "sleep_sleepEnd"),
-  c("date", "metric", "value")
-] |>
-  tidyr::pivot_wider(names_from = "metric", values_from = "value")
-midnight <- as.POSIXct(paste(window$date, "00:00:00"), tz = "UTC")
-# Hours after 18 belong to the evening before the date of the night.
-start_h <- window$sleep_sleepStart - ifelse(window$sleep_sleepStart >= 18, 24, 0)
-window$from <- midnight + start_h * 3600
-window$to <- midnight + window$sleep_sleepEnd * 3600
-night <- dplyr::inner_join(
-  samples, window[, c("date", "from", "to")],
-  by = dplyr::join_by(dplyr::between("at", "from", "to"))
-)
+# --- Night window: how many measurements, and what to do without sleep data ---
 
-per_day <- samples |>
-  dplyr::summarise(
-    n = dplyr::n(), had_mean = any(.data$had_mean),
-    dygnsmedel = mean(.data$ms), dygnsmedian = stats::median(.data$ms),
-    morgonmedel = mean(.data$ms[as.integer(format(.data$at, "%H")) < 7]),
-    .by = "day"
-  ) |>
-  dplyr::rename(date = "day")
-per_night <- night |>
-  dplyr::summarise(
-    n_natt = dplyr::n(),
-    nattmedel = mean(.data$ms), nattmedian = stats::median(.data$ms),
-    .by = "date"
+# Clock window on every morning in `dates`, "HH" to "HH".
+fixed_window <- function(dates, from_h, to_h) {
+  tibble::tibble(
+    date = dates, from = .clock_time(dates, from_h), to = .clock_time(dates, to_h)
   )
-stored <- health[
-  health$metric == "heart_rate_variability", c("date", "value")
-]
-names(stored)[2] <- "lagrat"
-values <- stored |>
-  dplyr::inner_join(per_day, by = "date") |>
-  dplyr::left_join(per_night, by = "date")
+}
+# The median window of the 28 days before, in hours from midnight.
+usual_window <- function(dates) {
+  at <- function(x, d) {
+    as.numeric(difftime(x, .clock_time(d, 0), units = "hours"))
+  }
+  from_h <- at(windows$from, windows$date)
+  to_h <- at(windows$to, windows$date)
+  rows <- lapply(dates, function(d) {
+    near <- windows$date < d & windows$date >= d - 28
+    start <- stats::median(from_h[near])
+    if (sum(near) < 7) {
+      return(NULL)
+    }
+    tibble::tibble(
+      date = d,
+      from = .clock_time(d - (start < 0), start %% 24),
+      to = .clock_time(d, stats::median(to_h[near]))
+    )
+  })
+  dplyr::bind_rows(rows)
+}
+
+in_window <- function(samples, w) {
+  dplyr::inner_join(samples, w,
+    by = dplyr::join_by(dplyr::between("at", "from", "to"))
+  )
+}
+
+nights_table <- function(samples, from, to) {
+  dates <- seq(from, to, by = "day")
+  known <- windows[windows$date %in% dates, ]
+  lost <- as.Date(setdiff(dates, known$date))
+  rules <- list(
+    "bara somnfil" = NULL, "00-06" = fixed_window(dates, 0, 6),
+    "01-05" = fixed_window(dates, 1, 5), "egen vana 28 d" = usual_window(dates)
+  )
+  dplyr::bind_rows(lapply(names(rules), function(rule) {
+    r <- rules[[rule]]
+    extra <- if (is.null(r)) known[0, ] else r[r$date %in% lost, ]
+    got <- in_window(samples, dplyr::bind_rows(known, extra))
+    # Awake: what the rule would take in outside the sleep on known nights.
+    leak <- NA_real_
+    if (!is.null(r)) {
+      tried <- in_window(samples, r[r$date %in% known$date, ])
+      asleep <- dplyr::semi_join(tried, in_window(samples, known), by = "at")
+      leak <- 1 - nrow(asleep) / nrow(tried)
+    }
+    data.frame(
+      utan_somndata = rule, dygn = length(dates),
+      med_natt = dplyr::n_distinct(got$date), vaken_pct = round(100 * leak, 1)
+    )
+  }))
+}
+
+baseline_table <- function(ln, draws = 4000) {
+  below <- function(n) {
+    mean(replicate(draws, {
+      x <- sample(ln, n + 7, replace = n + 7 > length(ln))
+      base <- x[seq_len(n)]
+      (mean(x[-seq_len(n)]) - mean(base)) / stats::sd(base) < -.hrv_zone_sd
+    }))
+  }
+  n <- c(7, 10, 14, 21, 28, 42, 60)
+  data.frame(
+    natter_i_basen = n, slump_pct = round(100 * vapply(n, below, numeric(1)), 1)
+  )
+}
+
+sd_step <- function(date, x) {
+  o <- order(date)
+  step <- as.numeric(diff(date[o])) == 1
+  stats::sd(diff(x[o])[step], na.rm = TRUE)
+}
+
+# The day's value under each definition, in ms.
+other_definitions <- function(s, measure) {
+  asleep <- in_window(s, windows) |>
+    dplyr::summarise(nattmedian = stats::median(.data$ms), .by = "date")
+  s |>
+    dplyr::summarise(
+      forsta = .data$ms[which.min(.data$at)], dygnsmedel = mean(.data$ms),
+      dygnsmedian = stats::median(.data$ms), .by = "day"
+    ) |>
+    dplyr::left_join(asleep, by = c(day = "date")) |>
+    dplyr::mutate(metric = .hrv_metrics[[measure]])
+}
+
+values <- NULL
+for (measure in names(.hrv_metrics)) {
+  s <- .read_hrv_samples(
+    file.path(.hae_dir(), "canonical", .hrv_metrics[[measure]])
+  )
+  s$day <- as.Date(format(s$at, "%Y-%m-%d"))
+  values <- dplyr::bind_rows(values, other_definitions(s, measure))
+  if (measure == "RMSSD") {
+    period <- c(switch_date, max(s$day))
+  } else {
+    period <- switch_date - c(365, 1)
+  }
+  dates <- seq(period[1], period[2], by = "day")
+  s <- s[s$day >= period[1] - 1 & s$day <= period[2], ]
+  cat(sprintf(
+    "== %s %s till %s: %d dygn, %d med matning ==\n", measure, period[1],
+    period[2], length(dates), sum(dates %in% s$day)
+  ))
+  night <- in_window(s, windows[windows$date %in% dates, ]) |>
+    dplyr::summarise(n = dplyr::n(), ln = mean(log(.data$ms)), .by = "date")
+  day <- s[s$day %in% dates, ] |>
+    dplyr::summarise(
+      n_dygn = dplyr::n(), ln_dygn = mean(log(.data$ms)),
+      ln_forsta = log(.data$ms[which.min(.data$at)]), .by = "day"
+    )
+  both <- dplyr::inner_join(night, day, by = c(date = "day"))
+  q <- stats::quantile(night$n, c(0, 0.1, 0.5, 0.9, 1))
+  cat(sprintf(
+    "Matningar i somnfonstret: min %g, p10 %g, median %g, p90 %g, max %g\n",
+    q[1], q[2], q[3], q[4], q[5]
+  ))
+  cat(sprintf(
+    "Natter med 1 matning: %d, under 3: %d. Median per dygn: %g\n",
+    sum(night$n == 1), sum(night$n < 3), stats::median(day$n_dygn)
+  ))
+  cat(sprintf(
+    "Nattmedel (ln) %.2f = %.1f ms, dygnsmedel %.2f = %.1f ms, korr %.2f\n",
+    mean(both$ln), exp(mean(both$ln)), mean(both$ln_dygn),
+    exp(mean(both$ln_dygn)), stats::cor(both$ln, both$ln_dygn)
+  ))
+  cat(sprintf(
+    paste0(
+      "SD mellan dygn / fran dag till dag (ln): natt %.3f / %.3f, ",
+      "dygn %.3f / %.3f, forsta %.3f / %.3f\n\n"
+    ),
+    stats::sd(night$ln), sd_step(night$date, night$ln),
+    stats::sd(day$ln_dygn), sd_step(day$day, day$ln_dygn),
+    stats::sd(day$ln_forsta), sd_step(day$day, day$ln_forsta)
+  ))
+  print(nights_table(s, period[1], period[2]), row.names = FALSE)
+  cat("\n")
+  print(baseline_table(night$ln), row.names = FALSE)
+  cat("\n")
+}
 
 definitions <- c(
-  "lagrat", "dygnsmedel", "dygnsmedian", "nattmedel", "nattmedian"
+  "nattmedel", "nattmedian", "dygnsmedel", "dygnsmedian", "forsta"
 )
 summaries <- my_dbs_load(
   file.path(Sys.getenv("TRANING_DATA"), "cache", "summaries.RData"), "",
   load_myruns = FALSE
 )$summaries
 pmc <- compute_pmc(summaries, health_daily = health)
+to <- max(health$date[health$metric %in% .hrv_metrics])
+from <- to - n_days + 1
 
 readiness <- function(definition) {
-  with_values <- health |>
-    dplyr::left_join(
-      dplyr::select(values, "date", new = dplyr::all_of(definition)),
-      by = "date"
-    ) |>
-    dplyr::filter(
-      .data$metric != "heart_rate_variability" | .data$date >= from - 31
-    ) |>
-    dplyr::mutate(value = ifelse(
-      .data$metric == "heart_rate_variability", .data$new, .data$value
-    )) |>
-    dplyr::filter(!is.na(.data$value)) |>
-    dplyr::select(-"new")
-  r <- compute_readiness(with_values, summaries, pmc = pmc)
-  r[r$date >= from & r$date <= to, ]
+  h <- health
+  if (definition != "nattmedel") {
+    h <- dplyr::bind_rows(
+      h[!h$metric %in% .hrv_metrics, ],
+      dplyr::select(
+        values, "metric",
+        date = "day", value = dplyr::all_of(definition)
+      )
+    )
+  }
+  compute_readiness(h, summaries, pmc = pmc, after = from, before = to)
 }
 results <- lapply(stats::setNames(definitions, definitions), readiness)
+base <- results$nattmedel
 
-period <- values[values$date >= from & values$date <= to, ]
-base <- results$lagrat
-cat(sprintf(
-  "%s till %s: %d dygn med HRV, median %g mätningar per dygn, %g per natt\n",
-  from, to, nrow(period), stats::median(period$n),
-  stats::median(period$n_natt, na.rm = TRUE)
-))
-cat(sprintf(
-  "Dygn där filens första värde är exportens dygnsmedel: %d\n\n",
-  sum(period$had_mean)
-))
-
-out <- lapply(definitions, function(d) {
-  r <- results[[d]]
-  r <- r[match(base$date, r$date), ]
-  both <- !is.na(base$readiness_status) & !is.na(r$readiness_status)
-  day_to_day <- stats::sd(diff(log(period[[d]][order(period$date)])), na.rm = TRUE)
+cat(sprintf("== Dagsform %s till %s med andra dygnsvarden ==\n", from, to))
+print(dplyr::bind_rows(lapply(definitions, function(d) {
+  r <- results[[d]][match(base$date, results[[d]]$date), ]
+  colour <- factor(r$readiness_status, c("Grön", "Gul", "Röd"))
   data.frame(
-    definition = d,
-    dygn = sum(!is.na(period[[d]])),
-    medel_ms = round(mean(period[[d]], na.rm = TRUE), 1),
-    avvik_pct = round(100 * stats::median(
-      abs(period$lagrat / period[[d]] - 1),
-      na.rm = TRUE
-    ), 1),
-    korr = round(stats::cor(period$lagrat, period[[d]], use = "complete"), 2),
-    sd_dag_till_dag = round(day_to_day, 3),
+    definition = d, bedomda = sum(!is.na(r$hrv_z)),
     hrv_flagga = sum(r$hrv_flag, na.rm = TRUE),
-    gron = sum(r$readiness_status == "Grön", na.rm = TRUE),
-    gul = sum(r$readiness_status == "Gul", na.rm = TRUE),
-    rod = sum(r$readiness_status == "Röd", na.rm = TRUE),
-    byter_farg = sum(base$readiness_status[both] != r$readiness_status[both]),
-    andrad_poang = round(mean(abs(
-      base$readiness_score[both] - r$readiness_score[both]
-    )), 1)
+    gron = sum(colour == "Grön", na.rm = TRUE),
+    gul = sum(colour == "Gul", na.rm = TRUE),
+    rod = sum(colour == "Röd", na.rm = TRUE),
+    byter_farg = sum(base$readiness_status != r$readiness_status, na.rm = TRUE)
   )
-})
-print(dplyr::bind_rows(out), row.names = FALSE)
-
-cat("\nFärg med lagrat värde (rader) mot varje definition (kolumner):\n")
-for (d in definitions[-1]) {
-  r <- results[[d]]
-  cat("\n", d, "\n", sep = "")
-  print(table(base$readiness_status, r$readiness_status[match(base$date, r$date)]))
-}
-
-moved <- abs(period$morgonmedel / period$dygnsmedel - 1)
-cat(sprintf(
-  paste0(
-    "\nDygnsmedel kl. 07 mot hela dygnet: %.1f procent i median, ",
-    "över 10 procent %d av %d dygn\n"
-  ),
-  100 * stats::median(moved, na.rm = TRUE),
-  sum(moved > 0.1, na.rm = TRUE), sum(!is.na(moved))
-))
+})), row.names = FALSE)
 
 if (nzchar(csv)) {
-  daily <- period[order(period$date), setdiff(names(period), "had_mean")]
+  daily <- base["date"]
   for (d in definitions) {
-    i <- match(daily$date, results[[d]]$date)
-    daily[[paste0("poang_", d)]] <- round(results[[d]]$readiness_score[i], 1)
-    daily[[paste0("farg_", d)]] <- results[[d]]$readiness_status[i]
+    r <- results[[d]][match(base$date, results[[d]]$date), ]
+    daily[[paste0("ms_", d)]] <- round(r$hrv_ms, 1)
+    daily[[paste0("poang_", d)]] <- round(r$readiness_score, 1)
+    daily[[paste0("farg_", d)]] <- r$readiness_status
   }
   utils::write.csv(daily, csv, row.names = FALSE)
   cat("Per dygn: ", csv, "\n", sep = "")
