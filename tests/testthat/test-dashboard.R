@@ -43,12 +43,13 @@ test_that("build_dashboard writes the data files with the expected content", {
   )
   root <- dashboard_dir(summaries, health_daily)
 
-  suppressMessages(out <- build_dashboard(root))
+  # Without recordings, decoupling warns that it skipped every session.
+  suppressWarnings(suppressMessages(out <- build_dashboard(root)))
 
   expect_setequal(
     list.files(out), c(
-      "health.json", "meta.json", "overview.json", "profile", "sport",
-      "theme.css"
+      "health.json", "meta.json", "overview.json", "perf", "profile",
+      "sport", "theme.css"
     )
   )
   choices <- unlist(lapply(.sport_choices(), unname), use.names = FALSE)
@@ -86,6 +87,20 @@ test_that("build_dashboard writes the data files with the expected content", {
     round(cumulative[[length(cumulative)]], 1),
     total(run$tables$yearstatus, "Km, tot")
   )
+  expect_setequal(
+    list.files(file.path(out, "perf")), paste0(choices, ".json")
+  )
+  perf <- jsonlite::fromJSON(file.path(out, "perf", "running.json"),
+    simplifyVector = FALSE
+  )
+  expect_equal(
+    unlist(perf$ef$ef),
+    report_ef(traning_data(summaries = summaries), n = Inf)$EF
+  )
+  # No recordings, no Garmin zones: the panels are empty, not an error.
+  expect_length(perf$decoupling$date, 0)
+  expect_null(perf$zones)
+  expect_null(perf$recovery)
   # Every run of the fixture is 10 km, so there is no spread to bin.
   expect_null(run$eras)
   expect_equal(sum(unlist(run$heatmap$km)), 200)
@@ -181,7 +196,9 @@ test_that("a rebuild after a source change recomputes the overview metrics", {
     .dashboard_overview = function(...) list(...),
     .dashboard_health = function(...) list(),
     .dashboard_sport = function(...) list(),
-    .dashboard_profile = function(...) list()
+    .dashboard_profile = function(...) list(),
+    .dashboard_decoupling = function(...) NULL,
+    .dashboard_performance = function(...) list()
   )
   suppressMessages(build_dashboard(root))
   expect_identical(forced, c(FALSE, TRUE))

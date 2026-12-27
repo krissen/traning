@@ -322,8 +322,106 @@ health <- lapply(cases, function(case) {
   )
 })
 
+# Prestation: the reports of the Shiny page, with decoupling computed from the
+# recordings here rather than read from the dashboard's caches.
+td@myruns <- load_myruns(summaries = summaries)
+performance <- lapply(stats::setNames(nm = sports), function(sport) {
+  b <- td
+  b@sport <- sport
+  b@decoupling_data <- suppressWarnings(suppressMessages(
+    compute_decoupling(summaries, td@myruns, sport = sport)
+  ))
+  b@zone_data <- compute_zone_distribution(summaries, sport = sport)
+  activity <- b@zone_data$per_activity
+  weekly <- compute_acwr(summaries, sport = sport, mode = "km")
+  whole <- list(
+    ef = report_ef(b, n = Inf, sport = sport),
+    hre = report_hre(b, n = Inf, sport = sport),
+    decoupling = report_decoupling(b, n = Inf, sport = sport),
+    recovery = report_recovery_hr(b, n = Inf, sport = sport)
+  )
+  lapply(cases, function(case) {
+    w <- window_of(case)
+    open <- is.null(w$from) && is.null(w$to)
+    days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+    inside <- function(x) {
+      (is.null(w$from) | x >= (w$from %||% x)) & (is.null(w$to) | x < (w$to %||% x))
+    }
+    panel <- function(name, value, rolling) {
+      all <- whole[[name]]
+      rows <- all[inside(all$Datum), ]
+      table <- if (open) utils::head(all, 28) else rows
+      capped <- if (name == "decoupling") {
+        dplyr::arrange(b@decoupling_data, dplyr::desc(sessionStart))$capped[inside(all$Datum)]
+      } else {
+        logical(nrow(rows))
+      }
+      used <- rows[!capped, ]
+      list(
+        table = columns(table),
+        points = columns(data.frame(date = format(used$Datum), value = used[[value]])),
+        rolling = if (days > 35) {
+          columns(data.frame(date = format(rows$Datum), value = rows[[rolling]])[rev(seq_len(nrow(rows))), ])
+        },
+        # loess() needs the sessions oldest first, as the page sorts them.
+        curve = if (days > 60 && sum(!is.na(used[[value]])) >= 8) {
+          curve(rev(used$Datum), rev(used[[value]]), 0.75)
+        }
+      )
+    }
+    volume <- function(dates) {
+      if (length(dates) == 0) {
+        return(list(date = I(character()), value = I(numeric())))
+      }
+      rows <- weekly[weekly$date >= min(dates) & weekly$date <= max(dates), ]
+      list(date = I(format(rows$date)), value = I(round(rows$weekly_km, 1)))
+    }
+    devices <- function(dates) {
+      if (length(dates) == 0) {
+        return(I(character()))
+      }
+      bounds <- .plot_date_bounds(w$from, w$to, dates)
+      changes <- device_changes(read_device_log(),
+        platform = "garmin", after = bounds$after, before = bounds$before
+      )
+      I(sort(as.character(changes$valid_from)))
+    }
+    months <- report_hr_zones(b, n = Inf, sport = sport)
+    months <- months[(is.null(w$from) | months$Datum >= (w$from %||% months$Datum)) &
+      (is.null(w$to) | months$Datum <= (w$to %||% months$Datum)), ]
+    shares <- if (days >= 365) {
+      m <- months[rev(seq_len(nrow(months))), ]
+      data.frame(date = format(m$Datum), z1 = m$`Z1 %`, z2 = m$`Z2 %`, z3 = m$`Z3 %`)
+    } else {
+      a <- activity[inside(activity$sessionStart), ]
+      week <- format(lubridate::floor_date(a$sessionStart, "week"))
+      total <- tapply(a$total_sec, week, sum)
+      share <- function(column) as.numeric(100 * tapply(a[[column]], week, sum) / total)
+      data.frame(
+        date = as.character(names(total)), z1 = share("z1_sec"),
+        z2 = share("z2_sec"), z3 = share("z3_sec")
+      )
+    }
+    ef <- panel("ef", "EF", "EF 28d")
+    dc <- panel("decoupling", "Dekopp %", "Dekopp 28d")
+    ef_dates <- whole$ef$Datum[inside(whole$ef$Datum)]
+    dc_dates <- whole$decoupling$Datum[inside(whole$decoupling$Datum)]
+    list(
+      ef = c(ef, list(volume = volume(ef_dates), devices = devices(ef_dates))),
+      hre = panel("hre", "HRE", "HRE 28d"),
+      decoupling = c(dc, list(volume = volume(dc_dates), devices = devices(dc_dates))),
+      zones = list(
+        table = columns(if (open) utils::head(months, 12) else months),
+        shares = columns(shares)
+      ),
+      recovery = panel("recovery", "Recovery HR", "RHR 28d")
+    )
+  })
+})
+
 jsonlite::write_json(
   list(
+    performance = performance,
     health = health,
     profile = profile,
     training = training,

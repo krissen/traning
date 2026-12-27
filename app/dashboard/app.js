@@ -4,6 +4,7 @@
 import { renderOverview } from './overview.js';
 import { renderTraining } from './training.js';
 import { renderHealth } from './health.js';
+import { renderPerformance } from './performance.js';
 import { renderProgress } from './progress.js';
 import { renderProfile } from './profile.js';
 
@@ -21,7 +22,9 @@ const TABS = [
   {
     id: 'health', label: 'Hälsa', file: () => 'health.json', render: renderHealth, sportless: true,
   },
-  { id: 'performance', label: 'Prestation' },
+  {
+    id: 'performance', label: 'Prestation', file: ({ sport }) => `perf/${sport}.json`, render: renderPerformance,
+  },
   {
     id: 'profile', label: 'Löpprofil', file: ({ sport }) => `profile/${sport}.json`,
     render: renderProfile, history: true,
