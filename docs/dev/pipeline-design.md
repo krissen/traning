@@ -225,8 +225,9 @@ unused metrics. Metrics in `sum_metrics` are cheap regardless, since
 `read_canonical_file()` takes the precomputed `daily_total` and never
 touches the individual samples.
 
-Currently imported (23 metrics):
-`resting_heart_rate`, `heart_rate_variability`, `sleep_totalSleep`,
+Currently imported (24 metrics):
+`resting_heart_rate`, `heart_rate_variability` (SDNN),
+`heart_rate_variability_rmssd`, `sleep_totalSleep`,
 `sleep_deep`, `sleep_rem`, `sleep_core`, `sleep_awake`, `vo2_max`,
 `blood_oxygen_saturation`, `cardio_recovery`, `respiratory_rate`,
 `apple_sleeping_wrist_temperature`, `running_ground_contact_time`,
@@ -238,6 +239,8 @@ Currently imported (23 metrics):
 To add a metric:
 1. Add it to `.import_metrics` in `R/health_export.R`
 2. Run `Rscript inst/cli.R --import-health --force` to reimport
+
+The two HRV metrics are stored as one value per night, computed from all their files whenever a file with HRV or sleep is imported. See `hrv-definition.md`.
 3. Deploy to kailash + seed cache
 
 Canonical files are always saved to disk by `save_health_push()`

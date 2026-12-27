@@ -549,7 +549,7 @@ including one contaminates the reference with the very thing the
 comparison is trying to see.
 
 This baseline is **separate from, and does not modify, the readiness
-baselines**. The readiness windows, 7 days for HRV, 30 days for resting
+baselines**. The readiness windows, 42 days for HRV, 30 days for resting
 heart rate, 14 days for wrist temperature, are unconditional
 descriptions of recent state, and that is correct for their purpose. If
 four nights running involved alcohol, the readiness baseline should
