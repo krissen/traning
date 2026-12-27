@@ -228,6 +228,10 @@ Slice 5, measured on the laptop: `--dashboard` takes about 12 s in R for all bui
 
 Slices 3 and 4, measured on the laptop while other jobs loaded it heavily (load average 130 to 300 on 8 cores), so compare the columns, not the seconds with those above: Hälsa is drawn in 0.37 s and Prestation in 0.20 s for 12 months (0.96 and 0.52 s for "all"), against 3.6 and 2.7 s in Shiny. `health.json` is 216 kB and `perf/running.json` 89 kB gzip. `--dashboard` took 58 s with warm caches and 62 s when the decoupling caches were built, of which Hälsa is about 5 s and Prestation 14 s; the server limit of a minute has not been measured there and may not hold.
 
+Slices 6 and 7, measured on the laptop at a load average of 250 to 750: Sport-mix is drawn in 0.42 s and Tävling in 0.66 s for 12 months, against 2.0 and 0.76 s in Shiny. `mix/all.json` is 177 kB gzip and `mix/endurance.json` 161 kB, the other three under 17 kB. A race request takes about 1 s once the R bridge is warm and about 11 s when it has to start R, on this loaded machine.
+
+The whole build takes 15 s of CPU (user and system) and 22 s wall clock with warm decoupling caches: overview metrics 1.6 s CPU, Hälsa 1.3, the sport files 3.1, the profile files 2.0, reading `myruns` 1.3, Prestation 2.7, Sport-mix 2.6. `get_hr_rest()` compared the whole resting heart rate series for every date, the largest repeated work in `compute_trimp()`, which ACWR, PMC and the CTL lines all call; it now looks the window up, with identical results. The server limit of a minute is still not measured there.
+
 ### Same number, same verdict: Sport-mix and Tävling
 
 | Number or label | Also shown on | Same selection |
