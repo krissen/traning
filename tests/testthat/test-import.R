@@ -388,6 +388,31 @@ test_that("get_new_workouts warns and continues past a file that fails to parse"
   expect_equal(basename(res$summaries$file[1]), "sample1.tcx")
 })
 
+test_that("a file that can be read but not summarised does not stop the import", {
+  start <- as.POSIXct("2026-01-01 08:00", tz = "UTC")
+  testthat::local_mocked_bindings(
+    read_container = function(file, ...) {
+      if (grepl("odd", file)) {
+        return(structure(list(), class = "unsummarisable"))
+      }
+      if (grepl("nostart", file)) start <- as.POSIXct(NA)
+      make_fake_parsed(start, tag = file)
+    },
+    .package = "trackeR"
+  )
+  registerS3method("summary", "unsummarisable", function(object, ...) stop("tom fil"),
+    envir = environment()
+  )
+
+  warned <- testthat::capture_warnings(
+    res <- get_new_workouts(c("odd.tcx", "nostart.tcx", "good.tcx"), data.frame(), list())
+  )
+  expect_match(warned, "Kunde inte läsa: (odd|nostart).tcx", all = TRUE)
+  expect_length(warned, 2)
+  expect_equal(basename(res$summaries$file), "good.tcx")
+  expect_length(res$myruns, 1)
+})
+
 # --- repair_myruns() ---------------------------------------------------------
 
 test_that("repair_myruns fills only NULL myruns gaps, re-parsing the matching file", {

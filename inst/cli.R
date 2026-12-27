@@ -446,17 +446,20 @@ run_hae_workout_import <- function(summaries, myruns, hae_workouts_dir,
       sep = ""
     )
   }
+  # On its own line and always: a delivery where every file is unreadable
+  # must not look like a delivery with nothing new.
+  if (hae_res$n_skipped_invalid > 0) {
+    cat("HAE-workouts: ", hae_res$n_skipped_invalid,
+      " fil(er) gick inte att läsa.\n",
+      sep = ""
+    )
+  }
   if (hae_res$n_imported > 0 || hae_res$n_skipped_dup > 0 ||
     hae_res$n_skipped_dup_hae > 0) {
     cat("HAE-workouts: ", hae_res$n_imported, " importerade, ",
       hae_res$n_skipped_dup, " deduppade mot Garmin",
       if (hae_res$n_skipped_dup_hae > 0) {
         paste0(", ", hae_res$n_skipped_dup_hae, " dubbla HAE-filer")
-      } else {
-        ""
-      },
-      if (hae_res$n_skipped_invalid > 0) {
-        paste0(", ", hae_res$n_skipped_invalid, " ogiltiga")
       } else {
         ""
       },

@@ -409,6 +409,24 @@ get_my_files <- function(mytcxpath) {
   n_fragments
 }
 
+# Read one TCX file into its recording and its summaries row. Everything
+# that can fail on an odd file happens here, so that the caller's single
+# tryCatch() keeps one file from stopping the import.
+.read_tcx_session <- function(path) {
+  parsed <- trackeR::read_container(path)
+  row <- summary(parsed)
+  # Strip trackeRdataSummary class before dplyr operations —
+  # its [ method conflicts with dplyr::mutate() and causes
+  # row expansion (1 row becomes 28)
+  class(row) <- "data.frame"
+  if (nrow(row) == 0 || anyNA(row$sessionStart)) {
+    stop("filen saknar starttid")
+  }
+  row <- add_my_columns(row)
+  row$source <- "tcx"
+  list(parsed = parsed, row = row)
+}
+
 #' Import new TCX workouts not already in summaries
 #'
 #' Each newly imported Garmin session also evicts any Apple Watch
@@ -502,22 +520,16 @@ get_new_workouts <- function(files, summaries, myruns, verbose = FALSE,
       if (verbose) {
         cat("Läser in ", basename(files[[i]]), " ... ", sep = "")
       }
-      parsed <- tryCatch(
-        {
-          trackeR::read_container(files[[i]])
-        },
-        error = function(e) {
-          warning("Kunde inte läsa: ", basename(files[[i]]),
-            " (", conditionMessage(e), ")",
-            call. = FALSE
-          )
-          NULL
-        }
-      )
-      if (is.null(parsed)) next
-
-      run_summary <- summary(parsed)
-      class(run_summary) <- "data.frame"
+      session <- tryCatch(.read_tcx_session(thefile), error = function(e) {
+        warning("Kunde inte läsa: ", basename(thefile),
+          " (", conditionMessage(e), ")",
+          call. = FALSE
+        )
+        NULL
+      })
+      if (is.null(session)) next
+      parsed <- session$parsed
+      run_summary <- session$row
 
       # Dedup by sessionStart: same activity may exist under a different
       # filename (renamed TCX, symlink mismatch, etc.). If the timestamp
@@ -553,12 +565,6 @@ get_new_workouts <- function(files, summaries, myruns, verbose = FALSE,
         }
         next
       }
-
-      # Strip trackeRdataSummary class before dplyr operations —
-      # its [ method conflicts with dplyr::mutate() and causes
-      # row expansion (1 row becomes 28)
-      run_summary <- add_my_columns(run_summary)
-      run_summary$source <- "tcx"
 
       # Which cached Apple Watch rows describe this same session? Decided
       # before the append, because when Garmin loses the fragment rule the
