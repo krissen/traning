@@ -6,6 +6,7 @@ import { renderTraining } from './training.js';
 import { renderHealth } from './health.js';
 import { renderPerformance } from './performance.js';
 import { renderProgress } from './progress.js';
+import { renderMix } from './mix.js';
 import { renderProfile } from './profile.js';
 
 const SHINY_URL = '/';
@@ -18,7 +19,10 @@ const TABS = [
     id: 'progress', label: 'Utveckling', file: ({ sport }) => `profile/${sport}.json`,
     render: renderProgress, history: true,
   },
-  { id: 'mix', label: 'Sport-mix' },
+  {
+    id: 'mix', label: 'Sport-mix', render: renderMix,
+    file: ({ sport }) => `mix/${meta.buckets.includes(sport) ? sport : 'all'}.json`,
+  },
   {
     id: 'health', label: 'Hälsa', file: () => 'health.json', render: renderHealth, sportless: true,
   },
@@ -135,7 +139,7 @@ async function show() {
       drawnTab = tab.id;
     }
     tab.render($('view'), data, {
-      range: dateRange(), sport: state.sport, palette: meta.palette,
+      range: dateRange(), sport: state.sport, palette: meta.palette, buckets: meta.buckets,
     });
   } catch (error) {
     notice(`Kunde inte visa ${tab.label}: ${error.message}`);

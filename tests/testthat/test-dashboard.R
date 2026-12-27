@@ -48,7 +48,7 @@ test_that("build_dashboard writes the data files with the expected content", {
 
   expect_setequal(
     list.files(out), c(
-      "health.json", "meta.json", "overview.json", "perf", "profile",
+      "health.json", "meta.json", "mix", "overview.json", "perf", "profile",
       "sport", "theme.css"
     )
   )
@@ -198,7 +198,8 @@ test_that("a rebuild after a source change recomputes the overview metrics", {
     .dashboard_sport = function(...) list(),
     .dashboard_profile = function(...) list(),
     .dashboard_decoupling = function(...) NULL,
-    .dashboard_performance = function(...) list()
+    .dashboard_performance = function(...) list(),
+    .dashboard_mix = function(...) list()
   )
   suppressMessages(build_dashboard(root))
   expect_identical(forced, c(FALSE, TRUE))
@@ -258,4 +259,26 @@ test_that("the ACWR bands of the chart are those of the notification line", {
   # Below the lower limit the line states the figure without a word.
   expect_equal(words(.ACWR_BANDS[[1]]$high - 0.01), "")
   expect_null(line(.ACWR_BANDS[[1]]$high))
+})
+
+test_that("Sport-mix holds the daily values and one CTL per offered sport", {
+  withr::local_envvar(HR_MAX = "185")
+  summaries <- data.frame(
+    sessionStart = as.POSIXct(c("2026-03-01 08:00", "2026-03-01 18:00", "2026-03-03 08:00")),
+    sport = c("running", "cycling", "running"),
+    distance = c(10000, 20000, 5000),
+    avgHeartRateMoving = 150,
+    duration = as.difftime(c(50, 60, 30), units = "mins"),
+    durationMoving = as.difftime(c(50, 60, 30), units = "mins")
+  )
+  cache <- new.env()
+  out <- suppressMessages(.dashboard_mix("all", summaries, cache))
+  expect_identical(unclass(out$sports), c("Cykling", "Löpning"))
+  expect_identical(out$first, "2026-03-01")
+  expect_identical(unclass(out$daily$distance$value), c(20, 10, 5))
+  expect_identical(unclass(out$daily$distance$sport), c(0L, 1L, 1L))
+  expect_identical(
+    vapply(out$ctl, `[[`, "", "value"), c("cycling", "running", "all")
+  )
+  expect_identical(ls(cache), c("all all", "cycling", "running"))
 })

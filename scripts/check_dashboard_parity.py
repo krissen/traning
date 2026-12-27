@@ -8,9 +8,8 @@ copy, serves it with the receiver and reads the drawn page in Chromium. The
 reference is scripts/dashboard_reference.R on the same copy. Exit 1 on any
 mismatch. Needs playwright; the receiver runs from python/.venv.
 
-Översikt, Träning, Utveckling, Löpprofil, Hälsa and Prestation exist so far; a new tab adds
-its cells here. The panels of the last two show the whole history, so their cells
-are per sport only.
+A new tab adds its cells here. The panels of Hälsa and Prestation show the whole
+history, so their cells are per sport only; Sport-mix is per sport bucket.
 """
 
 import argparse
@@ -403,6 +402,74 @@ def compare_performance(page, cases, ref, sports):
     return failed
 
 
+MIX = ["bars", "ctl", "calendar"]
+
+READ_MIX = """() => {
+  const rows = (id) => document.getElementById(id).rows;
+  const set = (id, value) => {
+    const node = document.getElementById(id);
+    node.value = value;
+    node.onchange();
+  };
+  const bars = {};
+  for (const period of ['month', 'week', 'year']) {
+    for (const metric of ['trimp', 'distance', 'duration']) {
+      set('mix-period', period);
+      set('mix-metric', metric);
+      bars[`${period} ${metric}`] = rows('mix-bar-data');
+    }
+  }
+  set('mix-period', 'month');
+  set('mix-metric', 'trimp');
+  for (const box of document.querySelectorAll('#mix-sports input:not(:checked)')) box.click();
+  const calendar = document.getElementById('mix-calendar');
+  return {
+    bars,
+    ctl: rows('mix-ctl-data'),
+    calendar: rows('mix-calendar-data'),
+    days: calendar.hidden ? 0 : echarts.getInstanceByDom(calendar).getOption().series.reduce(
+      (n, s) => n + s.data.length, 0),
+  };
+}"""
+
+
+def by_key(rows):
+    """Rows in the order of their texts, so that two sources can be compared."""
+    return sorted(rows, key=lambda r: [x for x in r if isinstance(x, str)])
+
+
+def check_mix(got, expected):
+    """One result per name in MIX."""
+
+    def equal(shown, want, tolerance):
+        return same_values(by_key(shown), by_key(want), tolerance)
+
+    return {
+        "bars": all(equal(got["bars"][k], v, 1e-3) for k, v in expected["bars"].items()),
+        "ctl": equal(got["ctl"], expected["ctl"], 0.006),
+        "calendar": got["days"] == expected["days"]
+        and equal(got["calendar"], expected["calendar"], 0),
+    }
+
+
+def compare_mix(page, cases, ref):
+    failed = 0
+    print(f"\n{'window':<34}" + "".join(f"{c:>11}" for c in MIX))
+    for index, case in enumerate(cases):
+        ok = dict.fromkeys(MIX, 0)
+        state = {"preset": case["name"]}
+        if "from" in case:
+            state = {"preset": "custom", "from": case["from"], "to": case["to"]}
+        for bucket, expected in ref["mix"].items():
+            show(page, "mix", **state, sport=bucket)
+            for name, good in check_mix(page.evaluate(READ_MIX), expected[index]).items():
+                ok[name] += good
+        buckets = len(ref["mix"])
+        failed += sum(buckets - n for n in ok.values())
+        print(f"{case['name']:<34}" + "".join(f"{f'{ok[c]}/{buckets}':>11}" for c in MIX))
+    return failed
+
+
 def show(page, tab="overview", **state):
     """Set the URL state and wait until the last chart of the tab is drawn again."""
     last = {
@@ -412,6 +479,7 @@ def show(page, tab="overview", **state):
         "profile": "profile-dist_pace_era",
         "health": "health-vo2",
         "performance": "perf-recovery",
+        "mix": "mix-calendar",
     }[tab]
     hash_ = "&".join(f"{k}={v}" for k, v in {"tab": tab, **state}.items())
     before = page.evaluate("window.__perf.length")
@@ -816,7 +884,7 @@ def check_numbers(page, sports):
     """Numbers in English format, on every tab with the whole history."""
     bad = {}
     for sport in sports:
-        for tab in ["overview", "training", "progress", "profile", "health", "performance"]:
+        for tab in ["overview", "training", "progress", "profile", "health", "performance", "mix"]:
             show(page, tab, preset="all", sport=sport)
             for where, text in page.evaluate(CHART_TEXTS):
                 if ENGLISH.search(DEVICE.sub("", text)):
@@ -848,6 +916,7 @@ def compare(url, cases, ref):
         leave_mid_render(page, "profile", "profile-pace_ridges", "overview")
         leave_mid_render(page, "health", "health-readiness", "overview")
         leave_mid_render(page, "performance", "perf-ef", "overview")
+        leave_mid_render(page, "mix", "mix-bar", "overview")
 
         print(f"{len(sports)} sport choices; cell = sports that match")
         print(f"{'window':<34}" + "".join(f"{c:>11}" for c in CELLS) + f"{'rows r/v':>12}")
@@ -874,8 +943,10 @@ def compare(url, cases, ref):
         failed += compare_profile(page, ref, sports)
         failed += compare_health(page, cases, ref)
         failed += compare_performance(page, cases, ref, sports)
+        failed += compare_mix(page, cases, ref)
         total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
         total += len(cases) * (len(HEALTH) + len(sports) * len(PERFORMANCE))
+        total += len(cases) * len(ref["mix"]) * len(MIX)
         english = check_numbers(page, ["running", "cycling", "all"])
         print(f"{english} places with numbers in English format")
         failed += english

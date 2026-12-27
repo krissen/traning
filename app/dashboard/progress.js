@@ -150,7 +150,7 @@ function drawPaceYear(data, palette) {
   });
 }
 
-const isoWeek = (day) => {
+export const isoWeek = (day) => {
   const thursday = new Date(`${day}T00:00:00Z`);
   thursday.setUTCDate(thursday.getUTCDate() + 3 - ((thursday.getUTCDay() + 6) % 7));
   const year = thursday.getUTCFullYear();
