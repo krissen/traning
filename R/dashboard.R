@@ -10,7 +10,8 @@
 #' replaced atomically. If the source caches
 #' change while the build runs, it starts over, at most \code{attempts} times.
 #'
-#' @param data_dir Data directory (default \code{TRANING_DATA}).
+#' @param data_dir Data directory (default \code{TRANING_DATA}). Everything
+#'   is read from it.
 #' @param out_dir Output directory.
 #' @param attempts Maximum number of builds.
 #' @return \code{out_dir}, invisibly.
@@ -18,6 +19,16 @@
 build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
                             out_dir = file.path(data_dir, "cache", "dashboard"),
                             attempts = 3L) {
+  # Many readers below find their files through TRANING_DATA, so point it at
+  # data_dir while building. out_dir is resolved first.
+  force(out_dir)
+  old <- Sys.getenv("TRANING_DATA", unset = NA)
+  Sys.setenv(TRANING_DATA = data_dir)
+  on.exit(if (is.na(old)) {
+    Sys.unsetenv("TRANING_DATA")
+  } else {
+    Sys.setenv(TRANING_DATA = old)
+  })
   sources <- file.path(
     data_dir, "cache",
     c("summaries.RData", "health_daily.RData")

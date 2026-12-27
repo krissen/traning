@@ -259,3 +259,37 @@ test_that("the ACWR bands of the chart are those of the notification line", {
   expect_equal(words(.ACWR_BANDS[[1]]$high - 0.01), "")
   expect_null(line(.ACWR_BANDS[[1]]$high))
 })
+
+test_that("build_dashboard reads everything from data_dir", {
+  summaries <- data.frame(
+    sessionStart = as.POSIXct(paste(Sys.Date() - 10:1, "12:00:00")),
+    sport = "running", distance = 10000, avgSpeedMoving = 3,
+    avgPaceMoving = 5.5, avgHeartRateMoving = 150,
+    durationMoving = as.difftime(rep(55, 10), units = "mins"),
+    garmin_matched = TRUE
+  )
+  health_daily <- data.frame(
+    date = Sys.Date() - 10:1, metric = "resting_heart_rate", value = 50,
+    source = "test"
+  )
+  built <- dashboard_dir(summaries, health_daily)
+  other <- dashboard_dir(summaries, health_daily)
+  dir.create(file.path(built, "kristian"))
+  writeLines(c(
+    "valid_from,platform,model,os_version,certainty,origin,note",
+    paste0(Sys.Date() - 5, ",apple_watch,Watch B,,exact,manual,")
+  ), file.path(built, "kristian", "devices.csv"))
+  Sys.setFileTime(file.path(other, "cache", "summaries.RData"), Sys.time() - 3600)
+
+  suppressWarnings(suppressMessages(out <- build_dashboard(built)))
+
+  expect_equal(Sys.getenv("TRANING_DATA"), other)
+  health <- paste(readLines(file.path(out, "health.json")), collapse = "")
+  expect_match(health, "Watch B")
+  cache <- new.env()
+  load(file.path(built, "cache", "overview.RData"), envir = cache)
+  expect_equal(
+    cache$overview_cache$summaries_mtime,
+    file.info(file.path(built, "cache", "summaries.RData"))$mtime
+  )
+})
