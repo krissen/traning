@@ -280,3 +280,16 @@ def test_partial_download_success_clears_retry_counter(gc_tc_dirs, tmp_path):
     assert ok is True
     state = dl._load_retry_state(retry_state_path)
     assert str(ACTIVITY["activityId"]) not in state
+
+
+def test_download_killed_midway_leaves_no_summary(gc_tc_dirs):
+    gc_dir, tc_dir = gc_tc_dirs
+
+    class Killed(FakeGarminClient):
+        def download_activity(self, activity_id):
+            raise KeyboardInterrupt  # stands in for the process being killed
+
+    with pytest.raises(KeyboardInterrupt):
+        dl._download_activity(Killed(), ACTIVITY, gc_dir, tc_dir)
+
+    assert dl.get_existing_activity_ids(gc_dir) == set()
