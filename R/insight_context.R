@@ -118,9 +118,9 @@
     }
     ""
   } else if (acwr > 1.5) {
-    ", skadetröskeln i sikte"
+    ", klart mer än vanligt"
   } else if (acwr > 1.3) {
-    ", något mer än vanligt"
+    ", mer än vanligt"
   } else {
     return(NULL)
   }
