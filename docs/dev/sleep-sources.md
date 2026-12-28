@@ -4,10 +4,12 @@ Three sources record the same night: AutoSleep, Sleep Cycle and the Apple Watch'
 
 ## The rule
 
-1. Of several versions of the same night from the same source, the longest counts (`.longest_sleep_records()`). A night is delivered while it is going on, and grows.
+1. Of several versions of the same night from the same source, the longest counts (`.longest_sleep_records()`). A night is delivered while it is going on, and grows. Of two equally long (within half a minute or so), the one that ends first: Sleep Cycle's aggregate can end with its time in bed, its segments with sleep.
 2. A source is passed over when it only saw time in bed, when it holds less than half of the longest sleep (a nap), or when it ended more than an hour before another full source (delivered before the night was over, or a watch that stopped at the first awakening).
 3. Of those left: AutoSleep, then the watch, then Sleep Cycle (`.sleep_source_priority`). Decided 2026-12-28.
 4. The stages come from the watch when it staged at least half the night (`.sleep_stage_priority`), since AutoSleep has none. They are not scaled to the total. Their shares in the readiness score are taken of their own sum, so a missing stage source costs no points. Total and stages can therefore differ, by 0.2 hours in the median and up to 1.4 hours (95th percentile).
+
+The choice is made among all candidates, so the same files give the same night in one import or in several. `cache/sleep_candidates.RData` keeps what each sleep file in `metrics/` says about its nights, every source's record. An import replaces the rows of the files it read and chooses again from all of them. Without that file, or with `--force`, every file in `metrics/` is read. A night that no file has is taken from the health cache.
 
 Raw segments are added up as a union, so a segment exported twice counts once and a night with several blocks counts them all. Sleep outside the source's own time in bed is left out, and so are naps begun between 12 and 18 when the night itself is there. Sleep Cycle exported ghosts of a night, moved some hours, until 2024, and Health Sync exported many nights of 2015 and 2016 twice.
 

@@ -1170,3 +1170,124 @@ test_that("an exception file picks the source of a single night", {
   expect_warning(out <- chosen(), "sleep_exceptions")
   expect_identical(out, c("Sleep Cycle", "Sleep Cycle"))
 })
+
+# The choice for a night is made among all candidates: the same files give the
+# same night whether they are imported at once, one by one or in another order.
+.night_sample <- function(source, hours, end, date = "2026-12-12") {
+  list(
+    date = paste(date, "00:00:00 +0100"), source = source, totalSleep = hours,
+    sleepStart = paste(date, "00:00:00 +0100"), sleepEnd = paste(date, end, "+0100")
+  )
+}
+.night_segment <- function(source, from, to, date = "2026-12-12") {
+  at <- paste0(date, " ", c(from, to), ":00 +0100")
+  list(
+    value = "Sova", source = source, startDate = at[1], endDate = at[2],
+    qty = as.numeric(difftime(as.POSIXct(at[2]), as.POSIXct(at[1]), units = "hours"))
+  )
+}
+# Import `files` (name -> samples) batch by batch into an empty data dir, and
+# return the night's sleep. `force`: read everything at the end.
+.imported_sleep <- function(files, batches, force = FALSE) {
+  data <- withr::local_tempdir()
+  metrics <- file.path(data, "kristian", "health_export", "metrics")
+  dir.create(metrics, recursive = TRUE)
+  dir.create(file.path(data, "cache"))
+  withr::local_envvar(TRANING_DATA = data)
+  for (batch in batches) {
+    for (name in batch) {
+      jsonlite::write_json(
+        list(data = list(metrics = list(list(
+          name = "sleep_analysis", units = "hr", data = files[[name]]
+        )))),
+        file.path(metrics, paste0(name, ".json")),
+        auto_unbox = TRUE, digits = NA
+      )
+    }
+    out <- suppressMessages(import_health_export(verbose = FALSE))
+  }
+  if (force) {
+    out <- suppressMessages(import_health_export(force = TRUE, verbose = FALSE))
+  }
+  out <- out[grepl("^sleep_", out$metric), c("date", "metric", "value", "source")]
+  as.data.frame(out[order(out$date, out$metric), ])
+}
+.sleep_total <- function(x) x$value[x$metric == "sleep_totalSleep"]
+
+test_that("the longest of several aggregates in one file is the night", {
+  grown <- list(a = list(
+    .night_sample("AutoSleep", 5, "05:00:00"), .night_sample("AutoSleep", 8, "08:00:00")
+  ))
+  expect_identical(.sleep_total(.imported_sleep(grown, list("a"))), 8)
+  grown$a <- rev(grown$a)
+  expect_identical(.sleep_total(.imported_sleep(grown, list("a"))), 8)
+})
+
+# Sleep Cycle's aggregate can end with its time in bed, its segments with sleep.
+test_that("of two equally long records the one that ends first counts", {
+  both <- list(a = list(
+    .night_sample("Sleep Cycle", 6, "08:15:00"),
+    .night_segment("Sleep Cycle", "01:00", "07:00")
+  ))
+  end <- function(x) x$value[x$metric == "sleep_sleepEnd"]
+  expect_identical(end(.imported_sleep(both, list("a"))), 7)
+  both$a <- rev(both$a)
+  expect_identical(end(.imported_sleep(both, list("a"))), 7)
+})
+
+test_that("the night does not depend on how or in which order files arrive", {
+  three <- list(
+    a = list(.night_sample("AutoSleep", 5, "05:00:00")),
+    b = list(.night_sample("kankad", 7, "07:00:00")),
+    c = list(.night_sample("Sleep Cycle", 8, "08:00:00")),
+    d = list(.night_sample("AutoSleep", 6, "06:00:00"))
+  )
+  mixed <- list(
+    a = list(.night_sample("AutoSleep", 3, "03:00:00"), .night_sample("kankad", 6.5, "07:00:00")),
+    b = list(
+      .night_segment("AutoSleep", "00:00", "04:00"), .night_segment("AutoSleep", "05:00", "07:00")
+    ),
+    c = list(.night_sample("AutoSleep", 5, "05:30:00"), .night_sample("AutoSleep", 4, "04:30:00")),
+    d = list(.night_sample("Sleep Cycle", 8, "08:00:00"))
+  )
+  # A file delivered again with more in it replaces its earlier self.
+  orders <- list(
+    at_once = list(c("a", "b", "c", "d")),
+    one_by_one = list("a", "b", "c", "d"),
+    reversed = list("d", "c", "b", "a"),
+    in_pairs = list(c("b", "d"), c("a", "c")),
+    again = list("a", "b", "c", "d", "a")
+  )
+  for (files in list(three, mixed)) {
+    forced <- .imported_sleep(files, list(names(files)), force = TRUE)
+    for (order in names(orders)) {
+      expect_identical(
+        .imported_sleep(files, orders[[order]]), forced,
+        label = paste("imported", order)
+      )
+    }
+  }
+  # The watch: AutoSleep ended more than an hour before Sleep Cycle.
+  expect_identical(.sleep_total(.imported_sleep(three, list(c("a", "b", "c"), "d"))), 7)
+})
+
+test_that("a night that shrank in its file is chosen as a forced import would", {
+  data <- withr::local_tempdir()
+  metrics <- file.path(data, "kristian", "health_export", "metrics")
+  dir.create(metrics, recursive = TRUE)
+  dir.create(file.path(data, "cache"))
+  withr::local_envvar(TRANING_DATA = data)
+  put <- function(hours) {
+    jsonlite::write_json(
+      list(data = list(metrics = list(list(
+        name = "sleep_analysis", units = "hr",
+        data = list(.night_sample("AutoSleep", hours, "08:00:00"))
+      )))),
+      file.path(metrics, "a.json"),
+      auto_unbox = TRUE
+    )
+    .sleep_total(suppressMessages(import_health_export(verbose = FALSE)))
+  }
+  put(8)
+  expect_identical(put(6), 6)
+})
