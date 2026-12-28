@@ -307,12 +307,13 @@ test_that("Sport-mix holds the daily values and one CTL per offered sport", {
     sessionStart = as.POSIXct(c("2026-03-01 08:00", "2026-03-01 18:00", "2026-03-03 08:00")),
     sport = c("running", "cycling", "running"),
     distance = c(10000, 20000, 5000),
+    avgPaceMoving = 5.5,
     avgHeartRateMoving = 150,
     duration = as.difftime(c(50, 60, 30), units = "mins"),
     durationMoving = as.difftime(c(50, 60, 30), units = "mins")
   )
   cache <- new.env()
-  out <- suppressMessages(.dashboard_mix("all", summaries, cache))
+  out <- suppressMessages(.dashboard_mix("all", summaries, pmc_cache = cache))
   expect_identical(unclass(out$sports), c("Cykling", "Löpning"))
   expect_identical(out$first, "2026-03-01")
   expect_identical(unclass(out$daily$distance$value), c(20, 10, 5))
@@ -320,7 +321,11 @@ test_that("Sport-mix holds the daily values and one CTL per offered sport", {
   expect_identical(
     vapply(out$ctl, `[[`, "", "value"), c("cycling", "running", "all")
   )
-  expect_identical(ls(cache), c("all all", "cycling", "running"))
+  expect_identical(ls(cache), c("all", "cycling", "running"))
+  expect_identical(
+    unclass(out$ctl[[3]]$ctl),
+    unclass(.dashboard_sport("all", summaries, NULL)$pmc$ctl)
+  )
 })
 
 test_that("Tävling answers with what compute_taper_plan() and readiness give", {

@@ -443,9 +443,12 @@ mix <- lapply(stats::setNames(nm = sport_bucket_names()), function(bucket) {
         }
       }
     }
-    ctl <- drawn(suppressMessages(plot_sport_ctl_overlay(scoped,
-      sports = choices$values, from = w$from, to = w$to
+    # The whole history, as Träning: "Totalt" of a bucket is the bucket's PMC.
+    ctl <- drawn(suppressMessages(plot_sport_ctl_overlay(td,
+      sports = replace(choices$values, choices$values == "all", bucket),
+      from = w$from, to = w$to
     )), "ctl")
+    if (!is.null(ctl)) ctl$sport_sv[ctl$sport == bucket] <- "Totalt"
     days <- drawn(suppressMessages(plot_sport_calendar(scoped,
       from = w$from, to = w$to, sport = "all"
     )), "wday")

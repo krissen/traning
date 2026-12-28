@@ -446,7 +446,8 @@ def check_mix(got, expected):
 
     return {
         "bars": all(equal(got["bars"][k], v, 1e-3) for k, v in expected["bars"].items()),
-        "ctl": equal(got["ctl"], expected["ctl"], 0.006),
+        # The page has one decimal, as Träning.
+        "ctl": equal(got["ctl"], expected["ctl"], 0.051),
         "calendar": got["days"] == expected["days"]
         and equal(got["calendar"], expected["calendar"], 0),
     }
@@ -468,6 +469,35 @@ def compare_mix(page, cases, ref):
         failed += sum(buckets - n for n in ok.values())
         print(f"{case['name']:<34}" + "".join(f"{f'{ok[c]}/{buckets}':>11}" for c in MIX))
     return failed
+
+
+def compare_tabs(page, sports, buckets):
+    """CTL on Sport-mix and on Träning: the same number on every day."""
+    failed = cells = 0
+    for sport in sports:
+        bucket = sport if sport in buckets else "all"
+        label = page.evaluate(
+            "s => [...document.querySelectorAll('#sport option')].find((o) => o.value === s).text",
+            sport,
+        )
+        label = "Totalt" if sport == bucket else label
+        show(page, "training", preset="all", sport=sport)
+        chart = page.evaluate(READ_TRAINING)["pmc_chart"].get("Fitness (CTL)", [])
+        show(page, "mix", preset="all", sport=bucket)
+        rows = page.evaluate(READ_MIX)["ctl"]
+        mix = {day: value for day, name, value in rows if name == label}
+        if not mix:
+            continue  # Not among the sports the card offers.
+        cells += 1
+        training = dict(chart)
+        shared = training.keys() & mix.keys()
+        differ = [d for d in shared if abs(training[d] - mix[d]) > 1e-9]
+        if differ or not shared:
+            failed += 1
+            day = min(differ, default=None)
+            print("CTL differs", sport, len(differ), day, training.get(day), mix.get(day))
+    print(f"\nCTL on Sport-mix against Träning: {cells - failed}/{cells} sports")
+    return failed, cells
 
 
 READ_RACE = """() => ({
@@ -989,9 +1019,11 @@ def compare(url, cases, ref):
         failed += compare_performance(page, cases, ref, sports)
         failed += compare_mix(page, cases, ref)
         failed += compare_race(page, ref)
+        differ, tabs = compare_tabs(page, sports, list(ref["mix"]))
+        failed += differ
         total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
         total += len(cases) * (len(HEALTH) + len(sports) * len(PERFORMANCE))
-        total += len(cases) * len(ref["mix"]) * len(MIX) + len(ref["race"])
+        total += len(cases) * len(ref["mix"]) * len(MIX) + len(ref["race"]) + tabs
         english = check_numbers(page, ["running", "cycling", "all"])
         print(f"{english} places with numbers in English format")
         failed += english

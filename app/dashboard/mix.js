@@ -234,9 +234,10 @@ export function renderMix(view, data, { range, sport, buckets }) {
   }
   shown = { data, range, colour: colours(data) };
   const note = document.getElementById('mix-note');
-  note.textContent = (buckets.includes(sport) ? '' : 'Visar alla sporter; välj en sammansatt grupp för att begränsa. ')
-    + 'Gång och Totalt räknar här bara loggade pass. På Träning ingår även vardagsrörelsen '
-    + 'i Gång och Alla sporter, så de talen är högre.';
+  note.hidden = buckets.includes(sport);
+  const chosenSport = document.getElementById('sport').selectedOptions[0].text;
+  note.textContent = `Sport-mix visar alla sporter, även när ${chosenSport} är vald ovan. `
+    + 'Välj en sammansatt grupp för att begränsa.';
   ticks();
   drawInTurn([drawMix, drawCtl, drawCalendar]);
 }

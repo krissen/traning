@@ -290,7 +290,8 @@ plot_sport_ctl_overlay <- function(data,
   }
 
   series_list <- lapply(sports, function(s) {
-    pmc <- compute_pmc(summaries, sport = s)
+    # health_daily as in the PMC: everyday walking counts for walking and all.
+    pmc <- compute_pmc(summaries, sport = s, health_daily = td@health_daily)
     if (nrow(pmc) == 0) {
       return(NULL)
     }

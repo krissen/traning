@@ -49,9 +49,12 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     overview <- .dashboard_overview(td@summaries, metrics)
     health <- .dashboard_health(td, metrics$readiness)
     sport_values <- unlist(lapply(choices, unname), use.names = FALSE)
+    # Träning and Sport-mix show the same CTL, so each is computed once.
+    pmc_cache <- new.env()
     sports <- lapply(
       stats::setNames(nm = sport_values), .dashboard_sport,
-      summaries = td@summaries, health_daily = td@health_daily
+      summaries = td@summaries, health_daily = td@health_daily,
+      pmc_cache = pmc_cache
     )
     profiles <- lapply(
       stats::setNames(nm = sport_values), .dashboard_profile,
@@ -64,10 +67,10 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
         sport, td, .dashboard_decoupling(td@summaries, myruns, sport, data_dir)
       )
     })
-    ctl_cache <- new.env()
     mix <- lapply(
       stats::setNames(nm = sport_bucket_names()), .dashboard_mix,
-      summaries = td@summaries, ctl_cache = ctl_cache
+      summaries = td@summaries, health_daily = td@health_daily,
+      pmc_cache = pmc_cache
     )
     if (identical(before, file.mtime(sources))) break
     message("Datakällorna ändrades under bygget, börjar om.")
@@ -258,8 +261,18 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
 
 # Träning, one file per sport: the whole history, rounded like report_pmc(),
 # report_acwr() and report_monotony(). The browser applies the date range.
-.dashboard_sport <- function(sport, summaries, health_daily) {
-  pmc <- compute_pmc(summaries, sport = sport, health_daily = health_daily)
+.dashboard_pmc <- function(sport, summaries, health_daily, cache) {
+  if (is.null(cache[[sport]])) {
+    cache[[sport]] <- compute_pmc(summaries,
+      sport = sport, health_daily = health_daily
+    )
+  }
+  cache[[sport]]
+}
+
+.dashboard_sport <- function(sport, summaries, health_daily,
+                             pmc_cache = new.env()) {
+  pmc <- .dashboard_pmc(sport, summaries, health_daily, pmc_cache)
   acwr <- compute_acwr(summaries, sport = sport, health_daily = health_daily)
   mono <- compute_monotony_strain(summaries, sport = sport)
 
