@@ -10,7 +10,7 @@ Decided by the product owner 2026-12-27. The sources are read and quoted in `res
 
 ## Definition
 
-1. The window runs from falling asleep to waking in the night's sleep record. A night belongs to the date of the morning. One record is used per night, the best source that saw at least half of the longest sleep.
+1. The window runs from falling asleep to waking in the night's sleep record. A night belongs to the date of the morning. One record is used per night, chosen as in `sleep-sources.md`.
 2. A night without a sleep record uses 01:00 to 05:00, once the clock has passed 05:00.
 3. Some exports hold the day's mean as a sample at 00:00:00. It is removed. An export with daily means only therefore gives no night values.
 4. The measurements of a day come from its file in `canonical/`. A day without one is taken from the exports in `metrics/`, which is where `traning fetch health` and the inbox put them.
