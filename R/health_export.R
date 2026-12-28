@@ -549,13 +549,63 @@
   c(from[longest], to[longest])
 }
 
+# Seconds covered by any of the intervals.
+.covered <- function(from, to) {
+  o <- order(from)
+  end <- cummax(to[o])
+  sum(pmax(0, to[o] - pmax(from[o], c(-Inf, utils::head(end, -1)))))
+}
+
+# Sleep Cycle can stamp sleep hours from the time in bed it belongs to, so
+# that sleep outside it is one of two things. A ghost, a moved copy of a
+# night, overlaps other sleep of its source. A block that overlaps none is the
+# only record of its hours: on a trip in March 2018 nights of 8 and 7 hours.
+# Such a block, when longer than the sleep in bed, is the night (see
+# docs/dev/sleep-sources.md). Returns which rows form such blocks.
+.lone_blocks <- function(df) {
+  sleep <- df$metric_suffix %in% c("core", "deep", "rem", "asleep") &
+    !is.na(df$from) & !is.na(df$to)
+  lone <- logical(nrow(df))
+  for (rows in split(seq_len(nrow(df)), paste(df$date, df$source))) {
+    in_bed <- rows[df$metric_suffix[rows] == "inBed"]
+    bed <- .time_in_bed(df$from[in_bed], df$to[in_bed])
+    mine <- rows[sleep[rows]]
+    outside <- mine[is.finite(bed[1]) & (df$to[mine] <= bed[1] | df$from[mine] >= bed[2])]
+    inside <- setdiff(mine, outside)
+    if (length(outside) == 0 || length(inside) == 0) {
+      next
+    }
+    outside <- outside[order(df$from[outside])]
+    reached <- utils::head(cummax(df$to[outside]), -1)
+    blocks <- split(outside, cumsum(c(TRUE, df$from[outside][-1] - reached > 1800)))
+    longest <- .covered(df$from[inside], df$to[inside])
+    others <- which(sleep & df$source == df$source[rows[1]])
+    for (b in blocks) {
+      hours <- .covered(df$from[b], df$to[b])
+      rest <- setdiff(others, b)
+      overlapped <- any(df$from[rest] < max(df$to[b]) & df$to[rest] > min(df$from[b]))
+      if (hours > longest && !overlapped) {
+        lone[mine] <- mine %in% b
+        longest <- hours
+      }
+    }
+  }
+  lone
+}
+
 # The segments of the night itself. Naps (begun between noon and 18) are left
 # out where the source also has the night, and so is sleep outside the
 # source's own time in bed: until 2024 Sleep Cycle also exported ghosts of a
-# night, moved some hours (15.9 hours asleep on 2014-03-23, 7.7 in bed).
+# night, moved some hours (15.9 hours asleep on 2014-03-23, 7.7 in bed). The
+# exception is .lone_blocks().
 .segments_in_bed <- function(df) {
+  lone <- .lone_blocks(df)
+  key <- paste(df$date, df$source)
+  moved <- key %in% key[lone]
+  night <- df[moved & (lone | df$metric_suffix == "inBed"), ]
+  df <- df[!moved, ]
   nap <- substr(df$start_ts, 12, 13) %in% 12:17
-  df |>
+  rest <- df |>
     dplyr::mutate(nap = nap) |>
     dplyr::mutate(
       nap = .data$nap & !all(.data$nap), .by = c("date", "source")
@@ -576,6 +626,7 @@
       from = ifelse(.data$limited, pmax(.data$from, .data$bed_from), .data$from),
       to = ifelse(.data$limited, pmin(.data$to, .data$bed_to), .data$to)
     )
+  dplyr::bind_rows(rest, night)
 }
 
 # The segments a raw export counts, one row each, with the night they belong

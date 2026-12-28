@@ -1104,3 +1104,40 @@ test_that("raw sleep without in-bed segments parses without warnings", {
     expect_gt(nrow(out), 0)
   }
 })
+
+# Sleep Cycle abroad: sleep stamped hours from its own time in bed, so that it
+# is dated a day apart. Days of March 2018.
+test_that("sleep outside the time in bed counts only when no other sleep overlaps it", {
+  seg <- function(value, from, to) {
+    at <- function(t) paste0("2018-03-", t, ":00 +0100")
+    list(
+      value = value, startDate = at(from), endDate = at(to), source = "Sleep Cycle",
+      qty = as.numeric(difftime(
+        as.POSIXct(at(to)), as.POSIXct(at(from)),
+        units = "hours"
+      ))
+    )
+  }
+  hours <- function(...) {
+    d <- .parse_sleep(list(...))
+    d <- d[d$metric == "sleep_totalSleep", ]
+    round(stats::setNames(d$value, format(d$date, "%d")), 1)
+  }
+  bed <- seg("I sängen", "07 16:00", "08 02:30")
+  night <- seg("Sova", "07 22:00", "07 23:00")
+  other <- seg("Sova", "08 14:30", "08 22:30")
+  next_bed <- seg("I sängen", "08 17:30", "09 02:00")
+
+  # The only record of its hours: it is the night, not one more on top.
+  expect_equal(hours(bed, night, other, next_bed)[["08"]], 8)
+  # A ghost: a copy of the next night, moved, and so overlapping it.
+  next_night <- seg("Sova", "08 19:00", "09 01:00")
+  expect_equal(hours(bed, night, other, next_bed, next_night)[["08"]], 1)
+  # Overlapping only partly is a ghost too.
+  expect_equal(hours(bed, night, other, seg("Sova", "08 22:00", "09 01:00"))[["08"]], 1)
+  # A duplicate of it counts once.
+  expect_equal(hours(bed, night, other, other)[["08"]], 8)
+  # Shorter than the night in bed: left out as before.
+  long <- seg("Sova", "07 17:00", "08 02:00")
+  expect_equal(hours(bed, long, other)[["08"]], 9)
+})
