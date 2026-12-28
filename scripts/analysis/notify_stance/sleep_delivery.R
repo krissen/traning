@@ -1,26 +1,31 @@
 #!/usr/bin/env Rscript
-# How often does today's sleep change after its first delivery, and can an
-# unfinished night be told from the first delivery alone?
+# Was the night over when its first delivery came, and can that be told from
+# the delivery alone?
 #
-#   Rscript scripts/analysis/notify_stance/sleep_delivery.R DATA_REPO [from]
+#   Rscript scripts/analysis/notify_stance/sleep_delivery.R DATA_REPO NIGHTS [from]
 #
 #   DATA_REPO  the git repo with kristian/health_export; every push from the
 #              phone is a commit, so each version of a night's file has a time
-#   from       first night (2026-04-07, when the receiver took over)
+#   NIGHTS     out.csv from scripts/analysis/sleep_sources.R, run on raw sleep
+#              fetched afterwards: the finished nights. The repo itself cannot
+#              say, since the receiver kept the first version of each source
+#              until 2026-12-28
+#   from       first night (2026-05-06, when the deliveries became aggregates)
 #
-# Read-only: uses git log and git show. The value is parsed as the import
-# does. A night counts when a delivery came the same day.
+# Read-only: uses git log and git show. The first delivery is judged by the
+# source the import would take from it. A night "was going on" when the
+# finished night (same choice of source) ends more than 15 minutes after the
+# delivery.
 #
-# Output: 1. nights whose value changed the same day, and by how much; 2. per
-# rule for "unfinished", how many nights it holds back and how many of those
-# grew by at least half an hour; 3. the nights that grew. `gap` is hours from
-# the end of sleep to the delivery, `hour` the time of the first delivery.
+# Output: 1. the sources in the first delivery; 2. per rule for "not over",
+# how many nights it holds back, how many of those were going on, and how
+# many going on it misses; 3. the nights delivered before six or going on.
 
 suppressMessages(devtools::load_all(".", quiet = TRUE))
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 1) stop("Ange DATA_REPO")
+if (length(args) < 2) stop("Ange DATA_REPO och NIGHTS")
 repo <- path.expand(args[1])
-from <- as.Date(if (length(args) > 1) args[2] else "2026-04-07")
+from <- as.Date(if (length(args) > 2) args[3] else "2026-05-06")
 git <- function(...) system2("git", c("-C", shQuote(repo), ...), stdout = TRUE)
 
 raw <- git(
@@ -36,68 +41,81 @@ versions <- data.frame(
 )[!is_head, ]
 versions$at <- as.POSIXct(substr(versions$at, 1, 19), format = "%Y-%m-%dT%H:%M:%S")
 
-tmp <- tempfile(fileext = ".json")
-deliveries <- do.call(rbind, lapply(seq_len(nrow(versions)), function(i) {
-  v <- versions[i, ]
-  day <- as.Date(v$at, tz = "")
-  if (day < from) {
-    return(NULL)
-  }
+clock <- function(x) as.POSIXct(substr(x, 1, 19), format = "%Y-%m-%d %H:%M:%S")
+versions$day <- as.Date(versions$at, tz = "")
+versions <- versions[versions$day >= from, ]
+# One long row set per night, as the import reads it.
+read_version <- function(v) {
+  tmp <- tempfile(fileext = ".json")
+  on.exit(unlink(tmp))
   writeLines(git("show", shQuote(paste0(v$sha, ":", v$file))), tmp)
   metric <- Filter(function(m) m$name == "sleep_analysis", jsonlite::read_json(tmp)$data$metrics)
-  if (length(metric) == 0) {
-    return(NULL)
-  }
-  samples <- unlist(lapply(metric, function(m) m$data), recursive = FALSE)
-  parsed <- .parse_sleep(samples)
-  hours <- parsed$value[parsed$metric == "sleep_totalSleep" & parsed$date == day]
-  ends <- unlist(lapply(samples, function(s) s$sleepEnd %||% s$endDate))
-  ends <- as.POSIXct(substr(ends, 1, 19), format = "%Y-%m-%d %H:%M:%S")
-  ends <- ends[as.Date(ends, tz = "") == day]
-  if (length(hours) == 0 || is.na(hours[1])) {
-    return(NULL)
-  }
-  data.frame(
-    day = day, at = v$at, hours = hours[1],
-    end = if (length(ends)) max(ends) else as.POSIXct(NA)
+  d <- .parse_sleep(unlist(lapply(metric, function(m) m$data), recursive = FALSE))
+  d[d$date == v$day, ]
+}
+end_of <- function(d) {
+  h <- d$value[d$metric == "sleep_sleepEnd"][1]
+  as.POSIXct(paste(d$date[1], "00:00:00")) + 3600 * (if (h >= 18) h - 24 else h)
+}
+first <- list()
+for (i in seq_len(nrow(versions))) {
+  key <- as.character(versions$day[i])
+  if (!is.null(first[[key]])) next
+  d <- read_version(versions[i, ])
+  if (!any(d$metric == "sleep_totalSleep" & d$value > 0)) next
+  one <- .one_sleep_night(d)
+  first[[key]] <- data.frame(
+    day = versions$day[i], at = versions$at[i],
+    sources = paste(sort(unique(d$source[d$metric == "sleep_totalSleep"])), collapse = " + "),
+    source = one$source[one$metric == "sleep_totalSleep"],
+    first = one$value[one$metric == "sleep_totalSleep"], end = end_of(one)
   )
-}))
-deliveries <- deliveries[order(deliveries$at), ]
-nights <- do.call(rbind, lapply(split(deliveries, deliveries$day), function(d) {
-  data.frame(
-    day = d$day[1], at = format(d$at[1], "%H:%M"), n = nrow(d),
-    first = round(d$hours[1], 1), last = round(d$hours[nrow(d)], 1),
-    change = round(d$hours[nrow(d)] - d$hours[1], 2),
-    end = format(d$end[1], "%H:%M"), last_end = format(d$end[nrow(d)], "%H:%M"),
-    gap = round(as.numeric(difftime(d$at[1], d$end[1], units = "hours")), 2),
-    hour = as.numeric(format(d$at[1], "%H")) + as.numeric(format(d$at[1], "%M")) / 60
+}
+first <- do.call(rbind, first)
+
+n <- utils::read.csv(args[2])
+n <- n[n$kind == "rå", ]
+hours_after_midnight <- function(x) {
+  as.numeric(format(x, "%H")) + as.numeric(format(x, "%M")) / 60
+}
+long <- function(metric, value) {
+  tibble::tibble(
+    date = as.Date(n$night), metric = metric, value = value,
+    source = ifelse(n$source == "Klockan", "Apple Watch för Kristian", n$source)
   )
-}))
-grew <- nights$change >= 0.5
+}
+final <- .one_sleep_night(rbind(
+  long("sleep_totalSleep", n$hours), long("sleep_asleep", n$hours),
+  long("sleep_sleepEnd", hours_after_midnight(clock(n$end)))
+))
+of <- function(metric) {
+  d <- final[final$metric == metric, ]
+  d$value[match(first$day, d$date)]
+}
+first$final <- of("sleep_totalSleep")
+last_end <- of("sleep_sleepEnd")
+first$left <- (last_end - hours_after_midnight(first$at)) * 60
+first <- first[!is.na(first$final), ]
+going_on <- first$left > 15
+hour <- hours_after_midnight(first$at)
+gap <- as.numeric(difftime(first$at, first$end, units = "mins"))
 
-cat("Nätter med leverans samma dag:", nrow(nights), format(min(nights$day)), "till", format(max(nights$day)), "\n")
-cat("Fler än en leverans:", sum(nights$n > 1), "\n")
-cat("\n1. Ändring från första till sista leveransen samma dag (timmar)\n")
-print(table(cut(nights$change, c(-Inf, -0.5, -0.05, 0.05, 0.5, 1, 2, Inf), right = FALSE)))
-
+cat("Nätter:", nrow(first), format(min(first$day)), "till", format(max(first$day)), "\n")
+cat("Pågick vid första leveransen:", sum(going_on), "\n\n1. Källor i första leveransen\n")
+print(table(källor = first$sources, pågick = going_on))
 cat("\n2. Regler på första leveransen\n")
 rules <- list(
-  `före 05` = nights$hour < 5, `före 06` = nights$hour < 6, `före 07` = nights$hour < 7,
-  `slut < 15 min före` = nights$gap < 0.25, `slut < 30 min före` = nights$gap < 0.5,
-  `slut < 60 min före` = nights$gap < 1,
-  `före 06 och < 60 min` = nights$hour < 6 & nights$gap < 1,
-  `före 07 och < 30 min` = nights$hour < 7 & nights$gap < 0.5,
-  `under 4 h` = nights$first < 4, `före 07 och under 5 h` = nights$hour < 7 & nights$first < 5
+  `före 05` = hour < 5, `före 06` = hour < 6, `före 07` = hour < 7, `före 08` = hour < 8,
+  `slut < 30 min före` = gap < 30, `slut < 60 min före` = gap < 60,
+  `under 5 h` = first$first < 5, `utan AutoSleep` = !grepl("AutoSleep", first$sources)
 )
-print(do.call(rbind, lapply(names(rules), function(n) {
-  x <- rules[[n]] %in% TRUE
-  data.frame(
-    regel = n, hålls_inne = sum(x), växte = sum(x & grew),
-    växte_missade = sum(!x & grew), i_onödan = sum(x & !grew)
-  )
+print(do.call(rbind, lapply(names(rules), function(r) {
+  x <- rules[[r]]
+  data.frame(regel = r, hålls_inne = sum(x), pågick = sum(x & going_on), missas = sum(!x & going_on))
 })), row.names = FALSE)
-
-cat("\n3. Nätter som växte minst en halvtimme\n")
-print(nights[grew, ], row.names = FALSE)
-cat("\nFörsta leveransen före 06\n")
-print(nights[nights$hour < 6, ], row.names = FALSE)
+cat("\n3. Levererade före 06, eller pågick\n")
+show <- first[hour < 6 | going_on, ]
+print(transform(show[order(show$at), ],
+  at = format(at, "%H:%M"), end = format(end, "%H:%M"), first = round(first, 1),
+  final = round(final, 1), left = round(left)
+), row.names = FALSE)
