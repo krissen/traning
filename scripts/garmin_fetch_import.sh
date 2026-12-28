@@ -35,15 +35,14 @@ fi
 echo "$import_output"
 
 # Notify: fetch result
-fetch_summary=$(echo "$fetch_output" | tail -1)
 TRANING_NOTIFY_TITLE="tRäning" \
-  TRANING_NOTIFY_MSG="Garmin (timer): $fetch_summary" \
+  TRANING_NOTIFY_MSG="$fetch_output" \
   TRANING_NOTIFY_TRIGGER="garmin_timer" \
   "$VENV/python" -c "
 import os
-from traning_cli.server.notify import notify, log_notification
+from traning_cli.server.notify import fetch_message, notify, log_notification
 title = os.environ['TRANING_NOTIFY_TITLE']
-msg = os.environ['TRANING_NOTIFY_MSG']
+msg = fetch_message(os.environ['TRANING_NOTIFY_MSG'])
 trigger = os.environ['TRANING_NOTIFY_TRIGGER']
 sent = notify(title, msg)
 log_notification(trigger, title, msg, sent)
@@ -53,7 +52,7 @@ log_notification(trigger, title, msg, sent)
 import_line=$(echo "$import_output" | grep -iE 'import|distance' | tail -1) || true
 if [ -n "$import_line" ]; then
   TRANING_NOTIFY_TITLE="tRäning" \
-    TRANING_NOTIFY_MSG="Import garmin: $import_line" \
+    TRANING_NOTIFY_MSG="$import_line" \
     TRANING_NOTIFY_TRIGGER="garmin_timer" \
     "$VENV/python" -c "
 import os

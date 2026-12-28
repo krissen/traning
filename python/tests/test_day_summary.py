@@ -43,10 +43,10 @@ def test_later_sessions_give_one_correction(sent, monkeypatch):
     assert CliRunner().invoke(main.cli, ["insight", "day", "--push"]).exit_code == 0
     assert sent.pop() == ("day_summary", "Inga pass har kommit in ännu.")
 
-    calls = _r_says(monkeypatch, "Dagens pass: gång 2,0 km.", 1)
+    calls = _r_says(monkeypatch, "Rättad summering. Dagens pass: gång 2,0 km.", 1)
     assert day_summary.correct_day_summary() is True
     assert sent == [("day_summary_correction", "Rättad summering. Dagens pass: gång 2,0 km.")]
-    assert calls[0][-1] == f"--date={state.load_notify_state()['date']}"
+    assert calls[0][-2:] == [f"--date={state.load_notify_state()['date']}", "--correction"]
 
     _r_says(monkeypatch, "Dagens pass: gång 4,0 km (2 pass).", 2)
     assert day_summary.correct_day_summary() is False

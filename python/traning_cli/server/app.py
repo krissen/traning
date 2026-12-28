@@ -24,7 +24,7 @@ from .coverage import days_covered_by_push, find_gaps, load_ledger, mark_covered
 from .dashboard import mount_dashboard
 from .day_summary import correct_day_summary
 from .models import CoveredDaysPayload, HealthPayload, WorkoutsPayload
-from .notify import log_notification, notify
+from .notify import first_fit, log_notification, notify
 from .state import (
     load_notify_state,
     load_pending_state,
@@ -62,14 +62,14 @@ def _run_import_garmin() -> tuple[str, str | None]:
             elapsed = int(time.time() - t0)
             if result.returncode != 0:
                 log.warning("Import garmin failed (%ds): %s", elapsed, result.stderr.strip()[-300:])
-                return "", "MISSLYCKADES"
+                return "", "Garmin-importen misslyckades."
             log.info("Import garmin OK (%ds)", elapsed)
             summary = parse_import_summary(result.stdout)
             return summary, None
         except subprocess.TimeoutExpired:
             elapsed = int(time.time() - t0)
             log.warning("Import garmin timed out after %ds", elapsed)
-            return "", f"timeout efter {elapsed // 60} min"
+            return "", f"Garmin-importen avbröts efter {elapsed // 60} min utan att bli klar."
 
 
 def _run_insight_garmin() -> str:
@@ -116,7 +116,7 @@ def _compose_garmin_message(import_summary: str, insight: str) -> str:
         return "" if nothing_imported else import_summary
     if nothing_imported or summary_low.startswith("import: 1 pass"):
         return insight
-    return f"{import_summary} {insight}"
+    return first_fit(f"{import_summary} {insight}", insight)
 
 
 def _notify_garmin(message: str) -> None:
@@ -178,7 +178,9 @@ def _import_and_notify(files: list, _kind: str = "health") -> bool:
 
             if result.returncode != 0:
                 log.warning("notify_helper failed (%ds): %s", elapsed, result.stderr.strip()[-300:])
-                message = f"Hälsoimport: MISSLYCKADES ({elapsed}s)"
+                message = (
+                    f"Hälsoimporten misslyckades efter {elapsed} s. Felet står i serverloggen."
+                )
             else:
                 ok = True  # unless the helper reports an error below
                 stdout = result.stdout.strip()
@@ -195,7 +197,10 @@ def _import_and_notify(files: list, _kind: str = "health") -> bool:
                         if kind_field == "error":
                             err = result_dict.get("error", "okänt fel")
                             log.warning("notify_helper R error: %s", err)
-                            message = f"Hälsoimport: {err[:120]}"
+                            message = first_fit(
+                                f"Hälsoimporten misslyckades: {err}",
+                                "Hälsoimporten misslyckades. Felet står i serverloggen.",
+                            )
                         else:
                             prosa = (result_dict.get("prosa") or "").strip()
                             if prosa:
@@ -208,10 +213,10 @@ def _import_and_notify(files: list, _kind: str = "health") -> bool:
         except subprocess.TimeoutExpired:
             elapsed = int(time.time() - t0)
             log.warning("notify_helper timed out after %ds", elapsed)
-            message = f"Hälsoimport: timeout efter {elapsed // 60} min"
+            message = f"Hälsoimporten avbröts efter {elapsed // 60} min utan att bli klar."
         except Exception:
             log.exception("notify_helper unexpected error")
-            message = "Hälsoimport: oväntat fel"
+            message = "Hälsoimporten misslyckades med ett oväntat fel."
         finally:
             if prev_path:
                 try:
@@ -872,12 +877,12 @@ def create_app() -> FastAPI:
                 )
             except subprocess.TimeoutExpired:
                 log.warning("Garmin fetch timed out")
-                _notify_garmin("Garmin-hämtning: timeout efter 2 min")
+                _notify_garmin("Garmin-hämtningen avbröts efter 2 min utan att bli klar.")
                 return
             log.info("Garmin fetch: %s", result.stdout.strip())
             if result.returncode != 0:
                 log.warning("Garmin fetch stderr: %s", result.stderr.strip())
-                _notify_garmin("Garmin-hämtning: MISSLYCKADES")
+                _notify_garmin("Garmin-hämtningen misslyckades.")
                 return
 
             # No new activities → no notification, no re-import needed.
@@ -886,7 +891,7 @@ def create_app() -> FastAPI:
 
             import_summary, import_error = _run_import_garmin()
             if import_error:
-                _notify_garmin(f"Garmin import: {import_error}")
+                _notify_garmin(import_error)
                 return
 
             insight = _run_insight_garmin()

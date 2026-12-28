@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ..settings import get_settings
 from .coverage import Gaps, find_gaps, load_ledger
-from .notify import log_notification, notify
+from .notify import first_fit, log_notification, notify
 
 log = logging.getLogger(__name__)
 
@@ -52,21 +52,36 @@ def _format_days(days: list[date]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} och {names[-1]}"
 
 
-def build_message(gaps: Gaps, now: datetime) -> str | None:
-    """Return the Swedish reminder, or None when there is nothing to say."""
-    parts = []
+def build_message(gaps: Gaps, now: datetime, short: bool = False) -> str | None:
+    """Return the Swedish reminder, or None when there is nothing to say.
+
+    ``short`` is the push: within the notification limit, with the day that
+    can still be saved first. The mail carries the whole text.
+    """
+    lost = []
     if gaps.lost:
-        parts.append(
-            f"Pass från Apple Watch kan saknas för {_format_days(gaps.lost)}. "
-            "Exportera dagarna manuellt från Health Auto Export, eller öppna appens "
-            "server och kör: traning fetch missing-workouts --token TOKEN"
+        intro = f"Pass från Apple Watch kan saknas för {_format_days(gaps.lost)}."
+        lost.append(
+            f"{intro} Exportera dagarna manuellt från Health Auto Export, eller öppna "
+            "appens server och kör: traning fetch missing-workouts --token TOKEN"
         )
+        lost.append(f"{intro} Kommandot för att hämta dem står i mejlet.")
+        count = len(gaps.lost)
+        lost.append(f"Pass kan saknas för {count} dagar. Dagarna och kommandot står i mejlet.")
+    risk = None
     if gaps.at_risk and now.hour >= AT_RISK_FROM_HOUR:
-        parts.append(
+        risk = (
             f"Passen från {_format_days([gaps.at_risk])} har inte bekräftats. "
             "Öppna Health Auto Export före midnatt, annars kan de gå förlorade."
         )
-    return "\n\n".join(parts) or None
+    if not short:
+        return "\n\n".join(part for part in (lost[0] if lost else None, risk) if part) or None
+    if risk and lost:
+        return first_fit(
+            *(f"{risk} {text}" for text in lost),
+            f"{risk} Fler dagar saknas, se mejlet.",
+        )
+    return risk or (first_fit(*lost) if lost else None)
 
 
 def send_mail(subject: str, body: str) -> bool:
@@ -117,12 +132,16 @@ def run(data_dir: Path, now: datetime) -> str | None:
     closing_due = not gaps.lost and bool(state)
     if closing_due:
         closing = "Alla dagar med saknade pass är ifyllda."
-        message = f"{closing}\n\n{message}" if message else closing
+        short = build_message(gaps, now, short=True)
+        message = first_fit(f"{closing}\n\n{short}", short) if short else closing
         title = "tRäning"
     elif message is None:
         return None
-    elif gaps.lost:
-        if _mail_due(state, now) and send_mail(title, message):
+    else:
+        message = build_message(gaps, now, short=True) or message
+
+    if not closing_due and gaps.lost:
+        if _mail_due(state, now) and send_mail(title, build_message(gaps, now) or message):
             state["last_mail"] = now.isoformat()
         state["open"] = True
         tmp = path.with_suffix(f".json.tmp.{os.getpid()}")

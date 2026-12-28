@@ -23,7 +23,7 @@ def test_fail_fail_fail_ok(tmp_path, monkeypatch):
 
     notify_cli.main(["recovered", UNIT])
     notify_cli.main(["recovered", UNIT])
-    assert sent[1:] == [f"tRäning: {UNIT} works again"]
+    assert sent[1:] == [f"tRäning: {UNIT} fungerar igen"]
 
     # A new failure is reported at once, and again after six hours.
     notify_cli.main(["failure", UNIT])

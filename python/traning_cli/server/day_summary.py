@@ -22,11 +22,13 @@ _CLI_R = Path(__file__).resolve().parents[3] / "inst" / "cli.R"
 _TITLE = "tRäning"
 
 
-def render_day_summary(day: str | None = None) -> tuple[str, int]:
+def render_day_summary(day: str | None = None, correction: bool = False) -> tuple[str, int]:
     """Return the summary text and the number of sessions it rests on."""
     cmd = ["Rscript", str(_CLI_R), "--day-summary-json"]
     if day:
         cmd.append(f"--date={day}")
+    if correction:
+        cmd.append("--correction")
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     if result.returncode != 0:
         raise RuntimeError(f"day-summary R-anrop misslyckades: {result.stderr.strip()}")
@@ -74,12 +76,11 @@ def correct_day_summary() -> bool:
         if not state["day_summary_sent"] or state["day_summary_corrected"] or known is None:
             return False
         day = state["date"]
-        text, sessions = render_day_summary(day)
+        text, sessions = render_day_summary(day, correction=True)
         # Marked before sending, since the receiver and the Garmin timer may
         # both get here; the mark also fails if midnight has passed.
         if sessions <= known or day != date.today().isoformat() or not _set_corrected(day, True):
             return False
-        text = f"Rättad summering. {text}"
         sent = notify(_TITLE, text)
         log_notification("day_summary_correction", _TITLE, text, sent)
         if not sent:

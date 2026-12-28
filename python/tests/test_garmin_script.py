@@ -85,6 +85,6 @@ def test_import_notification_ignores_warnings(tmp_path):
     )
 
     notified = (tmp_path / "notified").read_text()
-    assert "Import garmin: Import: 1 pass" in notified
+    assert "\nImport: 1 pass\n" in notified
     assert "Warning" not in notified
     assert "Warning: import of x failed" in result.stderr

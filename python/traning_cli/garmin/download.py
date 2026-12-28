@@ -259,14 +259,17 @@ def _notify_giveup(activity_id: int, activity: dict, attempts: int) -> None:
     """
     name = activity.get("activityName", "?")
     start_gmt = activity.get("startTimeGMT", "?")
-    message = (
-        f"Aktivitet {activity_id} ({start_gmt} — {name}) misslyckades "
-        f"{attempts} gånger i rad och hoppas över permanent."
-    )
     try:
-        from ..server.notify import notify
+        from ..server.notify import first_fit, notify
 
-        notify("tRäning: Garmin-aktivitet överhoppad", message)
+        tail = f"har misslyckats {attempts} gånger i rad och hoppas över permanent."
+        notify(
+            "tRäning: Garmin-aktivitet överhoppad",
+            first_fit(
+                f"Aktiviteten {name} från {start_gmt} (id {activity_id}) {tail}",
+                f"Aktivitet {activity_id} {tail}",
+            ),
+        )
     except Exception:
         log.warning("Could not send give-up notification for activity %s", activity_id)
 

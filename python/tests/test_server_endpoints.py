@@ -357,7 +357,7 @@ def test_push_is_logged_once(client, caplog):
     assert caplog.text.count("/v1/health push from") == 1
 
 
-@pytest.mark.parametrize(("outcome", "expected"), [("timeout", "timeout"), (1, "MISSLYCKADES")])
+@pytest.mark.parametrize(("outcome", "expected"), [("timeout", "avbröts"), (1, "misslyckades")])
 def test_failed_manual_garmin_fetch_is_notified(client, monkeypatch, outcome, expected):
     sent = []
 
