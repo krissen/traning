@@ -178,7 +178,8 @@
 #'   \code{atl}, \code{ctl}, \code{tsb}; \code{hr_max}/\code{hr_rest}
 #'   are ignored when this is non-NULL.
 #' @return Tibble with one row per day containing readiness score, component
-#'   scores, flags, and data quality.
+#'   scores, flags, and data quality. Score and status are NA when only one
+#'   component is present (data quality "minimal").
 #' @export
 compute_readiness <- function(health_daily, summaries,
                               hr_max = NULL, hr_rest = NULL,
@@ -342,6 +343,15 @@ compute_readiness <- function(health_daily, summaries,
         n_components >= 2 ~ "partial",
         n_components == 1 ~ "minimal",
         TRUE ~ NA_character_
+      ),
+      # One component is too thin for a verdict. Withheld here, so that no
+      # reader of this table can show a score that a notification calls
+      # impossible to judge; .readiness_quality_note() has the wording.
+      readiness_score = dplyr::if_else(
+        data_quality %in% "minimal", NA_real_, readiness_score
+      ),
+      readiness_status = dplyr::if_else(
+        data_quality %in% "minimal", NA_character_, readiness_status
       )
     )
 

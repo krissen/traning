@@ -777,42 +777,12 @@
     readiness$components %||% list()
   )
 
-  # At minimal quality the verdict is withheld entirely, and this is
-  # deliberately *not* what the morning push does with the same field.
-  # Do not "fix" the inconsistency: the two differ because they do
-  # different things with the number.
-  #
-  # The morning states the figure and stops — nothing in
-  # health_insight_readiness() derives an instruction from status or
-  # score; it lists the components behind the verdict and names the
-  # missing ones inline. The evening attaches an
-  # instruction to the same figure: the Röd branch below tells the
-  # reader to rest or go easy tomorrow.
-  #
-  # So the morning at worst shows a wrong number, while the evening
-  # turns that wrong number into a wrong instruction. On 2026-07-21 the
-  # verdict was not merely thin but inverted — Röd 21 against an actual
-  # 85 Grön once the gap was backfilled — and it carried advice. A
-  # parenthesis does not rescue a figure read in passing, still less
-  # one with an imperative attached.
-  #
-  # (An earlier version of this comment argued that the morning may be
-  # qualified because it re-renders as components land. That is not a
-  # reliable basis: health_insight_update()'s re-render trigger fires
-  # only when a previously absent component becomes present, so a dead
-  # feed produces no correction and the morning verdict stands all day
-  # — this branch's own scenario.)
-  thin <- NULL
-  if (!is.na(status) && !quality$trustworthy) {
+  # At minimal quality there is no verdict and no advice, on any surface.
+  # On 2026-07-21 the one-component verdict was not merely thin but
+  # inverted — Röd 21 against an actual 85 Grön once the gap was
+  # backfilled — and it carried advice.
+  if (!is.null(quality$unjudged)) {
     status <- NA_character_
-    thin <- if (length(quality$missing) > 0) {
-      sprintf(
-        "Dagsformen kan inte bedömas — %s saknas för dagen.",
-        paste(quality$missing, collapse = "/")
-      )
-    } else {
-      "Dagsformen kan inte bedömas — underlaget är för tunt."
-    }
   }
 
   stance <- .day_stance(status, load$tsb, rest_day)
@@ -822,7 +792,7 @@
 
   # Grön and no verdict: the load sentence says it all.
   if (is.na(status) || status == "Grön") {
-    out <- paste(c(thin, tsb_text), collapse = " ")
+    out <- paste(c(quality$unjudged, tsb_text), collapse = " ")
     return(if (nzchar(out)) out else NULL)
   }
 

@@ -233,8 +233,9 @@ test_that("minimal quality withholds the verdict, the score and the advice", {
     health_daily = NULL,
     on_date = d, readiness = minimal
   )
-  expect_match(txt, "^Dagsformen kan inte bedömas")
-  expect_match(txt, "HRV/sömn/vilopuls saknas")
+  expect_match(
+    txt, "^Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas\\."
+  )
   expect_no_match(txt, "Röd")
   expect_no_match(txt, "21")
   expect_no_match(txt, "Vila eller lugnt imorgon")
@@ -250,22 +251,22 @@ test_that("minimal quality keeps the TSB narrative it falls back on", {
   )
   # A TSB line is computable from these summaries, so the state line
   # keeps saying something useful rather than going silent.
-  expect_gt(nchar(txt), nchar("Dagsformen kan inte bedömas — "))
+  expect_gt(nchar(txt), nchar("Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas."))
 })
 
 test_that(".readiness_quality_note tolerates an empty component list", {
   # is.na(NULL) is logical(0), which would abort an if-clause.
   note <- .readiness_quality_note("full", list())
   expect_equal(note$suffix, "")
-  expect_true(note$trustworthy)
+  expect_null(note$unjudged)
   expect_setequal(note$missing, c("HRV", "sömn", "vilopuls"))
 })
 
-test_that(".readiness_quality_note grades trustworthiness by quality alone", {
-  expect_true(.readiness_quality_note("full", list())$trustworthy)
-  expect_true(.readiness_quality_note("partial", list())$trustworthy)
-  expect_false(.readiness_quality_note("minimal", list())$trustworthy)
-  expect_true(.readiness_quality_note(NA_character_, list())$trustworthy)
+test_that(".readiness_quality_note withholds the verdict by quality alone", {
+  expect_null(.readiness_quality_note("full", list())$unjudged)
+  expect_null(.readiness_quality_note("partial", list())$unjudged)
+  expect_match(.readiness_quality_note("minimal", list())$unjudged, "HRV/sömn")
+  expect_null(.readiness_quality_note(NA_character_, list())$unjudged)
 })
 
 # --- Freshness guard ---------------------------------------------------------

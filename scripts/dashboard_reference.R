@@ -71,7 +71,11 @@ latest <- function(data, column) {
 }
 tsb <- round(latest(pmc, "tsb"))
 kpi <- c(
-  as.character(round(latest(ready, "readiness_score"))),
+  local({
+    # The latest day, also when it has no score.
+    score <- ready$readiness_score[which.max(ready$date)]
+    if (is.na(score)) "—" else as.character(round(score))
+  }),
   paste0(fmt_dec_sv(latest(volume, "weekly_km"), trim_zero = TRUE), " km"),
   as.character(round(latest(pmc, "ctl"))),
   paste0(

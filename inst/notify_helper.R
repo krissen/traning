@@ -47,7 +47,7 @@ if (nchar(opts$prev_state) > 0 && file.exists(opts$prev_state)) {
 
 emit <- function(x) {
   cat(jsonlite::toJSON(x,
-    auto_unbox = TRUE, null = "null",
+    auto_unbox = TRUE, null = "null", na = "null",
     Date = "ISO8601"
   ))
 }
