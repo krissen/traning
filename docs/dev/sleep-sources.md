@@ -11,6 +11,33 @@ Three sources record the same night: AutoSleep, Sleep Cycle and the Apple Watch'
 
 Raw segments are added up as a union, so a segment exported twice counts once and a night with several blocks counts them all. Sleep outside the source's own time in bed is left out, and so are naps begun between 12 and 18 when the night itself is there. Sleep Cycle exported ghosts of a night, moved some hours, until 2024, and Health Sync exported many nights of 2015 and 2016 twice.
 
+One kind of sleep outside the time in bed is kept: a block that overlaps no other sleep of its source and is longer than the sleep in bed. It is then the night, instead of the sleep in bed, not on top of it (`.lone_blocks()`).
+
+## Sleep outside the time in bed
+
+`sleep_changes.R` counts 262 blocks of an hour or more outside their source's time in bed (2014-2026):
+
+| Block | Blocks | Median hours | Median hours in bed | Overlaps other sleep, median hours |
+|---|---|---|---|---|
+| Overlaps other sleep of the source (all Sleep Cycle) | 88 | 5.9 | 6.5 | 2.4 |
+| Overlaps none, shorter than the sleep in bed | 165 | 5.5 | 6.5 | 0 |
+| Overlaps none, longer | 9 | 6.1 | 4.6 | 0 |
+
+A copy overlaps the sleep it was copied from, or its neighbour's, which one person cannot do. The rule changes six nights of the history: 2015-11-17 (5.4 to 5.5 h), 2016-03-23 (4.6 to 6.0), 2018-03-08 (0.8 to 8.0), 2018-03-12 (1.4 to 7.0), 2018-03-16 (2.4 to 5.0) and 2022-10-31 (by the exception below).
+
+The blocks of March 2018 are probably not a second night on the same date. Each overlaps the time in bed of the following night (by 5.1 and 4.2 hours on the 8th and 12th) and none of its own, so it looks like the following night's sleep with times some hours early. The length is right for that stay; which of two nights it belongs to is not known.
+
+## Single nights decided by hand
+
+`$TRANING_DATA/kristian/sleep_exceptions.csv`, optional, names the source of a night where the rules pick the wrong one:
+
+```csv
+night,source,reason
+2022-10-31,kankad,"Sleep Cycle har en dagpost 13:40-23:26; klockan gäller"
+```
+
+`night` is the date of waking, `source` the name as the export has it (surrounding spaces do not matter), `reason` free text. Every reader of sleep goes through it. A night already in the cache changes at the next `traning import health --force`. Without the file, or for a source the night does not have, nothing changes.
+
 ## What the measurements say
 
 `scripts/analysis/sleep_sources.R`, nights 2025-12-28 to 2026-12-28 with raw segments from 2026-04-24. First minus second:
@@ -68,11 +95,11 @@ Today's sleep therefore counts as missing before 06:00 (`.NIGHT_OVER_HOUR` in `R
 
 ## Blocks in the daytime
 
-Importing the history again (4360 nights before 2025-12-28) makes 956 nights more than an hour longer and 28 more than an hour shorter. Most of the longer ones had no stages and were counted by their longest single segment. Nights over 10 hours go from 1 to 6, over 12 hours stay at 0.
+Importing the history again (4360 nights before 2025-12-28) makes 956 nights more than an hour longer and 24 more than an hour shorter. Most of the longer ones had no stages and were counted by their longest single segment. Nights over 10 hours go from 1 to 6, over 12 hours stay at 0.
 
-No rule sets daytime blocks aside, beyond the nap rule above. Of the 656 blocks beside the main one, 19 begin between 10 and 18, 18 of them before noon, 21 hours in all. Nights whose main block begins in the daytime (14) are mostly from trips to other time zones, which a rule on the clock would delete.
+No rule sets daytime blocks aside, beyond the nap rule above. Of the 656 blocks beside the main one, 19 begin between 10 and 18, 18 of them before noon, 21 hours in all. Nights whose main block begins in the daytime (16) are mostly from trips to other time zones, which a rule on the clock would delete.
 
-Two known errors: 2018-03-08 and 2018-03-12 become 0.8 and 1.4 hours (8.0 and 7.0 before), because on a trip two nights fell on one date and the second lies outside the first one's time in bed. 2022-10-31 becomes 9.8 hours from a Sleep Cycle record of 13:40 to 23:26.
+One known doubt: 2018-03-15 becomes 2.1 hours (4.9 before). Its longer block overlaps other sleep and counts as a copy, though the time in bed was 7 hours.
 
 ## Measuring again
 
