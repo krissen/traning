@@ -427,6 +427,18 @@ build_call_args <- function(func_name, func_args, bundle) {
   envelope
 }
 
+# toJSON() writes a missing number in a list as the text "NA"; a day without
+# a score must reach the client as null.
+.na_to_null <- function(x) {
+  if (is.list(x) && !is.data.frame(x)) {
+    lapply(x, .na_to_null)
+  } else if (is.atomic(x) && length(x) == 1L && is.na(x)) {
+    NULL
+  } else {
+    x
+  }
+}
+
 # --- Execute + shape the response envelope ---
 # Runs func_name(call_args...) and returns a response envelope list
 # (never emits JSON, never quits) — same three shapes mcp_bridge.R has
@@ -462,7 +474,7 @@ run_dispatch <- function(func_name, call_args, do_plot, plot_path) {
         envelope <- list(type = "data", rows = nrow(result), data = result)
         .attach_device_changes(envelope, func_name, call_args, result)
       } else {
-        envelope <- list(type = "data", data = result)
+        envelope <- list(type = "data", data = .na_to_null(result))
         .attach_device_changes(envelope, func_name, call_args, result)
       }
     },

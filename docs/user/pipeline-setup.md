@@ -120,6 +120,8 @@ bash python/traning_cli/server/deploy/deploy.sh secrets
 
 A failed unit is reported through `traning-notify@`. A Garmin login failure is reported when it starts, then at most every six hours, and once more when the login works again. The state is `$TRANING_DATA/.garmin_login_alert.json`; delete it to be alerted again at the next run.
 
+The 21:30 day summary is sent again once, starting with "Rättad summering.", if more of the day's sessions are imported before midnight. It is logged as `day_summary_correction`. The rules are in `docs/dev/notify-stance.md`.
+
 ```bash
 # Service status (start here)
 bash python/traning_cli/server/deploy/deploy.sh status

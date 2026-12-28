@@ -987,17 +987,24 @@ def insight():
     "--push", is_flag=True, help="Send via Home Assistant push (kailash systemd timer use)"
 )
 @click.option("--force", is_flag=True, help="Re-send even if day_summary already marked sent today")
-def insight_day(ref_date, push, force):
+@click.option(
+    "--correct",
+    is_flag=True,
+    help="Send a corrected summary if sessions came in after today's was sent (once a day)",
+)
+def insight_day(ref_date, push, force, correct):
     """End-of-day qualitative summary across Garmin + HAE workouts."""
-    cmd = ["Rscript", str(CLI_R), "--day-summary"]
-    if ref_date:
-        cmd.append(f"--date={ref_date}")
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
-    if result.returncode != 0:
-        raise click.ClickException(f"day-summary R-anrop misslyckades: {result.stderr.strip()}")
-    msg = result.stdout.strip()
-    if not msg:
-        raise click.ClickException("day-summary returnerade tom prosa")
+    from .server.day_summary import correct_day_summary, render_day_summary, send_day_summary
+    from .server.state import load_notify_state
+
+    if correct:
+        correct_day_summary()
+        return
+
+    try:
+        msg, sessions = render_day_summary(ref_date)
+    except RuntimeError as e:
+        raise click.ClickException(str(e)) from e
 
     if not push:
         click.echo(msg)
@@ -1005,22 +1012,11 @@ def insight_day(ref_date, push, force):
 
     # Push path — used by the 21:30 systemd timer on kailash. Honours
     # day_summary_sent state to avoid duplicate posts on timer retries.
-    from .server.notify import log_notification, notify
-    from .server.state import (
-        load_notify_state,
-        mark_day_summary_sent,
-        update_notify_state,
-    )
-
-    state = load_notify_state()
-    if state.get("day_summary_sent") and not force:
+    if load_notify_state().get("day_summary_sent") and not force:
         click.echo("day-summary redan postad i dag (state-flagga). --force för att skicka om.")
         return
 
-    sent = notify("tRäning", msg)
-    log_notification("day_summary", "tRäning", msg, sent)
-    if sent:
-        update_notify_state(mark_day_summary_sent)
+    sent = send_day_summary(msg, sessions)
     click.echo(msg)
     if not sent:
         raise click.ClickException("day-summary kunde inte skickas")

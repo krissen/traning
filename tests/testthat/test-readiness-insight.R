@@ -62,7 +62,9 @@
 test_that("health_insight_readiness returns prosa with status and score", {
   hd <- .fixture_health_daily()
   s <- .fixture_summaries()
-  res <- health_insight_readiness(.fixture_bundle(hd, s), hr_max = 185)
+  res <- health_insight_readiness(.fixture_bundle(hd, s),
+    hr_max = 185, on_date = max(hd$date)
+  )
   expect_type(res, "list")
   expect_true("prosa" %in% names(res))
   expect_true("components_present" %in% names(res))

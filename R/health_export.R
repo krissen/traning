@@ -2163,15 +2163,16 @@ health_insight_delta <- function(before, after) {
 # the number of components present (R/readiness.R:312), but a verdict
 # built on one component used to be presented with exactly the same
 # confidence as one built on five. This is the single place that turns
-# that grade into words, so the morning push and the evening summary
+# that grade into words, so the notifications, get_form and the dashboard
 # cannot drift into two readings of the same field.
 #
 # Returns:
 #   quality      the grade, or NA when unknown
 #   missing      Swedish names of the absent headline components
 #   suffix       parenthetical naming what is missing, else ""
-#   trustworthy  FALSE only at minimal — one component is too thin a
-#                basis for a confident verdict, let alone advice
+#   unjudged     the sentence that replaces the verdict at minimal, else
+#                NULL — one component is too thin a basis for a colour or a
+#                score, let alone advice (compute_readiness() withholds both)
 .readiness_quality_note <- function(kvalitet, comps) {
   # A component can be absent either as NA (measured, no value) or by
   # not being in the list at all — callers that inject a readiness list
@@ -2190,11 +2191,22 @@ health_insight_delta <- function(before, after) {
     suffix <- paste0(" (", paste(missing, collapse = "/"), " saknas än)")
   }
 
+  unjudged <- if (isTRUE(kvalitet == "minimal")) {
+    if (length(missing) > 0) {
+      sprintf(
+        "Dagsformen kan inte bedömas än — %s saknas.",
+        paste(missing, collapse = "/")
+      )
+    } else {
+      "Dagsformen kan inte bedömas än — underlaget är för tunt."
+    }
+  }
+
   list(
-    quality     = kvalitet,
-    missing     = missing,
-    suffix      = suffix,
-    trustworthy = !isTRUE(kvalitet == "minimal")
+    quality  = kvalitet,
+    missing  = missing,
+    suffix   = suffix,
+    unjudged = unjudged
   )
 }
 
@@ -2266,13 +2278,14 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
     "R\u00f6d" = "\U0001F534",
     ""
   )
-  if (!is.na(status) && !is.na(score)) {
+  quality <- .readiness_quality_note(kvalitet, comps)
+  if (!is.null(quality$unjudged)) {
+    header <- quality$unjudged
+  } else if (!is.na(status) && !is.na(score)) {
     header <- paste0(
       "Dagsform ", if (nzchar(ball)) paste0(ball, " ") else "",
-      status, " ", score
+      status, " ", score, quality$suffix, "."
     )
-    header <- paste0(header, .readiness_quality_note(kvalitet, comps)$suffix)
-    header <- paste0(header, ".")
   } else {
     # No score computable; degrade gracefully
     header <- "Dagsform \u2014 otillr\u00e4ckligt underlag."
@@ -2411,9 +2424,11 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
   transition <- ""
   prev_status <- prev_state$morning_status
   prev_score <- prev_state$morning_score
-  if (!is.null(prev_status) && !is.na(current$status) &&
-    length(prev_status) == 1 && !is.na(prev_status)) {
-    if (prev_status != current$status ||
+  if (!is.na(current$status)) {
+    if (length(prev_status) != 1 || is.na(prev_status)) {
+      # The morning could not be judged; this is the day's first verdict.
+      transition <- paste0(" ", current$status, " ", current$score, ".")
+    } else if (prev_status != current$status ||
       (!is.null(prev_score) && length(prev_score) == 1 &&
         !is.na(prev_score) && abs(prev_score - current$score) >= 5)) {
       transition <- paste0(

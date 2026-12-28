@@ -335,7 +335,7 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
     state <- tryCatch(
       .day_state_line(summaries, health_daily, on_date,
         hr_max = hr_max, hr_rest = hr_rest,
-        readiness = readiness
+        readiness = readiness, say_unjudged = FALSE
       ),
       error = function(e) NULL
     )

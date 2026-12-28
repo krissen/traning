@@ -233,8 +233,9 @@ test_that("minimal quality withholds the verdict, the score and the advice", {
     health_daily = NULL,
     on_date = d, readiness = minimal
   )
-  expect_match(txt, "^Dagsformen kan inte bedömas")
-  expect_match(txt, "HRV/sömn/vilopuls saknas")
+  expect_match(
+    txt, "^Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas\\."
+  )
   expect_no_match(txt, "Röd")
   expect_no_match(txt, "21")
   expect_no_match(txt, "Vila eller lugnt imorgon")
@@ -250,22 +251,22 @@ test_that("minimal quality keeps the TSB narrative it falls back on", {
   )
   # A TSB line is computable from these summaries, so the state line
   # keeps saying something useful rather than going silent.
-  expect_gt(nchar(txt), nchar("Dagsformen kan inte bedömas — "))
+  expect_gt(nchar(txt), nchar("Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas."))
 })
 
 test_that(".readiness_quality_note tolerates an empty component list", {
   # is.na(NULL) is logical(0), which would abort an if-clause.
   note <- .readiness_quality_note("full", list())
   expect_equal(note$suffix, "")
-  expect_true(note$trustworthy)
+  expect_null(note$unjudged)
   expect_setequal(note$missing, c("HRV", "sömn", "vilopuls"))
 })
 
-test_that(".readiness_quality_note grades trustworthiness by quality alone", {
-  expect_true(.readiness_quality_note("full", list())$trustworthy)
-  expect_true(.readiness_quality_note("partial", list())$trustworthy)
-  expect_false(.readiness_quality_note("minimal", list())$trustworthy)
-  expect_true(.readiness_quality_note(NA_character_, list())$trustworthy)
+test_that(".readiness_quality_note withholds the verdict by quality alone", {
+  expect_null(.readiness_quality_note("full", list())$unjudged)
+  expect_null(.readiness_quality_note("partial", list())$unjudged)
+  expect_match(.readiness_quality_note("minimal", list())$unjudged, "HRV/sömn")
+  expect_null(.readiness_quality_note(NA_character_, list())$unjudged)
 })
 
 # --- Freshness guard ---------------------------------------------------------
@@ -363,6 +364,68 @@ test_that("day_summary_prose keeps 'Vilodag.' when the workout feed is fresh", {
     freshness = fresh
   )
   expect_match(txt, "^Vilodag\\.")
+})
+
+# Rest-level energy plus the resting pulse the load is computed on.
+rest_day_health <- function() {
+  dplyr::bind_rows(energy_series(today = 1900), tibble::tibble(
+    date = Sys.Date() - 60:0, metric = "resting_heart_rate", value = 50,
+    source = "test"
+  ))
+}
+
+test_that("a day is called rest only when workouts were delivered that evening", {
+  local_resting_hr()
+  say <- function(hours, day = Sys.Date(), summaries = rest_day_summaries()) {
+    day_summary_prose(summaries,
+      date = day, health_daily = rest_day_health(),
+      freshness = day_freshness(received = 2, workouts = hours)
+    )
+  }
+  none_yet <- "^Inga pass har kommit in ännu\\."
+  # Hours before 21:30: the limit is 18:00.
+  expect_match(say(3.5), "^Vilodag\\.")
+  expect_match(say(3.6), none_yet)
+  expect_match(say(14.5), none_yet) # 2026-12-02: morning push, four sessions
+  expect_match(say(26), none_yet)
+  expect_match(say(24 * 49), none_yet) # rest-level energy, silent for weeks
+  expect_match(say(14.5, summaries = NULL), none_yet)
+  # A delivery today covers yesterday too.
+  expect_match(say(14.5, Sys.Date() - 1), "^Vilodag\\.")
+})
+
+test_that("a day that may lack sessions never urges quality or racing", {
+  local_resting_hr()
+  s <- tibble::tibble(
+    sessionStart = as.POSIXct(paste(Sys.Date() - 40:3, "12:00"), tz = ""),
+    sport = "running", distance = 9000,
+    avgPaceMoving = 5.2, avgHeartRateMoving = 155,
+    durationMoving = as.difftime(48, units = "mins")
+  )
+  green <- list(status = "Grön", score = 90, kvalitet = "full", components = list())
+  local_mocked_bindings(health_insight_readiness = function(...) green)
+  say <- function(hours) {
+    day_summary_prose(s,
+      date = Sys.Date(), health_daily = rest_day_health(),
+      freshness = day_freshness(received = 2, workouts = hours)
+    )
+  }
+  expect_match(say(2), "^Vilodag\\. Utvilad")
+  expect_match(say(14.5), "ännu\\. Låg träningsbelastning på sistone\\.$")
+})
+
+test_that(".day_session_count agrees with the text on what is an empty day", {
+  s <- tibble::tibble(
+    sessionStart = as.POSIXct(paste(Sys.Date(), c("08:00", "12:00", "17:00")), tz = ""),
+    sport = c("walking", "walking", "running"), distance = c(900, 1200, 8000),
+    avgPaceMoving = 9, avgHeartRateMoving = 100,
+    durationMoving = as.difftime(c(12, 15, 45), units = "mins")
+  )
+  expect_equal(.day_session_count(s, Sys.Date()), 3)
+  expect_equal(.day_session_count(s, Sys.Date() - 1), 0)
+  expect_equal(.day_session_count(NULL, Sys.Date()), 0)
+  s$durationMoving <- as.difftime(c(0.2, 0.3, 0), units = "mins")
+  expect_equal(.day_session_count(s, Sys.Date()), 0)
 })
 
 test_that("a stale metric feed alone does not rewrite a genuine rest day", {

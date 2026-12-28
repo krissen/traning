@@ -68,7 +68,8 @@ def get_readiness(
 
     Returns a composite score (0-100) fusing Apple Watch health data
     (including sleeping wrist temperature as illness early-warning) with
-    Garmin training load. Status: Gron (>=70), Gul (40-69), Rod (<40).
+    Garmin training load. Status: Gron (>=70), Gul (40-69), Rod (<40). A day
+    with a single component (Kvalitet "minimal") has no score and no status.
 
     Args:
         n: Number of recent days to show (default 14).
@@ -1219,6 +1220,10 @@ def get_form(date: str | None = None) -> dict:
     training load, wrist temp) — each with absolute value, delta vs the
     natural baseline (7d for HRV/sleep, 30d for RHR, 14d for wrist temp),
     and a flag indicating whether it pulls the form down.
+
+    When only one component is present (kvalitet "minimal", typically before
+    the phone has synced) form and score are null and the prose says that the
+    form cannot be judged yet. Do not infer a status from the components.
 
     Args:
         date: ISO date (default = today). Pass an older date for historical

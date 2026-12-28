@@ -10,6 +10,7 @@ that and gets the actual module object with the debounce internals.
 """
 
 import importlib
+import subprocess
 from datetime import datetime
 
 import pytest
@@ -357,3 +358,22 @@ def test_resume_ignores_an_unparseable_success_timestamp(traning_data_dir, caplo
 
     assert app_mod._last_workouts_import_ok_ts is None
     assert any("last_workouts_import_ok" in r.getMessage() for r in caplog.records)
+
+
+# --- the corrected day summary ----------------------------------------------
+
+
+@pytest.mark.parametrize(("code", "corrected"), [(0, 1), (1, 0)])
+def test_workout_flush_corrects_only_after_a_successful_import(
+    traning_data_dir, monkeypatch, code, corrected
+):
+    calls = []
+    monkeypatch.setattr(app_mod, "correct_day_summary", lambda: calls.append(1))
+    app_mod._pending_workouts_count = 1
+    monkeypatch.setattr(
+        app_mod,
+        "run_r_import",
+        lambda *a, **kw: subprocess.CompletedProcess(a, code, "Import: 1 pass", ""),
+    )
+    app_mod._flush_pending_workouts()
+    assert len(calls) == corrected
