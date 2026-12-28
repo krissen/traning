@@ -142,3 +142,66 @@ def test_a_sleep_segment_that_grew_is_replaced(tmp_path):
 
     _push_sleep(tmp_path, segment(0.2))
     assert _push_sleep(tmp_path, segment(0.5)) == [segment(0.5)]
+
+
+def _segment(start, end, value="Sova", source="AutoSleep", hours=1.0):
+    return {
+        "startDate": f"{start}:00 +0100",
+        "endDate": f"{end}:00 +0100",
+        "date": f"{start}:00 +0100",
+        "value": value,
+        "qty": hours,
+        "source": source,
+    }
+
+
+def _sleep_files(tmp_path):
+    return {
+        f.name: json.loads(f.read_text())["data"]["metrics"][0]["data"]
+        for f in (tmp_path / "kristian/health_export/metrics").iterdir()
+    }
+
+
+def test_raw_sleep_is_stored_one_file_per_night(tmp_path):
+    # An export from before, spanning both nights, is left as it is.
+    old = tmp_path / "kristian/health_export/metrics/sleep_analysis_2026-12-01_2026-12-28.json"
+    old.parent.mkdir(parents=True)
+    old.write_text('{"data": {"metrics": [{"name": "sleep_analysis", "data": []}]}}')
+
+    # Begun in the evening, after midnight, and in the morning: the night is
+    # the day of waking, as the R parser counts it.
+    first = _segment("2026-12-26 23:00", "2026-12-27 06:00")
+    evening = _segment("2026-12-27 23:55", "2026-12-28 00:30")
+    morning = _segment("2026-12-28 06:54", "2026-12-28 09:46")
+    _push_sleeps(tmp_path, first, evening, morning)
+    aggregated = {
+        "date": "2026-12-28 00:00:00 +0100",
+        "totalSleep": 3.3,
+        "source": "AutoSleep",
+    }
+    _push_sleeps(tmp_path, aggregated)
+
+    files = _sleep_files(tmp_path)
+    assert files.pop(old.name) == []
+    assert files == {
+        "sleep_analysis_2026-12-27_2026-12-27.json": [first],
+        "sleep_analysis_2026-12-28_2026-12-28.json": [evening, morning, aggregated],
+    }
+
+
+def test_an_unreadable_night_is_not_overwritten(tmp_path):
+    metrics = tmp_path / "kristian/health_export/metrics"
+    metrics.mkdir(parents=True)
+    broken = metrics / "sleep_analysis_2026-01-02_2026-01-02.json"
+    broken.write_text("{")
+    good = _metric("sleep_analysis", "2026-01-03")["data"]
+
+    _push_sleeps(tmp_path, *_metric("sleep_analysis", "2026-01-02")["data"], *good)
+
+    assert broken.read_text() == "{"
+    assert (metrics / "sleep_analysis_2026-01-03_2026-01-03.json").exists()
+
+
+def _push_sleeps(tmp_path, *samples):
+    payload = {"data": {"metrics": [{"name": "sleep_analysis", "data": list(samples)}]}}
+    return storage.save_health_push(payload, tmp_path)

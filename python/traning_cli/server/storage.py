@@ -11,6 +11,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from datetime import date, timedelta
 from pathlib import Path
 
 from ..fsutil import atomic_write
@@ -64,7 +65,7 @@ def _daily_total(samples: list[dict]) -> float | None:
 
 
 def _sample_key(sample: dict) -> str:
-    """Return a dedup key for a legacy (sleep_analysis) HAE sample.
+    """Return a dedup key for a sleep (sleep_analysis) HAE sample.
 
     Sleep segments are keyed on (full_timestamp, stage_value, source).
     A night is a chain of non-overlapping segments, so a timestamp plus
@@ -301,27 +302,28 @@ def canonicalize_metric(
     return changed
 
 
-# --- Legacy metric merge (sleep_analysis) -----------------------------------
+# --- Sleep (one file per night) ---------------------------------------------
 
 
-def _parse_legacy_filename(path: Path, metric_name: str) -> tuple[str, str] | None:
-    """Extract (first, last) date from a legacy metric filename.
+def _sleep_night(sample: dict) -> str | None:
+    """Return the night a sleep sample belongs to, or None if it has no date.
 
-    Filenames look like ``{metric}_{first}_{last}.json``. Returns None if
-    the name does not match (e.g., a TCP-backfill file with a suffix).
+    A raw segment begun at 18 or later belongs to the next day's night,
+    any other to the day it ends, as in the R parser
+    (``.sleep_segments``). An aggregate is dated with its night.
     """
-    stem = path.stem
-    prefix = f"{metric_name}_"
-    if not stem.startswith(prefix):
+    if sample.get("totalSleep") is not None or not isinstance(sample.get("value"), str):
+        return _sample_date(sample)
+    start = str(sample.get("startDate") or sample.get("start") or sample.get("date") or "")
+    end = str(sample.get("endDate") or sample.get("end") or sample.get("date") or "")
+    evening = start[11:13].isdigit() and int(start[11:13]) >= 18
+    day = (start if evening else end)[:10]
+    if not _DATE_RE.fullmatch(day):
         return None
-    rest = stem[len(prefix) :]
-    parts = rest.rsplit("_", 1)
-    if len(parts) != 2:
+    try:
+        return str(date.fromisoformat(day) + timedelta(days=int(evening)))
+    except ValueError:
         return None
-    first, last = parts[0], parts[1]
-    if len(first) != 10 or len(last) != 10:
-        return None
-    return first, last
 
 
 def _sleep_hours(sample: dict) -> float:
@@ -330,93 +332,71 @@ def _sleep_hours(sample: dict) -> float:
     return hours if isinstance(hours, (int, float)) else 0.0
 
 
-def _save_legacy_metric(
+def _save_sleep(
     metric_name: str,
     units: str,
     samples: list[dict],
     metrics_dir: Path,
+    failed: list[str],
 ) -> list[Path]:
-    """Merge incoming samples for a legacy metric (e.g., sleep_analysis).
+    """Merge incoming sleep samples into one file per night.
 
-    HAE pushes vary in window size and date range. To prevent shrinking
-    pushes from overwriting larger prior files (which corrupted today's
-    sleep data), this:
+    A night spans midnight, so it cannot go in a canonical per-day file.
+    Each night has ``{metric}_{night}_{night}.json``, which holds whatever
+    has been delivered for it, raw segments and aggregates alike, so the
+    file stays the size of a night however wide the pushes are. Files
+    covering several days, from earlier exports, are left as they are:
+    the R import chooses among all files.
 
-    1. Computes the new push's date range.
-    2. Reads samples from any existing legacy files whose filename-encoded
-       range overlaps the new push range.
-    3. Dedupes existing + new samples via ``_sample_key``. Of two with the
-       same key the longer is kept: a night delivered while it is going on
-       has the same key as the finished one.
-    4. Writes the merged set to a single file named after the merged range.
-    5. Removes the now-superseded overlapping files.
-
-    Non-overlapping files are left untouched.
+    Of two samples with the same ``_sample_key`` the longer is kept: a
+    night delivered while it is going on has the same key as the finished
+    one. A night whose file cannot be read or written is logged, appended
+    to ``failed`` and left alone.
     """
-    dates = [d for s in samples if (d := _sample_date(s))]
-    if not dates:
-        return []
-    push_first, push_last = min(dates), max(dates)
+    nights: dict[str, list[dict]] = defaultdict(list)
+    for s in samples:
+        if night := _sleep_night(s):
+            nights[night].append(s)
 
-    overlapping: list[tuple[Path, str, str]] = []
-    for f in metrics_dir.glob(f"{metric_name}_*.json"):
-        rng = _parse_legacy_filename(f, metric_name)
-        if rng is None:
-            continue  # skip files like sleep_analysis_tcp_*.json
-        f_first, f_last = rng
-        if f_first <= push_last and f_last >= push_first:
-            overlapping.append((f, f_first, f_last))
-
-    existing_samples: list[dict] = []
-    unreadable: set[Path] = set()
-    for f, _, _ in overlapping:
+    changed: list[Path] = []
+    for night, incoming in sorted(nights.items()):
+        path = metrics_dir / f"{metric_name}_{night}_{night}.json"
         try:
-            with open(f) as fp:
-                doc = json.load(fp)
-            for m in doc.get("data", {}).get("metrics", []):
-                if m.get("name") == metric_name:
-                    existing_samples.extend(m.get("data", []))
-                    break
-        except (ValueError, OSError) as e:
-            log.warning("Kunde inte läsa befintlig %s: %s", f, e)
-            unreadable.add(f)
+            existing: list[dict] = []
+            if path.exists():
+                with open(path, encoding="utf-8") as f:
+                    for m in json.load(f)["data"]["metrics"]:
+                        if m.get("name") == metric_name:
+                            existing.extend(m.get("data", []))
 
-    by_key: dict[str, dict] = {}
-    n_added = 0
-    for i, s in enumerate(existing_samples + samples):
-        key = _sample_key(s)
-        if key not in by_key or _sleep_hours(s) > _sleep_hours(by_key[key]):
-            by_key[key] = s
-            n_added += i >= len(existing_samples)
-    merged = list(by_key.values())
+            by_key: dict[str, dict] = {}
+            for s in existing + incoming:
+                key = _sample_key(s)
+                if key not in by_key or _sleep_hours(s) > _sleep_hours(by_key[key]):
+                    by_key[key] = s
+            merged = list(by_key.values())
+            if merged == existing:
+                continue
 
-    if not merged:
-        return []
+            output = {"data": {"metrics": [{"name": metric_name, "units": units, "data": merged}]}}
+            atomic_write(path, json.dumps(output, ensure_ascii=False))
+            changed.append(path)
+            n_raw = sum(s.get("totalSleep") is None for s in merged)
+            log.info(
+                "  %s %s: %d inkomna, %d totalt (%d råa segment, %d aggregat; källor: %s)",
+                metric_name,
+                night,
+                len(incoming),
+                len(merged),
+                n_raw,
+                len(merged) - n_raw,
+                ", ".join(sorted({str(s.get("source", "?")) for s in merged})),
+            )
+        except Exception:
+            log.exception("%s %s: kunde inte sparas", metric_name, night)
+            failed.append(f"{metric_name} {night}")
 
-    merged_dates = [d for s in merged if (d := _sample_date(s))]
-    new_first, new_last = min(merged_dates), max(merged_dates)
-    new_path = metrics_dir / f"{metric_name}_{new_first}_{new_last}.json"
-
-    output = {"data": {"metrics": [{"name": metric_name, "units": units, "data": merged}]}}
-    atomic_write(new_path, json.dumps(output, ensure_ascii=False))
-
-    # Remove superseded overlapping files (skip the one we just wrote)
-    # An unreadable file was not merged in, so it is not superseded.
-    for f, _, _ in overlapping:
-        if f not in unreadable and f.resolve() != new_path.resolve() and f.exists():
-            f.unlink()
-
-    log.info(
-        "  %s: %d new + %d existing → %d total (legacy, range %s..%s, consolidated %d file(s))",
-        metric_name,
-        n_added,
-        len(existing_samples),
-        len(merged),
-        new_first,
-        new_last,
-        len(overlapping),
-    )
-    return [new_path]
+    return changed
 
 
 # --- Public API -------------------------------------------------------------
@@ -456,8 +436,8 @@ def save_health_push(
     see there. The receiver sets it only when the push URL carries
     ``?authoritative=day``, which an operator puts on an automation whose
     window is whole past days; an ordinary push is not authoritative
-    about days it did not intend to correct. Legacy metrics (sleep_analysis) ignore it: their files span
-    midnight and are merged by date range rather than per day.
+    about days it did not intend to correct. Sleep ignores it: a night spans
+    midnight and has a file of its own.
 
     Returns (n_metrics, changed_files).
     """
@@ -478,7 +458,7 @@ def save_health_push(
 
     # Sleep segments span midnight — per-day canonical files would break
     # the R sleep parser which needs to see whole nights together.
-    _LEGACY_METRICS = {"sleep_analysis"}
+    _SLEEP_METRICS = {"sleep_analysis"}
 
     metrics_dir = health_metrics_dir(data_dir)
     metrics_dir.mkdir(parents=True, exist_ok=True)
@@ -504,8 +484,8 @@ def save_health_push(
 
         failed_days: list[str] = []
         try:
-            if name in _LEGACY_METRICS:
-                changed = _save_legacy_metric(name, units, samples, metrics_dir)
+            if name in _SLEEP_METRICS:
+                changed = _save_sleep(name, units, samples, metrics_dir, failed_days)
             else:
                 changed = canonicalize_metric(
                     name,
