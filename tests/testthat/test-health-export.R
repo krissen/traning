@@ -1086,9 +1086,6 @@ test_that("the import keeps the finished night, whichever file it is in", {
     expect_false(anyDuplicated(out$metric) > 0)
     expect_equal(.merge_sleep(list(early), out), out)
   }
-  # A forced import trusts the files, not an old and longer cache.
-  cache$value[cache$metric == "sleep_totalSleep"] <- 9
-  expect_equal(total(.merge_sleep(list(late), cache, replace = TRUE)), 244 / 60)
 })
 
 test_that("raw sleep without in-bed segments parses without warnings", {
@@ -1290,4 +1287,97 @@ test_that("a night that shrank in its file is chosen as a forced import would", 
   }
   put(8)
   expect_identical(put(6), 6)
+})
+
+# Nor on how the samples are spread over files: the receiver stores raw sleep
+# one night to a file, so what a rule looks for can be in a neighbour's.
+.march <- function(value, from, to, source = "Sleep Cycle") {
+  at <- paste0("2018-03-", c(from, to), ":00 +0100")
+  list(
+    value = value, source = source, startDate = at[1], endDate = at[2],
+    qty = as.numeric(difftime(as.POSIXct(at[2]), as.POSIXct(at[1]), units = "hours"))
+  )
+}
+# The receiver's night (storage.py, _sleep_night).
+.receiver_night <- function(s) {
+  if (!is.null(s$totalSleep)) {
+    return(substr(s$date, 1, 10))
+  }
+  evening <- substr(s$startDate, 12, 13) >= "18"
+  day <- substr(if (evening) s$startDate else s$endDate, 1, 10)
+  as.character(as.Date(day) + evening)
+}
+
+test_that("the same samples give the same nights however they are filed", {
+  bed <- .march("I s\u00e4ngen", "07 16:00", "08 02:30")
+  night <- .march("Sova", "07 22:00", "07 23:00")
+  lone <- .march("Sova", "08 14:30", "08 22:30")
+  next_bed <- .march("I s\u00e4ngen", "08 17:30", "09 02:00")
+  aggregate <- list(
+    date = "2018-03-09 00:00:00 +0100", source = "AutoSleep", totalSleep = 3,
+    sleepStart = "2018-03-09 00:00:00 +0100", sleepEnd = "2018-03-09 03:00:00 +0100"
+  )
+  forms <- list(
+    lone_block = list(bed, night, lone, next_bed),
+    ghost = list(bed, night, lone, next_bed, .march("Sova", "08 19:00", "09 01:00")),
+    moved_over_night = list(bed, night, lone, next_bed, .march("Sova", "08 17:45", "08 23:00")),
+    duplicate = list(bed, night, night, lone, lone, next_bed),
+    partial_overlap = list(
+      bed, night, .march("Sova", "07 22:30", "08 01:00"), lone,
+      .march("Sova", "08 21:00", "09 01:30"), next_bed
+    ),
+    raw_and_aggregated = list(
+      bed, night, lone, next_bed, .march("Sova", "08 19:00", "09 01:00"), aggregate,
+      .march("K\u00e4rna", "09 00:00", "09 05:00", "kankad")
+    )
+  )
+  set.seed(1)
+  for (form in names(forms)) {
+    x <- forms[[form]]
+    by_night <- split(x, vapply(x, .receiver_night, ""))
+    names(by_night) <- paste0("n", names(by_night))
+    scattered <- split(x, c("c", "a", "b")[sample(rep_len(1:3, length(x)))])
+    singles <- stats::setNames(lapply(x, list), sprintf("s%02d", seq_along(x)))
+    whole <- .imported_sleep(list(all = x), list("all"), force = TRUE)
+    for (split_name in c("by_night", "scattered", "singles")) {
+      files <- get(split_name)
+      orders <- list(
+        at_once = list(names(files)), one_by_one = as.list(names(files)),
+        reversed = as.list(rev(names(files)))
+      )
+      for (order in names(orders)) {
+        expect_identical(
+          .imported_sleep(files, orders[[order]]), whole,
+          label = paste(form, split_name, order)
+        )
+      }
+    }
+  }
+})
+
+test_that("a segment taken out of a file is taken out of its neighbours' nights", {
+  data <- withr::local_tempdir()
+  metrics <- file.path(data, "kristian", "health_export", "metrics")
+  dir.create(metrics, recursive = TRUE)
+  withr::local_envvar(TRANING_DATA = data)
+  put <- function(name, ...) {
+    jsonlite::write_json(
+      list(data = list(metrics = list(list(name = "sleep_analysis", data = list(...))))),
+      file.path(metrics, paste0(name, ".json")),
+      auto_unbox = TRUE, digits = NA
+    )
+  }
+  night_08 <- function() {
+    d <- suppressMessages(import_health_export(verbose = FALSE))
+    d$value[d$metric == "sleep_totalSleep" & d$date == as.Date("2018-03-08")]
+  }
+  put(
+    "a", .march("I s\u00e4ngen", "07 16:00", "08 02:30"), .march("Sova", "07 22:00", "07 23:00"),
+    .march("Sova", "08 14:30", "08 22:30"), .march("I s\u00e4ngen", "08 17:30", "09 02:00")
+  )
+  # A ghost in the next night's file overlaps the block, then goes.
+  put("b", .march("Sova", "08 19:00", "09 01:00"))
+  expect_identical(night_08(), 1)
+  put("b", .march("Sova", "09 00:00", "09 01:00"))
+  expect_identical(night_08(), 8)
 })

@@ -61,7 +61,7 @@ segments <- suppressMessages(do.call(rbind, lapply(files, function(f) {
   if (!any(is_raw)) {
     return(NULL)
   }
-  s <- as.data.frame(.sleep_segments(samples[is_raw]))
+  s <- as.data.frame(.segments_in_bed(.sleep_segments(samples[is_raw])))
   s <- s[s$metric_suffix %in% c("core", "deep", "rem", "asleep") & !is.na(s$from) & !is.na(s$to), ]
   s[c("date", "source", "from", "to")]
 })))

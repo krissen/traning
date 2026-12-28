@@ -330,21 +330,45 @@
     return(.empty_health_long())
   }
 
+  .sleep_nights(.sleep_parts(samples))
+}
+
+# What the samples hold before any rule has looked at them: the raw segments,
+# and the rows of each aggregate with a `version` that tells them apart.
+.sleep_parts <- function(samples) {
   # Aggregated has "totalSleep", raw has "value". One file can hold both:
   # the receiver merges the deliveries of a night whatever their format.
   aggregated <- vapply(samples, function(s) !is.null(s$totalSleep), logical(1))
   raw <- !aggregated &
     vapply(samples, function(s) is.character(s$value), logical(1))
-  if (!any(aggregated | raw)) {
-    warning("Okänt sömnformat — varken aggregerat eller rått")
-    return(.empty_health_long())
+  if (length(samples) > 0 && !any(aggregated | raw)) {
+    warning("Ok\u00e4nt s\u00f6mnformat \u2014 varken aggregerat eller r\u00e5tt")
+  }
+  list(
+    segments = if (any(raw)) .sleep_segments(samples[raw]),
+    aggregates = dplyr::bind_rows(
+      lapply(which(aggregated), function(i) {
+        d <- .parse_sleep_aggregated(samples[i])
+        d$version <- rep(as.character(i), nrow(d))
+        d
+      })
+    )
+  )
+}
+
+# One record per night and source. The rules for raw segments see all of them
+# at once, so it is the same which files held them.
+.sleep_nights <- function(parts, raw = NULL) {
+  if (is.null(raw) && NROW(parts$segments) > 0) raw <- .sleep_from_segments(parts$segments)
+  aggregated <- if (NROW(parts$aggregates) > 0) {
+    split(parts$aggregates[c("date", "metric", "value", "source")], parts$aggregates$version)
   }
   # Each aggregate is a version of its own, so that two of the same night are
-  # compared and not run together.
-  .longest_sleep_records(c(
-    list(if (any(raw)) .parse_sleep_raw(samples[raw])),
-    lapply(samples[aggregated], function(s) .parse_sleep_aggregated(list(s)))
-  ))
+  # compared and not run together. An implausible one is dropped before that.
+  versions <- c(list(raw), unname(aggregated))
+  .longest_sleep_records(lapply(versions, function(d) {
+    if (NROW(d) > 0) .clean_sources(d)
+  }))
 }
 
 #' Parse aggregated sleep samples (HAE daily export format)
@@ -517,31 +541,41 @@
   data.frame(night = x$night, source = trimws(gsub("\u00a0", " ", x$source)))
 }
 
-# One record per night, chosen among all files (a list of long tibbles) and
-# the cache. `replace`: every file has been read, so for the nights they hold
-# the cache has nothing to add.
-.merge_sleep <- function(files, cache, replace = FALSE) {
+# One record per night, chosen among what was read (a list of long tibbles)
+# and the cache.
+.merge_sleep <- function(files, cache) {
   is_sleep <- function(d) d[grepl("^sleep_", d$metric), ]
   files <- lapply(files, is_sleep)
-  cache <- is_sleep(cache)
-  if (replace) {
-    cache <- cache[!cache$date %in% dplyr::bind_rows(.empty_health_long(), files)$date, ]
-  }
-  .one_sleep_night(.longest_sleep_records(c(files, list(cache))))
+  .one_sleep_night(.longest_sleep_records(c(files, list(is_sleep(cache)))))
 }
 
-# What each file in metrics/ says about its nights, every source's record,
-# kept beside the health cache. A night is chosen among all of them, also when
-# an import reads only the files that changed.
+# What each file in metrics/ holds of sleep, before any rule, kept beside the
+# health cache. The nights are made of all of it, also when an import reads
+# only the files that changed.
 .sleep_candidates_path <- function(cache_path) {
   file.path(dirname(cache_path), "sleep_candidates.RData")
 }
 
-# `parsed`: the sleep rows of the files just read, named by path, NULL for one
-# that could not be read (its earlier rows stand). `files`: all files there
-# are; rows of other files are dropped. With no earlier candidates, or
-# `rebuild`, the rest of `files` is read too. Returns a list of long tibbles,
-# one per file, in the order of the file names.
+# The raw segments' nights, computing again only those a change can reach.
+# The rules look no further than the neighbouring nights (a block outside the
+# time in bed, overlapped by their sleep); two days each way covers that.
+.raw_sleep_nights <- function(segments, old, changed) {
+  near <- function(dates) unique(rep(dates, each = 5) + -2:2)
+  if (!is.null(old)) {
+    redo <- near(changed)
+    segments <- segments[segments[["date"]] %in% near(redo), ]
+    old <- old[!old[["date"]] %in% redo, ]
+  }
+  new <- if (NROW(segments) > 0) .sleep_from_segments(segments)
+  if (!is.null(old)) new <- new[new[["date"]] %in% redo, ]
+  dplyr::bind_rows(old, new)
+}
+
+# `parsed`: what .read_health_rows() gave for the files just read, named by
+# path, NULL for one that could not be read (its earlier rows stand). `files`:
+# all files there are; rows of other files are dropped. With no earlier
+# candidates, or `rebuild`, the rest of `files` is read too. Returns the parts
+# of all files, for .sleep_nights().
 .update_sleep_candidates <- function(cache_path, parsed, files, rebuild = FALSE,
                                      save = TRUE) {
   path <- .sleep_candidates_path(cache_path)
@@ -551,7 +585,7 @@
       {
         e <- new.env()
         load(path, envir = e)
-        e$sleep_candidates
+        e$sleep_parts
       },
       error = function(e) NULL
     )
@@ -561,25 +595,35 @@
     parsed <- c(parsed, sapply(unread, .read_sleep_rows, simplify = FALSE))
   }
   parsed <- parsed[!vapply(parsed, is.null, logical(1))]
-  new <- dplyr::bind_rows(parsed, .id = "file")
-  if (nrow(new) > 0) {
-    new$file <- basename(new$file)
-    new <- new[grepl("^sleep_", new$metric), ]
-  }
-  if (!is.null(old)) {
-    old <- old[!old$file %in% basename(names(parsed)) & old$file %in% basename(files), ]
-  }
-  sleep_candidates <- dplyr::bind_rows(old, new)
+  # By name for the files in metrics/, by path for one from elsewhere.
+  here <- normalizePath(as.character(names(parsed))) %in% normalizePath(files)
+  names(parsed) <- ifelse(here, basename(names(parsed)), names(parsed))
+  changed <- as.Date(character())
+  sleep_parts <- sapply(c("segments", "aggregates"), function(kind) {
+    new <- dplyr::bind_rows(
+      lapply(parsed, function(p) attr(p, "sleep")[[kind]]),
+      .id = "file"
+    )
+    kept <- old[[kind]]
+    from <- kept[["file"]]
+    stays <- !from %in% names(parsed) & from %in% basename(files)
+    changed <<- c(changed, new[["date"]], kept[["date"]][!stays])
+    dplyr::bind_rows(kept[stays, ], new)
+  }, simplify = FALSE)
+  sleep_parts$raw <- .raw_sleep_nights(
+    sleep_parts$segments, old$raw, unique(changed)
+  )
   if (save) {
     dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
-    save_atomic(sleep_candidates, file = path)
+    save_atomic(sleep_parts, file = path)
   }
-  if (nrow(sleep_candidates) == 0) {
-    return(list())
+  aggregates <- sleep_parts$aggregates
+  if (NROW(aggregates) > 0) {
+    # The order of the files' names decides between two that are alike.
+    aggregates$version <- paste(aggregates$file, aggregates$version)
+    sleep_parts$aggregates <- aggregates[order(aggregates$version), ]
   }
-  unname(split(
-    sleep_candidates[names(sleep_candidates) != "file"], sleep_candidates$file
-  ))
+  sleep_parts
 }
 
 # NULL, with a warning, for a file that cannot be read: one bad file costs its
@@ -594,19 +638,24 @@
   })
 }
 
-# The rows the nights are chosen among, and whether they are all there are: not
-# so for one file without sleep in it, or without the data directory.
+# The nights the files hold, and the dates they hold them for. Only what was
+# read, with no dates, for one file without sleep in it, or without the data
+# directory.
 .sleep_candidates <- function(parsed, cache_path, path, force, save) {
   has_sleep <- any(grepl("^sleep_", unlist(lapply(parsed, `[[`, "metric"))))
   if (!nzchar(Sys.getenv("TRANING_DATA")) || (!is.null(path) && !has_sleep)) {
-    return(list(nights = parsed, all = FALSE))
+    return(list(nights = parsed, dates = NULL))
   }
   files <- list.files(file.path(.hae_dir(), "metrics"), "\\.json$",
     full.names = TRUE
   )
-  list(nights = .update_sleep_candidates(cache_path, parsed, files,
+  parts <- .update_sleep_candidates(cache_path, parsed, files,
     rebuild = force && is.null(path), save = save
-  ), all = TRUE)
+  )
+  list(
+    nights = list(.sleep_nights(parts, parts$raw)),
+    dates = c(parts$segments[["date"]], parts$aggregates[["date"]])
+  )
 }
 
 # Map Swedish sleep stage names to metric suffixes
@@ -738,8 +787,8 @@
   dplyr::bind_rows(rest, night)
 }
 
-# The segments a raw export counts, one row each, with the night they belong
-# to and their clock times in seconds.
+# The segments of a raw export, one row each, with the night they belong to
+# and their clock times in seconds.
 .sleep_segments <- function(samples) {
   # Vectorised extraction for performance (96K+ rows)
   n <- length(samples)
@@ -789,7 +838,7 @@
 
   df$from <- as.numeric(lubridate::ymd_hms(df$start_ts, quiet = TRUE))
   df$to <- as.numeric(lubridate::ymd_hms(df$end_ts, quiet = TRUE))
-  .segments_in_bed(df)
+  df[c("date", "source", "metric_suffix", "hours", "start_ts", "end_ts", "from", "to")]
 }
 
 #' Parse raw sleep segment samples into daily summaries
@@ -803,7 +852,19 @@
 #' @return Tibble in long format with sleep_* metrics per day.
 #' @keywords internal
 .parse_sleep_raw <- function(samples) {
-  df <- .sleep_segments(samples)
+  .sleep_from_segments(.sleep_segments(samples))
+}
+
+# `df`: rows of .sleep_segments(), of any number of files.
+.sleep_from_segments <- function(df) {
+  # In one order whatever the files' was, and each segment once.
+  df <- df |>
+    dplyr::arrange(.data$date, .data$source, .data$from, .data$to, .data$metric_suffix, .data$start_ts) |>
+    dplyr::distinct(
+      .data$date, .data$source, .data$metric_suffix, .data$hours, .data$start_ts, .data$end_ts,
+      .keep_all = TRUE
+    )
+  df <- .segments_in_bed(df)
 
   # The part of each segment that no earlier one of its stage has covered.
   df <- df |>
@@ -966,7 +1027,8 @@
     too_long <- is_total & df$value > 16
     too_short <- is_total &
       df$value < 2 &
-      df$date %in% merged$date[!is.na(merged$inbed_val) & merged$inbed_val > 4]
+      paste(df$date, df$source) %in%
+        paste(merged$date, merged$source)[!is.na(merged$inbed_val) & merged$inbed_val > 4]
 
     n_sleep_dropped <- sum(too_long | too_short)
     if (n_sleep_dropped > 0) {
@@ -1210,9 +1272,12 @@ read_health_export <- function(path, verbose = FALSE) {
 
   if (verbose) cat("  ", length(metrics_list), "metric-grupper\n")
 
+  is_sleep <- vapply(metrics_list, function(m) identical(m$name, "sleep_analysis"), logical(1))
+  parts <- NULL
+
   parsed <- lapply(metrics_list, function(m) {
     result <- tryCatch(
-      .parse_metric(m),
+      if (identical(m$name, "sleep_analysis")) .empty_health_long() else .parse_metric(m),
       error = function(e) {
         warning("Kunde inte parsa '", m$name, "': ", conditionMessage(e),
           call. = FALSE
@@ -1226,11 +1291,21 @@ read_health_export <- function(path, verbose = FALSE) {
     result
   })
 
-  result <- dplyr::bind_rows(parsed)
-  result <- .clean_sources(result)
+  result <- .clean_sources(dplyr::bind_rows(parsed))
 
-  sleep <- result[grepl("^sleep_", result$metric), ]
-  result <- result[!grepl("^sleep_", result$metric), ]
+  sleep <- .empty_health_long()
+  if (any(is_sleep)) {
+    tryCatch(
+      {
+        parts <- .sleep_parts(unlist(lapply(metrics_list[is_sleep], `[[`, "data"), recursive = FALSE))
+        sleep <- .sleep_nights(parts)
+      },
+      error = function(e) {
+        parts <<- NULL
+        warning("Kunde inte parsa 'sleep_analysis': ", conditionMessage(e), call. = FALSE)
+      }
+    )
+  }
 
   # Detect non-aggregated data: multiple samples per (date, metric)
   dup_count <- result |>
@@ -1243,7 +1318,8 @@ read_health_export <- function(path, verbose = FALSE) {
     result <- .aggregate_daily(result)
   }
 
-  dplyr::bind_rows(result, sleep)
+  # The sleep's parts go along: an import chooses among those of all files.
+  structure(dplyr::bind_rows(result, sleep), sleep = parts)
 }
 
 # --- Import pipeline ----------------------------------------------------------
@@ -1435,7 +1511,9 @@ import_health_export <- function(path = NULL, cache_path = NULL,
   combined <- .clean_sources(combined)
   # The cache holds only what was chosen before. It is asked for the nights no
   # file has.
-  sleep <- .merge_sleep(candidates$nights, existing, replace = candidates$all)
+  cache <- existing
+  if (nrow(cache) > 0) cache <- cache[!cache$date %in% candidates$dates, ]
+  sleep <- .merge_sleep(candidates$nights, cache)
   combined <- combined[!grepl("^sleep_", combined$metric), ]
   combined$.src_rank <- match(combined$source, .source_priority)
   combined$.src_rank[is.na(combined$.src_rank)] <- 99L
