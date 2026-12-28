@@ -744,9 +744,13 @@
 #   21:30  "Vilodag. Form på topp — bra läge för kvalitet eller tävling."
 # That last line contradicted the day's readiness verdict. Fixed by
 # letting Gul/Röd readiness override or qualify the TSB phrasing.
+#
+# say_unjudged = FALSE leaves out "Dagsformen kan inte bedömas än": the
+# session notification is about the session, not about missing health data.
 .day_state_line <- function(summaries, health_daily, on_date,
                             hr_max = NULL, hr_rest = NULL,
-                            readiness = NULL, rest_day = FALSE) {
+                            readiness = NULL, rest_day = FALSE,
+                            say_unjudged = TRUE) {
   load <- tryCatch(
     .day_load(summaries, health_daily, on_date, hr_max, hr_rest),
     error = function(e) NULL
@@ -792,7 +796,7 @@
 
   # Grön and no verdict: the load sentence says it all.
   if (is.na(status) || status == "Grön") {
-    out <- paste(c(quality$unjudged, tsb_text), collapse = " ")
+    out <- paste(c(if (say_unjudged) quality$unjudged, tsb_text), collapse = " ")
     return(if (nzchar(out)) out else NULL)
   }
 

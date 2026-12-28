@@ -27,6 +27,7 @@ Regeln finns på ett ställe var för tal och ord. `compute_readiness()` lämnar
 | Morgonnotis, `get_form`, kvällssummering, dagsformskortet | Meningen ovan, utan färg |
 | Översiktens KPI-kort för beredskap | "—" utan färg, inte gårdagens poäng |
 | Beredskapspanelen, `report_readiness`, `get_readiness` | Dagen saknar poäng och status |
+| Passnotisen | Säger ingenting om dagsformen; den handlar om passet |
 
 Testas i `tests/testthat/test-readiness-surfaces.R`, som räknar från hälsodata till varje yta för full, partial och minimal.
 

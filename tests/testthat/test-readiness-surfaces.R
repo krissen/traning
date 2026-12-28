@@ -82,7 +82,8 @@ test_that("minimal quality: no surface shows a colour or a score", {
     expect_no_match(out$text[[name]], verdict, info = name)
     expect_no_match(out$text[[name]], "Dagsform [^ ]*[0-9]", info = name)
   }
-  expect_true(grepl(unjudged, out$session, fixed = TRUE))
+  # The session notification leaves the subject out altogether.
+  expect_no_match(out$session, "Dagsform")
   expect_no_match(out$session, verdict)
   for (name in names(out$scores)) {
     expect_true(is.null(out$scores[[name]]) || is.na(out$scores[[name]]), info = name)
