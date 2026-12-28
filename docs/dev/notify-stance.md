@@ -77,7 +77,7 @@ En notis byggs av hela meningar med en prioritet och en eller flera lydelser, l�
 | Passnotisen | passets typ, dagsformen, varning för tre hårda pass, återhämtning, belastningsmeningen, mellanzonsandelen, tidigare pass i dag, "andra kvalitetspasset" |
 | Morgonnotisen | dagsformen, "Drar ner:", gårdagens alkohol (kort form: glas och kcal), avvikelsen i dag, förra veckans träning, förra veckans alkohol, sviten eller veckobelastningen, "OK:" (kort form: bara namn), senaste dygnet, "inte sämre än vanligt" |
 | Uppdateringsnotisen | domen och förändringen, det nya underlaget |
-| Påminnelsen om saknade pass | dagen som ännu kan räddas, förlorade dagar (mejlet har hela texten) |
+| Påminnelsen om saknade pass | dagen som ännu kan räddas, förlorade dagar. Mejlet har hela texten, och notisen hänvisar till det bara när ett mejl med de dagarna har gått iväg; annars bär den själv vad som ska göras |
 | Fel i tjänsterna | vad som stannade och var loggen finns, sista loggraden om den ryms |
 
 Vayus `get_form` läses på skärm och får hela texten (`max_chars = Inf`). Dashboarden visar raderna utan gräns.
