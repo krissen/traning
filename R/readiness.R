@@ -131,28 +131,29 @@
   list(score = score, n_components = n_comp)
 }
 
-# --- Flag helpers -------------------------------------------------------------
+# --- What pulls the form down --------------------------------------------------
 
-#' Detect n+ consecutive days where x exceeds threshold
+# Below this a component's score is low. It is the lower edge of the normal
+# HRV zone (.score_hrv()); measurements in docs/dev/notify-stance.md.
+.LOW_SCORE <- 50
+
+#' Which components pull the day's form down
 #'
-#' @param x Numeric vector.
-#' @param threshold Numeric threshold.
-#' @param min_run Integer minimum consecutive days.
-#' @return Logical vector (TRUE on any day that is part of a qualifying run).
+#' The one rule behind the \code{*_flag} columns, and so behind "Drar ner:"
+#' and "OK:" on every surface. It reads the scores that make up the verdict.
+#' A score below \code{.LOW_SCORE} pulls down. When Gul or Röd has no such
+#' component, the lowest score is the cause.
+#'
+#' @param scores Data frame of component scores (0-100), one column each.
+#' @param status Character vector of verdicts, NA when withheld.
+#' @return Logical matrix with the shape of \code{scores}.
 #' @keywords internal
-.consecutive_flag <- function(x, threshold = 5, min_run = 3) {
-  above <- !is.na(x) & x > threshold
-  runs <- rle(above)
-  result <- logical(length(x))
-  pos <- 0L
-  for (i in seq_along(runs$lengths)) {
-    idx <- (pos + 1L):(pos + runs$lengths[i])
-    if (runs$values[i] && runs$lengths[i] >= min_run) {
-      result[idx] <- TRUE
-    }
-    pos <- pos + runs$lengths[i]
-  }
-  result
+.pulls_down <- function(scores, status) {
+  x <- as.matrix(scores)
+  low <- !is.na(x) & x < .LOW_SCORE
+  lowest <- !is.na(x) & x == do.call(pmin, c(as.list(scores), na.rm = TRUE))
+  no_cause <- status %in% c("Gul", "R\u00f6d") & rowSums(low) == 0
+  low | (lowest & no_cause)
 }
 
 # --- Main function ------------------------------------------------------------
@@ -306,26 +307,7 @@ compute_readiness <- function(health_daily, summaries,
   spine$readiness_score <- composite$score
   spine$n_components <- composite$n_components
 
-  # 10. Flags
-  spine <- spine |>
-    dplyr::mutate(
-      hrv_flag = !is.na(hrv_z) & hrv_z < -.hrv_zone_sd,
-      rhr_flag = .consecutive_flag(rhr_deviation, threshold = 5, min_run = 3),
-      sleep_flag = !is.na(sleep_totalSleep) & sleep_totalSleep < 7 &
-        !is.na(hrv_z) & hrv_z < 0,
-      load_flag = !is.na(trimp_yesterday) & !is.na(atl) & atl > 0 &
-        trimp_yesterday > 2 * atl
-    )
-  if (has_wrist_temp) {
-    spine <- spine |>
-      dplyr::mutate(
-        wrist_temp_flag = .consecutive_flag(wrist_temp_deviation,
-          threshold = 0.5, min_run = 2
-        )
-      )
-  }
-
-  # 11. Status and data quality
+  # 10. Status and data quality
   # Used below inside dplyr::case_when()'s data-masking expression;
   # object_usage_linter can't see that reference from the enclosing scope.
   max_components <- if (has_wrist_temp) 5L else 4L # nolint: object_usage_linter.
@@ -353,6 +335,17 @@ compute_readiness <- function(health_daily, summaries,
         data_quality %in% "minimal", NA_character_, readiness_status
       )
     )
+
+  # 11. What pulls the form down
+  flags <- .pulls_down(score_df, spine$readiness_status)
+  spine <- spine |>
+    dplyr::mutate(
+      hrv_flag = flags[, "hrv"],
+      rhr_flag = flags[, "rhr"],
+      sleep_flag = flags[, "sleep"],
+      load_flag = flags[, "trimp"]
+    )
+  if (has_wrist_temp) spine$wrist_temp_flag <- flags[, "wrist_temp"]
 
   # 12. Select and rename output columns
   base_cols <- c(

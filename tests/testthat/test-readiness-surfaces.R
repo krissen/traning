@@ -6,8 +6,9 @@ today <- Sys.Date()
 unjudged <- "Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas."
 verdict <- "Grön|Gul|Röd|\U0001F7E2|\U0001F7E1|\U0001F534"
 
-# 90 days of runs and health values; `present` is what has arrived today.
-surface_bundle <- function(present) {
+# 90 days of runs and health values; `present` is what has arrived today, and
+# `last` replaces the last days' values of a metric.
+surface_bundle <- function(present, last = list()) {
   dates <- seq(today - 89, today, by = "day")
   summaries <- data.frame(
     sessionStart = as.POSIXct(paste(dates, "12:00:00")),
@@ -22,6 +23,10 @@ surface_bundle <- function(present) {
     data.frame(date = dates, metric = "heart_rate_variability", value = c(rep(c(40, 45), 44), 20, 18)),
     data.frame(date = dates, metric = "sleep_totalSleep", value = c(rep(c(7.5, 7), 44), 4, 4.5))
   )
+  for (metric in names(last)) {
+    rows <- which(health$metric == metric)
+    health$value[utils::tail(rows, length(last[[metric]]))] <- last[[metric]]
+  }
   health$source <- "test"
   health <- health[health$date < today | health$metric %in% present, ]
   traning_data(summaries = summaries, health_daily = health)
@@ -53,6 +58,8 @@ surfaces <- function(td) {
     ),
     session = session_prose(s, health_daily = h),
     get_form = form,
+    form_lines = health$form$lines,
+    sleep_flag = health$readiness$sleep_flag[day],
     scores = list(
       get_form = form$score, health = health$readiness$score[day],
       report = report$Beredskap
@@ -66,12 +73,12 @@ surfaces <- function(td) {
   )
 }
 
-local_surfaces <- function(present, .env = parent.frame()) {
+local_surfaces <- function(present, last = list(), .env = parent.frame()) {
   withr::local_envvar(HR_MAX = "185", .local_envir = .env)
   testthat::local_mocked_bindings(
     .alcohol_notification_lines = function(...) character(), .env = .env
   )
-  suppressMessages(surfaces(surface_bundle(present)))
+  suppressMessages(surfaces(surface_bundle(present, last)))
 }
 
 test_that("minimal quality: no surface shows a colour or a score", {
@@ -135,4 +142,81 @@ test_that("the first component after an unjudged morning gives the verdict", {
   )
   expect_equal(out$trigger, "rerender")
   expect_match(out$prosa, paste0("\\. ", out$status, " ", out$score, "\\.$"))
+})
+
+# "Drar ner:" and "OK:" as the surfaces that name components show them.
+causes <- function(text) {
+  text <- paste(text, collapse = " ")
+  one <- function(label) {
+    hit <- regmatches(text, regexpr(paste0(label, " .*?\\.(?= [A-Z]|$)"), text, perl = TRUE))
+    if (length(hit) == 0) "" else hit
+  }
+  list(down = one("Drar ner:"), ok = one("OK:"))
+}
+expect_causes <- function(out, down, ok) {
+  for (text in list(out$text$morning, out$text$get_form, out$form_lines)) {
+    shown <- causes(text)
+    for (word in down) expect_match(shown$down, word)
+    for (word in ok) expect_match(shown$ok, word)
+    for (word in down) expect_no_match(shown$ok, word)
+    for (word in ok) expect_no_match(shown$down, word)
+  }
+}
+all_present <- c("resting_heart_rate", "heart_rate_variability", "sleep_totalSleep")
+
+test_that("a low score without a run of days or falling HRV pulls down everywhere", {
+  # 2026-12-28: three hours of sleep, HRV above its baseline.
+  out <- local_surfaces(all_present, list(
+    resting_heart_rate = c(51, 51), heart_rate_variability = rep(47, 7),
+    sleep_totalSleep = c(7.1, 3)
+  ))
+  expect_causes(out, "kort sömn \\(3,0 h", c("HRV", "vilopuls"))
+  expect_true(out$get_form$components$sleep$flag)
+  expect_false(out$get_form$components$hrv$flag)
+  expect_true(out$sleep_flag)
+
+  # 2026-11-28: one day of raised resting heart rate, still Grön.
+  out <- local_surfaces(all_present, list(
+    resting_heart_rate = c(51, 58), heart_rate_variability = rep(47, 7),
+    sleep_totalSleep = c(8, 8)
+  ))
+  expect_equal(out$get_form$status, "Grön")
+  expect_causes(out, "förhöjd vilopuls", c("HRV", "sömn"))
+  expect_true(out$get_form$components$rhr$flag)
+  expect_false(out$sleep_flag)
+})
+
+test_that("Gul without any low score names the lowest one, in neutral words", {
+  out <- local_surfaces(all_present, list(
+    resting_heart_rate = c(51, 53), heart_rate_variability = rep(42.5, 7),
+    sleep_totalSleep = c(7.1, 6.1)
+  ))
+  form <- out$get_form
+  expect_equal(form$status, "Gul")
+  scores <- unlist(lapply(form$components, function(c) c$score))
+  expect_true(all(scores >= 50))
+  expect_equal(names(which.min(scores)), "sleep")
+  expect_causes(out, "sömn \\(6,1 h", c("HRV", "vilopuls"))
+  expect_no_match(out$text$morning, "kort sömn")
+  expect_true(out$sleep_flag)
+})
+
+test_that("the update names what arrived in the words of the morning", {
+  withr::local_envvar(HR_MAX = "185")
+  bundle <- surface_bundle(all_present, list(
+    resting_heart_rate = c(51, 51), heart_rate_variability = rep(47, 7),
+    sleep_totalSleep = c(7.1, 3)
+  ))
+  prev <- list(
+    date = format(today), morning_sent = TRUE, morning_kvalitet = "partial",
+    morning_components = list(hrv = FALSE, sleep = FALSE, rhr = TRUE, load = TRUE),
+    morning_status = "Grön", morning_score = 82
+  )
+  out <- suppressMessages(health_insight_update(bundle, prev))
+  expect_match(out$prosa, "HRV 47 ms, kort sömn \\(3,0 h, -4,2 vs normalt\\)\\. Grön 82")
+})
+
+test_that("a component without a score is not called OK", {
+  comps <- list(wrist_temp = list(value = 35.8, delta = NA_real_, flag = FALSE, score = NA_real_))
+  expect_length(.form_lines(comps), 0)
 })

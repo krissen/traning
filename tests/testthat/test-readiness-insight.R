@@ -662,6 +662,22 @@ test_that(".render_component load: flagged day names acute volume, not TSB", {
   expect_false(grepl("TSB", out, fixed = TRUE))
 })
 
+test_that(".render_component load: a flagged day within the normal range is not called high", {
+  comp <- list(
+    value = 9.4, delta = NA_real_, flag = TRUE, score = 60,
+    trimp_yesterday = 130, atl = 100
+  )
+  expect_equal(
+    .render_component("load", comp, kind = "ok"),
+    "gårdagens belastning 130 mot dagssnittet 100 senaste tiden"
+  )
+})
+
+test_that(".render_component sleep: seven hours is never 'kort sömn'", {
+  comp <- list(value = 7.1, delta = -0.8, flag = TRUE, score = 45)
+  expect_match(.render_component("sleep", comp, kind = "neg"), "^sömn ")
+})
+
 test_that(".render_component load: unflagged day keeps the TSB reading", {
   comp <- list(value = 9.4, delta = NA_real_, flag = FALSE, score = 90)
 

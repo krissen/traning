@@ -30,7 +30,7 @@ utils::globalVariables(c(
   "garmin_hrTimeInZone_3", "garmin_hrTimeInZone_4", "garmin_hrTimeInZone_5",
   "garmin_maxHR", "garmin_recoveryHeartRate", "garmin_vO2MaxValue",
   "has_staging", "has_zero_zone", "health_daily",
-  "hr", "HR", "hre", "HRE", "HRE 28d", "hre_rolling28", "hrv_flag", "hrv_7d", "hrv_ms",
+  "hr", "HR", "hre", "HRE", "HRE 28d", "hre_rolling28", "hrv_7d", "hrv_ms",
   "hrv_score", "hrv_z", "intensity", "is_current", "iso_week", "iso_year",
   "k1", "k2", "k3", "k4", "k5", "kalla", "kalla_zon", "km", "Km", "km_bin",
   "km_hi", "km_lo", "Km, tot", "Km/dag", "Km/vecka", "label",
