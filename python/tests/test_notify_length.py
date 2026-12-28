@@ -54,15 +54,18 @@ def test_timer_fetch_line(output):
     check(notify_mod.fetch_message(output))
 
 
+@pytest.mark.parametrize("mailed", [False, True])
 @pytest.mark.parametrize("lost_days", [0, 1, 4, 30])
 @pytest.mark.parametrize("at_risk", [None, date(2026, 11, 30)])
-def test_gap_reminder(lost_days, at_risk):
+def test_gap_reminder(lost_days, at_risk, mailed):
     gaps = Gaps(lost=[date(2026, 9, d + 1) for d in range(lost_days)], at_risk=at_risk)
-    text = build_message(gaps, datetime(2026, 11, 30, 22, 0), short=True)
+    text = build_message(gaps, datetime(2026, 11, 30, 22, 0), short=True, mailed=mailed)
     if not (lost_days or at_risk):
         assert text is None
         return
     check(text)
+    assert mailed or "mejl" not in text
+    assert "Health Auto Export" in text or "i mejlet" in text
     if at_risk:
         assert text.startswith("Passen från 30 november")
 

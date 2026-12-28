@@ -52,11 +52,15 @@ def _format_days(days: list[date]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} och {names[-1]}"
 
 
-def build_message(gaps: Gaps, now: datetime, short: bool = False) -> str | None:
+def build_message(
+    gaps: Gaps, now: datetime, short: bool = False, mailed: bool = False
+) -> str | None:
     """Return the Swedish reminder, or None when there is nothing to say.
 
     ``short`` is the push: within the notification limit, with the day that
-    can still be saved first. The mail carries the whole text.
+    can still be saved first. The mail carries the whole text. ``mailed`` says
+    that a mail listing these days was delivered; only then may the push
+    point at it.
     """
     lost = []
     if gaps.lost:
@@ -65,9 +69,15 @@ def build_message(gaps: Gaps, now: datetime, short: bool = False) -> str | None:
             f"{intro} Exportera dagarna manuellt från Health Auto Export, eller öppna "
             "appens server och kör: traning fetch missing-workouts --token TOKEN"
         )
-        lost.append(f"{intro} Kommandot för att hämta dem står i mejlet.")
         count = len(gaps.lost)
-        lost.append(f"Pass kan saknas för {count} dagar. Dagarna och kommandot står i mejlet.")
+        if mailed:
+            lost.append(f"{intro} Kommandot för att hämta dem står i mejlet.")
+            lost.append(f"Pass kan saknas för {count} dagar. Dagarna och kommandot står i mejlet.")
+        else:
+            export = "Exportera dem från Health Auto Export."
+            lost.append(f"{intro} {export}")
+            first, last = _format_days(gaps.lost[:1]), _format_days(gaps.lost[-1:])
+            lost.append(f"Pass kan saknas för {count} dagar mellan {first} och {last}. {export}")
     risk = None
     if gaps.at_risk and now.hour >= AT_RISK_FROM_HOUR:
         risk = (
@@ -79,7 +89,7 @@ def build_message(gaps: Gaps, now: datetime, short: bool = False) -> str | None:
     if risk and lost:
         return first_fit(
             *(f"{risk} {text}" for text in lost),
-            f"{risk} Fler dagar saknas, se mejlet.",
+            f"{risk} Fler dagar saknas, {'se mejlet' if mailed else 'exportera dem också'}.",
         )
     return risk or (first_fit(*lost) if lost else None)
 
@@ -138,15 +148,18 @@ def run(data_dir: Path, now: datetime) -> str | None:
     elif message is None:
         return None
     else:
-        message = build_message(gaps, now, short=True) or message
-
-    if not closing_due and gaps.lost:
-        if _mail_due(state, now) and send_mail(title, build_message(gaps, now) or message):
-            state["last_mail"] = now.isoformat()
-        state["open"] = True
-        tmp = path.with_suffix(f".json.tmp.{os.getpid()}")
-        tmp.write_text(json.dumps(state), encoding="utf-8")
-        os.replace(tmp, path)
+        mailed = False
+        if gaps.lost:
+            days = [d.isoformat() for d in gaps.lost]
+            if _mail_due(state, now) and send_mail(title, message):
+                state["last_mail"] = now.isoformat()
+                state["mailed_days"] = days
+            mailed = set(days) <= set(state.get("mailed_days", []))
+            state["open"] = True
+            tmp = path.with_suffix(f".json.tmp.{os.getpid()}")
+            tmp.write_text(json.dumps(state), encoding="utf-8")
+            os.replace(tmp, path)
+        message = build_message(gaps, now, short=True, mailed=mailed) or message
 
     sent = notify(title, message)
     log_notification("workout_gap_nag", title, message, sent)
