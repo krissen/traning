@@ -209,7 +209,7 @@ function drawHeatmap(data, palette) {
 function drawEras(data, palette) {
   const eras = data?.eras ?? [];
   const log = Math.log10;
-  const height = 92 / Math.max(eras.length, 1);
+  const height = 96.5 / Math.max(eras.length, 1); // Leaves room for the slider.
   draw('profile-dist_pace_era', eras, {
     title: eras.map((era, i) => ({ text: era.name, left: 4, top: `${i * height}%`, textStyle: { fontSize: 12 } })),
     grid: eras.map((_, i) => ({ left: 48, right: 16, top: `${i * height + 3}%`, height: `${height - 7}%` })),
@@ -220,7 +220,9 @@ function drawEras(data, palette) {
     })),
     yAxis: eras.map((_, i) => ({
       type: 'value', gridIndex: i, inverse: true, min: data.pace[0], max: data.pace.at(-1),
-      splitLine: { show: false }, axisLine: { onZero: false }, axisLabel: { formatter: paceText },
+      splitLine: { show: false }, axisLine: { onZero: false },
+      // The last bin edge falls between the ticks.
+      axisLabel: { formatter: paceText, showMaxLabel: false },
     })),
     dataZoom: zoom(eras.map((_, i) => i)),
     tooltip: {

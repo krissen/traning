@@ -107,10 +107,13 @@ function drawPaceYear(data, palette) {
   const years = data?.year ?? [];
   const colour = palette.run_profile.history;
   const series = (values) => years.map((year, i) => [year, values[i]]);
+  // Room around the milestones that sit on the edge of the range.
+  const [low, high] = data?.range ?? [];
+  const pad = (high - low) * 0.05;
   draw('progress-pace', years, {
     xAxis: { type: 'value', min: 'dataMin', max: 'dataMax', minInterval: 1, axisLabel: { formatter: (v) => String(Math.round(v)) } },
     yAxis: {
-      type: 'value', inverse: true, min: data?.range[0], max: data?.range[1],
+      type: 'value', inverse: true, min: low - pad, max: high + pad,
       axisLabel: { formatter: paceText, showMinLabel: false, showMaxLabel: false },
     },
     grid: { left: 52, right: 70, top: 16, bottom: 56 },

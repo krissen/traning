@@ -89,7 +89,12 @@ export function draw(id, points, option, empty = EMPTY) {
   if (points.length) {
     if (!localeRegistered) registerLocale();
     localeRegistered = true;
-    const chart = echarts.getInstanceByDom(node) ?? echarts.init(node, null, { locale: 'SV' });
+    let chart = echarts.getInstanceByDom(node);
+    if (!chart) {
+      chart = echarts.init(node, null, { locale: 'SV' });
+      // The card's height follows its neighbour, which may be drawn later.
+      new ResizeObserver(() => chart.resize()).observe(node);
+    }
     chart.setOption(localise({
       animation: false,
       grid: { left: 40, right: 16, top: 12, bottom: 56 },

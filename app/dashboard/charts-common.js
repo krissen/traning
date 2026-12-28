@@ -31,7 +31,8 @@ export function smooth(pairs, span, colour, { min = 5, name = 'Trend', ...more }
 
 // Device changes within the window, or within the data when an end is open.
 // Above six, only new models are named.
-export function deviceLines(devices, { from, to }, dates, colour) {
+// With `swapsOnly`, for charts filled with bars or lines, only a new model is named.
+export function deviceLines(devices, { from, to }, dates, colour, swapsOnly = false) {
   if (!dates.length) return undefined;
   const sorted = [...dates].sort();
   const low = from ?? sorted[0];
@@ -39,7 +40,7 @@ export function deviceLines(devices, { from, to }, dates, colour) {
   const shown = [...devices.date.keys()]
     .filter((i) => devices.date[i] >= low && devices.date[i] <= high);
   if (!shown.length) return undefined;
-  const many = shown.length > 6;
+  const many = swapsOnly || shown.length > 6;
   return {
     silent: true,
     symbol: 'none',
@@ -50,6 +51,7 @@ export function deviceLines(devices, { from, to }, dates, colour) {
         lineStyle: { color: colour, type: named ? 'dashed' : 'dotted', opacity: named ? 0.6 : 0.4 },
         label: {
           show: named, position: 'insideEndTop', fontSize: 9, color: colour,
+          backgroundColor: 'rgba(255, 255, 255, 0.85)',
           formatter: () => devices.label[i],
         },
       };
