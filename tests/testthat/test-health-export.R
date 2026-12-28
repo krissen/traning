@@ -1381,3 +1381,33 @@ test_that("a segment taken out of a file is taken out of its neighbours' nights"
   put("b", .march("Sova", "09 00:00", "09 01:00"))
   expect_identical(night_08(), 8)
 })
+
+# Time in bed with no sleep measured has the time in bed as its total.
+.bed_segment <- function(source, from = "22:00", to = "07:00") {
+  at <- paste0(c("2026-12-11 ", "2026-12-12 "), c(from, to), ":00 +0100")
+  list(
+    value = "I s\u00e4ngen", source = source, startDate = at[1], endDate = at[2],
+    qty = as.numeric(difftime(as.POSIXct(at[2]), as.POSIXct(at[1]), units = "hours"))
+  )
+}
+
+test_that("measured sleep counts before a longer time in bed", {
+  # As Sleep Cycle aggregates an unstaged night: no asleep, a total of its own.
+  measured <- c(.night_sample("Sleep Cycle", 6.8, "06:30:00"), list(inBed = 8.4))
+  same <- list(a = list(.bed_segment("Sleep Cycle")), b = list(measured))
+  other <- list(a = list(.bed_segment("AutoSleep")), b = list(measured))
+  for (files in list(same, other)) {
+    one <- list(x = c(files$a, files$b))
+    for (out in list(
+      .imported_sleep(one, list("x")),
+      .imported_sleep(files, list(c("a", "b"))),
+      .imported_sleep(files, list("a", "b")),
+      .imported_sleep(files, list("b", "a"))
+    )) {
+      expect_identical(.sleep_total(out), 6.8)
+      expect_identical(unique(out$source), "Sleep Cycle")
+    }
+  }
+  # With nothing measured, the time in bed is all there is.
+  expect_identical(.sleep_total(.imported_sleep(same["a"], list("a"))), 9)
+})

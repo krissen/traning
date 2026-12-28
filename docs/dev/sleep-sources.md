@@ -4,7 +4,7 @@ Three sources record the same night: AutoSleep, Sleep Cycle and the Apple Watch'
 
 ## The rule
 
-1. Of several versions of the same night from the same source, the longest counts (`.longest_sleep_records()`). A night is delivered while it is going on, and grows. Of two equally long (within half a minute or so), the one that ends first: Sleep Cycle's aggregate can end with its time in bed, its segments with sleep.
+1. Of several versions of the same night from the same source, the longest that measured sleep counts (`.longest_sleep_records()`); one with only time in bed counts when there is no other (`.bed_only()`: no stages, no sleep, and no total of its own below the time in bed, as Sleep Cycle's aggregate of an unstaged night has). A night is delivered while it is going on, and grows. Of two equally long (within half a minute or so), the one that ends first: Sleep Cycle's aggregate can end with its time in bed, its segments with sleep.
 2. A source is passed over when it only saw time in bed, when it holds less than half of the longest sleep (a nap), or when it ended more than an hour before another full source (delivered before the night was over, or a watch that stopped at the first awakening).
 3. Of those left: AutoSleep, then the watch, then Sleep Cycle (`.sleep_source_priority`). Decided 2026-12-28.
 4. The stages come from the watch when it staged at least half the night (`.sleep_stage_priority`), since AutoSleep has none. They are not scaled to the total. Their shares in the readiness score are taken of their own sum, so a missing stage source costs no points. Total and stages can therefore differ, by 0.2 hours in the median and up to 1.4 hours (95th percentile).
@@ -110,3 +110,7 @@ Rscript scripts/analysis/sleep_sources.R METRICS_DIR 2026-04-08 nights.csv RAW_F
 Rscript scripts/analysis/notify_stance/sleep_delivery.R DATA_REPO nights.csv
 Rscript scripts/analysis/sleep_changes.R METRICS_DIR before.RData after.RData 2025-12-27
 ```
+
+## Time in bed counted as sleep (open)
+
+A night for which no source measured sleep has the time in bed as its total: 23 of 4750 chosen nights (2026-12-28), none after 2023 (`anandavani` 14, `Klocka` 5, Sleep Cycle March 2018 4; `scripts/analysis/sleep_bed_only.R`). Seven are under 2.5 hours, down to one minute. Giving such a night time in bed but no total would be truer; not changed, since no recent night or score depends on it.

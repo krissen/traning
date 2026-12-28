@@ -332,12 +332,27 @@ def _sleep_hours(sample: dict) -> float:
     return hours if isinstance(hours, (int, float)) else 0.0
 
 
+def _bed_only(sample: dict) -> bool:
+    """Whether an aggregate holds nothing but time in bed, as ``.bed_only`` in R."""
+    if sample.get("totalSleep") is None:
+        return False
+    stages = ("asleep", "core", "deep", "rem")
+    if any(sample.get(k) for k in stages):
+        return False
+    bed = sample.get("inBed") or 0
+    total = _sleep_hours(sample)
+    return bed > 0 and not 0 < total < bed - 0.02
+
+
 def _replaces(new: dict, old: dict) -> bool:
     """Whether ``new`` is kept instead of ``old``, which has the same key.
 
-    The longer one. Of two equally long aggregates the one that ends first,
+    One with sleep over one with only time in bed, then the longer one. Of two
+    equally long aggregates the one that ends first,
     as in the R import, so that the order of delivery does not decide.
     """
+    if _bed_only(new) != _bed_only(old):
+        return _bed_only(old)
     hours, kept = _sleep_hours(new), _sleep_hours(old)
     if new.get("totalSleep") is not None and round(hours, 2) == round(kept, 2):
         return str(new.get("sleepEnd") or "~") < str(old.get("sleepEnd") or "~")

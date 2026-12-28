@@ -430,9 +430,20 @@
   df$value[of][match(record, df$record[of])]
 }
 
+# Whether a record holds nothing but time in bed: no stages, no sleep, and no
+# total of its own below that time (as Sleep Cycle's aggregate of an unstaged
+# night has).
+.bed_only <- function(df, record) {
+  value <- function(metric) dplyr::coalesce(.sleep_values(df, record, metric), 0)
+  sleep <- Reduce(`+`, lapply(c(.sleep_stages, "sleep_asleep"), value))
+  total <- value("sleep_totalSleep")
+  bed <- value("sleep_inBed")
+  sleep == 0 & bed > 0 & !(total > 0 & total < bed - 0.02)
+}
+
 # A source can have reported the same night several times: in two exports, in
 # two formats, or first while the night was going on. The longest version of
-# it is the most complete one. `versions` is a list of long tibbles, the
+# it is the most complete one, if it measured sleep at all. `versions` is a list of long tibbles, the
 # freshest first.
 .longest_sleep_records <- function(versions) {
   df <- dplyr::bind_rows(versions, .id = "version")
@@ -448,7 +459,7 @@
   end <- .sleep_values(df, r$record, "sleep_sleepEnd")
   end <- ifelse(end >= 18, end - 24, end)
   # Rounded, or float noise picks; a full tie keeps the segments, listed first.
-  r <- r[order(is.na(total), -round(total, 2), round(end, 2)), ]
+  r <- r[order(is.na(total), .bed_only(df, r$record), -round(total, 2), round(end, 2)), ]
   keep <- r$record[!duplicated(r[c("date", "source")])]
   df <- df[df$record %in% keep, c("date", "metric", "value", "source")]
   dplyr::distinct(df, .data$date, .data$metric, .data$source, .keep_all = TRUE)
@@ -482,8 +493,7 @@
   or_zero <- function(x) ifelse(is.na(x), 0, x)
   staged <- Reduce(`+`, lapply(.sleep_stages, function(m) or_zero(value(m))))
   total <- value("sleep_totalSleep")
-  bed_only <- staged == 0 & or_zero(value("sleep_asleep")) == 0 &
-    or_zero(value("sleep_inBed")) > 0
+  bed_only <- .bed_only(df, r$record)
   # Hours from 18 belong to the evening before.
   end <- value("sleep_sleepEnd")
   end <- ifelse(end >= 18, end - 24, end)

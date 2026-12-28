@@ -224,3 +224,22 @@ def test_of_two_equally_long_aggregates_the_earlier_end_is_kept(tmp_path):
             storage._save_sleep("sleep_analysis", "hr", [sample], metrics, [])
         (path,) = metrics.iterdir()
         assert json.loads(path.read_text())["data"]["metrics"][0]["data"] == [early]
+
+
+def test_an_aggregate_with_sleep_is_kept_over_a_longer_time_in_bed(tmp_path):
+    def aggregate(total, in_bed):
+        return {
+            "date": "2026-12-28 00:00:00 +0100",
+            "source": "Sleep Cycle",
+            "totalSleep": total,
+            "inBed": in_bed,
+        }
+
+    bed, measured = aggregate(9, 9), aggregate(6.8, 8.4)
+    for i, deliveries in enumerate(([bed, measured], [measured, bed])):
+        metrics = tmp_path / str(i)
+        metrics.mkdir()
+        for sample in deliveries:
+            storage._save_sleep("sleep_analysis", "hr", [sample], metrics, [])
+        (path,) = metrics.iterdir()
+        assert json.loads(path.read_text())["data"]["metrics"][0]["data"] == [measured]
