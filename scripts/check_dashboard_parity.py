@@ -851,6 +851,99 @@ def compare_profile(page, ref, sports):
     return failed
 
 
+# A sport group whose sessions are removed for the empty-selection check.
+EMPTY_GROUP = "wintersport"
+DROP_GROUP = """
+devtools::load_all(".", quiet = TRUE)
+path <- file.path(Sys.getenv("TRANING_DATA"), "cache", "summaries.RData")
+name <- load(path)
+all <- get(name)
+assign(name, all[!all$sport %in% sport_bucket_members(commandArgs(TRUE)[1]), ])
+save(list = name, file = path)
+"""
+
+# What a tab still draws or lists. An emptied panel adds nothing.
+LEFT_OVER = """() => {
+  const found = [];
+  for (const node of document.querySelectorAll('main .chart')) {
+    if (node.hidden) {
+      if (!node.nextElementSibling.textContent) found.push(`${node.id}: empty without a word`);
+      continue;
+    }
+    const series = echarts.getInstanceByDom(node)?.getOption().series ?? [];
+    const points = series.flatMap((s) => s.data ?? []).filter((p) => {
+      const value = (p?.value ?? p)?.at?.(-1) ?? p?.value ?? p;
+      return value != null && value !== 0;
+    });
+    if (points.length) found.push(`${node.id}: ${points.length} points`);
+  }
+  for (const node of document.querySelectorAll('main details')) {
+    // A row of blanks and zeros states that there is nothing.
+    const rows = (node.rows ?? []).filter((r) => r.slice(1).some((v) => v && v !== '—'));
+    if (rows.length) found.push(`${node.id}: ${rows.length} rows`);
+  }
+  return found;
+}"""
+
+
+def check_empty(page, url):
+    """Every tab with a sport group without sessions, and with a period without data.
+
+    Each tab is drawn with data first, so that a panel which keeps its old
+    picture is seen. Returns (failed, cells).
+    """
+    page.goto(url)
+    page.wait_for_selector(".kpi strong")
+    failed = cells = 0
+    checks = [
+        (tab, {"preset": "all", "sport": EMPTY_GROUP})
+        for tab in ["training", "progress", "profile", "performance", "mix"]
+    ] + [
+        (tab, {"preset": "custom", "from": "2001-01-01", "to": "2001-02-01", "sport": "running"})
+        for tab in ["overview", "training", "health", "performance", "mix"]
+    ]
+    for tab, state in checks:
+        show(page, tab, preset="all", sport="running")
+        drawn = page.evaluate(LEFT_OVER)  # Must see something, or it checks nothing.
+        show(page, tab, **state)
+        left = page.evaluate(LEFT_OVER) if drawn else ["nothing drawn before"]
+        cells += 1
+        if left:
+            failed += 1
+            print("not emptied", tab, state["sport"], state["preset"], left)
+    print(f"\nempty selections: {cells - failed}/{cells} tabs emptied")
+    return failed, cells
+
+
+def run_empty(source, port):
+    """Build and serve a copy without EMPTY_GROUP and check the empty selections."""
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        data_dir = data_copy(tmp, source)
+        (data_dir / "cache" / "overview.RData").unlink(missing_ok=True)
+        env = r_env(tmp, data_dir)
+        (tmp / "drop.R").write_text(DROP_GROUP)
+        for cmd in (
+            ["Rscript", tmp / "drop.R", EMPTY_GROUP],
+            ["Rscript", "inst/cli.R", "--dashboard"],
+        ):
+            subprocess.run(cmd, cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
+        with open(tmp / "serve.log", "w") as log, sync_playwright() as p:
+            proc, _ = start_app(env, port, log, app="dashboard")
+            try:
+                browser = p.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.set_default_timeout(180_000)
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                failed, cells = check_empty(page, f"http://127.0.0.1:{port}/app/")
+                browser.close()
+            finally:
+                stop(proc)
+    print(f"page errors with empty selections: {errors or 'none'}")
+    return failed + len(errors), cells
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -882,7 +975,8 @@ def main():
                 failed = compare(f"http://127.0.0.1:{args.port}/app/", cases, ref)
             finally:
                 stop(proc)
-    sys.exit(1 if failed else 0)
+    empty_failed, _ = run_empty(args.data_dir, args.port)
+    sys.exit(1 if failed or empty_failed else 0)
 
 
 def leave_mid_render(page, start, painted, to):
