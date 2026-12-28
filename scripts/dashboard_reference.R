@@ -12,7 +12,7 @@ cases <- jsonlite::fromJSON(args[1], simplifyVector = FALSE)
 td <- load_session_data()
 summaries <- td@summaries
 
-# Same windows as app/tRanat/modules/mod_date_preset.R.
+# The windows of the date presets in app/dashboard/app.js.
 window_of <- function(case) {
   today <- Sys.Date()
   days <- c(
@@ -92,7 +92,7 @@ kpi <- c(
   fmt_dec_sv(round(latest(acwr, "acwr"), 2), digits = 2)
 )
 
-# Träning: the tables are report_*() as the Shiny app calls them; the charts
+# Träning: the tables are report_*(); the charts
 # show the same reports over every day of the window.
 columns <- function(df) {
   lapply(as.list(df), function(x) I(if (inherits(x, "Date")) format(x) else x))
@@ -115,7 +115,7 @@ training <- lapply(stats::setNames(nm = sports), function(sport) {
     band = as.list(stats::setNames(band, format(pmc$date))),
     windows = lapply(cases, function(case) {
       w <- window_of(case)
-      # The data of the Shiny chart itself; an empty chart has none.
+      # The data of the R chart itself; an empty chart has none.
       pace <- fetch.plot.pace_week_delta(summaries,
         from = w$from, to = w$to, sport = sport
       )$data
@@ -131,10 +131,10 @@ training <- lapply(stats::setNames(nm = sports), function(sport) {
 })
 
 # Utveckling and Löpprofil: the tables are report_*(), the charts the data of
-# the Shiny plots. Where the dashboard deliberately selects sessions otherwise
+# the R plots. Where the dashboard deliberately selects sessions otherwise
 # (cumulative km, heat map, ISO weeks), the values are computed here.
 frame <- function(df) columns(as.data.frame(df))
-# A Shiny plot that fails or is empty has no data to compare with.
+# An R plot that fails or is empty has no data to compare with.
 plot_data <- function(expr, pick = function(p) p$data) {
   tryCatch(
     {
@@ -213,7 +213,7 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
       fetch.plot.distance_pace_era(summaries, sport = sport),
       function(p) {
         bins <- p$layers[[1]]$data[c("era", "km_bin", "pace_bin", "count")]
-        # Rounding leaves the longest session outside the last bin in Shiny.
+        # Rounding leaves the longest session outside the last bin of the R plot.
         bins$km_bin[is.na(bins$km_bin)] <- 30L
         bins <- stats::aggregate(count ~ era + km_bin + pace_bin, bins, sum)
         bins
@@ -222,7 +222,7 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
   )
 })
 
-# Hälsa: the tables of the Shiny page, but all of them follow the window, and
+# Hälsa: the report tables, all following the window, and
 # loess() at the x values the page draws.
 health_daily <- td@health_daily
 hrv_all <- .hrv_assessment(health_daily)
@@ -322,7 +322,7 @@ health <- lapply(cases, function(case) {
   )
 })
 
-# Prestation: the reports of the Shiny page, with decoupling computed from the
+# Prestation: the reports, with decoupling computed from the
 # recordings here rather than read from the dashboard's caches.
 td@myruns <- load_myruns(summaries = summaries)
 performance <- lapply(stats::setNames(nm = sports), function(sport) {
@@ -419,7 +419,7 @@ performance <- lapply(stats::setNames(nm = sports), function(sport) {
   })
 })
 
-# Sport-mix: the data of the three Shiny plots, per bucket and window.
+# Sport-mix: the data of the three R plots, per bucket and window.
 drawn <- function(plot, column) {
   d <- plot$data
   if (is.data.frame(d) && column %in% names(d)) d else NULL
