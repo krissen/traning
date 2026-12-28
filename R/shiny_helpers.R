@@ -265,15 +265,8 @@ load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA"),
   x
 }
 
-# Filtrera readiness-rader till ett datumspann. Inklusivt intervall
-# [from, to] — till skillnad från session-nivå-filter som är halvöppna.
-# Readiness är ett finaliserat dagligt aggregat (en rad per kalenderdag);
-# den övre gränsen ska vara inklusiv så att KPI-boxens slice_max(date)
-# matchar mini-grafens rightmost-punkt när to = Sys.Date(). Se
-# `filter_by_daterange()` (R/daterange.R, closed_upper-param) och
-# docs/dev/filter-consistency.md för principen Date → inklusiv,
-# datetime → halvöppet. `.filter_running_range` (nedan) använder
-# sessionStart (POSIXct) och är fortsatt halvöppet [from, to).
+# Filtrera readiness-rader till ett datumspann. Båda ändarna ingår
+# (`.in_period()`, R/daterange.R).
 # NULL- eller NA-gräns = öppen åt det hållet. NA-datum droppas
 # *alltid*, oavsett bound-state, så att downstream `min(date)`/
 # `max(date)` aldrig blir NA (annars tappas `geom_rect`-band i
@@ -285,14 +278,11 @@ load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA"),
   }
   from <- .normalize_range_bound(from)
   to <- .normalize_range_bound(to)
-  out <- rd[!is.na(rd$date), , drop = FALSE]
-  if (!is.null(from)) out <- out[out$date >= from, , drop = FALSE]
-  if (!is.null(to)) out <- out[out$date <= to, , drop = FALSE]
-  out
+  rd[.in_period(rd$date, from, to), , drop = FALSE]
 }
 
 # Filtrera summaries (löppass) till ett datumspann via sessionStart.
-# Halvöppet intervall [from, to) — se `.filter_readiness_range`. NA i
+# Båda ändarna ingår (`.in_period()`). NA i
 # `sessionStart` droppas alltid, även när inga bounds är satta.
 .filter_running_range <- function(summaries, from = NULL, to = NULL) {
   if (is.null(summaries) || nrow(summaries) == 0) {
@@ -300,9 +290,5 @@ load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA"),
   }
   from <- .normalize_range_bound(from)
   to <- .normalize_range_bound(to)
-  d <- as.Date(summaries$sessionStart)
-  keep <- !is.na(d)
-  if (!is.null(from)) keep <- keep & d >= from
-  if (!is.null(to)) keep <- keep & d < to
-  summaries[keep, , drop = FALSE]
+  summaries[.in_period(summaries$sessionStart, from, to), , drop = FALSE]
 }

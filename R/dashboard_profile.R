@@ -20,7 +20,7 @@
 
   month_start <- as.Date(format(today, "%Y-%m-01"))
   month <- report_runs_year_month(summaries,
-    from = month_start, to = seq(month_start, by = "month", length.out = 2)[2],
+    from = month_start, to = seq(month_start, by = "month", length.out = 2)[2] - 1,
     sport = sport, recent = TRUE
   )
   yearstop <- as.data.frame(report_yearstop(summaries, sport = sport))

@@ -37,7 +37,7 @@ test_that("report_ef respects from/to date range", {
   result <- report_ef(test_summaries, from = from, to = to)
   if (nrow(result) > 0) {
     expect_true(all(result$Datum >= from))
-    expect_true(all(result$Datum < to))
+    expect_true(all(result$Datum <= to))
   }
 })
 

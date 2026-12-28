@@ -1,6 +1,6 @@
 """Vayu MCP tools — curated training analysis functions."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 import requests
@@ -37,15 +37,7 @@ def _build_args(
     if after is not None:
         args["from"] = after
     if before is not None:
-        # R functions use exclusive upper bound (< to), so add 1 day
-        # to make the user-facing "before" parameter inclusive.
-        try:
-            d = date.fromisoformat(before)
-            args["to"] = (d + timedelta(days=1)).isoformat()
-        except ValueError:
-            # Relative dates like "-2w" are passed through as-is;
-            # the R layer handles them and already adds +1 internally.
-            args["to"] = before
+        args["to"] = before
     if n is not None:
         args["n"] = n
     args.update({k: v for k, v in extra.items() if v is not None})
@@ -74,7 +66,7 @@ def get_readiness(
     Args:
         n: Number of recent days to show (default 14).
         after: Start date filter (e.g. '2025-01-01', '-2w').
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return readiness dashboard (PNG).
     """
     args = _build_args(after, before, n)
@@ -94,7 +86,7 @@ def get_sleep(
 
     Args:
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return sleep trend chart with stage breakdown (PNG).
     """
     args = _build_args(after, before)
@@ -124,7 +116,7 @@ def get_hrv(
 
     Args:
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return HRV trend chart (PNG).
     """
     args = _build_args(after, before)
@@ -170,7 +162,7 @@ def get_training_load(
                 'monotony' (Foster's training monotony and strain).
         n: Number of recent entries to show (default 28).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return the corresponding chart (PNG).
         sport: Sport bucket. Default depends on metric (see above).
             Examples: 'running', 'cycling', 'walking', 'strength',
@@ -223,7 +215,7 @@ def get_efficiency(
         metric: 'ef' (Efficiency Factor) or 'hre' (Heart Rate Efficiency).
         n: Number of recent entries to show (default 28).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return the corresponding chart (PNG).
         sport: Sport bucket (default 'running'). See vayu://sports.
     """
@@ -261,7 +253,7 @@ def get_zones(
     Args:
         n: Number of recent months to show (default 12).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return stacked bar chart of zone distribution (PNG).
         sport: Sport bucket (default 'running'). See vayu://sports.
     """
@@ -325,8 +317,7 @@ def get_run_character(
             visualization). Most useful for `cumulative_km` /
             `heatmap_km`. Other charts inherently span the full
             history; an `after` value just trims the year axis.
-        before: End date filter (exclusive upper bound, but the user-
-            facing value is treated as inclusive — see _build_args).
+        before: Last day of the window, included.
         sport: Sport bucket (default 'running'). See vayu://sports.
 
     Returns:
@@ -369,7 +360,7 @@ def get_sessions(
     Args:
         n: Number of recent sessions to show (default 20).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return a month lollipop chart (PNG).
         sport: Sport bucket (default 'running'). See vayu://sports.
     """
@@ -396,7 +387,7 @@ def get_monthly_summary(
     Args:
         n: Number of entries to show (default 12).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         top: If True, show top months by distance instead of current month comparison.
         plot: If True, return bar chart (PNG).
         sport: Sport bucket (default 'running'). See vayu://sports.
@@ -420,7 +411,7 @@ def get_yearly_summary(
     Args:
         n: Number of entries to show.
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         top: If True, summary covers full calendar years. If False,
             year-to-date (each year truncated at today's day-of-year).
         plot: If True, return a chart. With top=True the chart is a
@@ -580,7 +571,7 @@ def get_sport_mix(
             (Banister TRIMP, the effort axis that lets strength and
             endurance share the chart; requires HR + duration > 10 min).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         min_value: Drop (period, sport) cells whose summed value falls
             below this threshold. Units follow `metric`.
     """
@@ -615,7 +606,7 @@ def get_sport_ctl_overlay(
         sports: List of sport buckets to overlay. Defaults to
             ['running', 'cycling', 'walking', 'all'].
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
     """
     if sports is None:
         sports = ["running", "cycling", "walking", "all"]
@@ -668,7 +659,7 @@ def get_decoupling(
     Args:
         n: Number of recent qualifying sessions (default 28).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return decoupling trend chart (PNG).
         sport: Sport bucket (default 'running'). See vayu://sports.
     """
@@ -693,7 +684,7 @@ def get_recovery_hr(
     Args:
         n: Number of recent sessions (default 28).
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return recovery HR trend chart (PNG).
         sport: Sport bucket (default 'all'). See vayu://sports.
     """
@@ -714,7 +705,7 @@ def get_resting_hr(
 
     Args:
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return resting HR trend chart (PNG).
     """
     args = _build_args(after, before)
@@ -739,7 +730,7 @@ def get_vo2max(
 
     Args:
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         plot: If True, return dual-source VO2max trend chart (PNG).
     """
     args = _build_args(after, before)
@@ -786,17 +777,10 @@ def get_alcohol(
 
     Args:
         after: Start date filter (e.g. '2026-01-01', '-6m').
-        before: End date filter, inclusive.
+        before: Last day of the period, included.
         weekly: If True, return one row per ISO week instead of per night.
     """
-    # _build_args() is deliberately not used here: it shifts an absolute
-    # `before` forward one day for the R functions that use an exclusive
-    # upper bound, and the alcohol reports use an inclusive one.
-    args: dict = {}
-    if after is not None:
-        args["from"] = after
-    if before is not None:
-        args["to"] = before
+    args = _build_args(after, before)
     func = "report_alcohol_weekly" if weekly else "report_alcohol"
     return r_report(func, args)
 
@@ -817,7 +801,7 @@ def get_health_metric(
     Args:
         metric: Metric name or alias (e.g. 'weight', 'steps', 'hrv', 'vo2max').
         after: Start date filter.
-        before: End date filter.
+        before: Last day of the period, included.
         n: Number of recent values (default 30). Ignored when date range given.
     """
     resolved = _resolve_metric(metric)
@@ -839,14 +823,11 @@ def compare_periods(
 
     Args:
         period_a_from: Start of first period (e.g. '2025-01-01').
-        period_a_to: End of first period.
+        period_a_to: Last day of the first period, included.
         period_b_from: Start of second period.
-        period_b_to: End of second period.
+        period_b_to: Last day of the second period, included.
         sport: Sport bucket (default 'running'). See vayu://sports.
     """
-    # Reuse _build_args() so the user-facing `to` parameter is inclusive
-    # (other tools do this; otherwise the final day of each period would
-    # be silently dropped because R uses an exclusive upper bound).
     args_a = _build_args(period_a_from, period_a_to, sport=sport)
     args_b = _build_args(period_b_from, period_b_to, sport=sport)
     a = r_report("report_datesum", args_a)

@@ -370,7 +370,7 @@ test_that("report_decoupling respects from/to date range", {
   result <- report_decoupling(bundle, from = from, to = to)
   if (nrow(result) > 0) {
     expect_true(all(result$Datum >= from))
-    expect_true(all(result$Datum < to))
+    expect_true(all(result$Datum <= to))
   }
 })
 

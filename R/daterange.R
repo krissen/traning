@@ -17,9 +17,11 @@
 #'
 #' @param expr Character string, a date expression.
 #' @param reference Date, the reference date for relative expressions. Defaults to \code{Sys.Date()}.
+#' @param end Logical. \code{TRUE} when the expression ends a period: a bare
+#'   year or month then means its last day.
 #' @return A \code{Date} object.
 #' @export
-parse_date_expr <- function(expr, reference = Sys.Date()) {
+parse_date_expr <- function(expr, reference = Sys.Date(), end = FALSE) {
   if (!nzchar(expr)) {
     stop(
       "Invalid date expression: empty string. ",
@@ -50,12 +52,16 @@ parse_date_expr <- function(expr, reference = Sys.Date()) {
 
   # Absolute: year only
   if (grepl("^[0-9]{4}$", expr)) {
-    return(as.Date(paste0(expr, "-01-01")))
+    return(as.Date(paste0(expr, if (end) "-12-31" else "-01-01")))
   }
 
   # Absolute: year-month
   if (grepl("^[0-9]{4}-[0-9]{2}$", expr)) {
-    return(as.Date(paste0(expr, "-01")))
+    first <- as.Date(paste0(expr, "-01"))
+    if (end) {
+      return(seq(first, by = "month", length.out = 2)[2] - 1)
+    }
+    return(first)
   }
 
   # Absolute: year-month-day
@@ -78,7 +84,8 @@ parse_date_expr <- function(expr, reference = Sys.Date()) {
 #' Returns a list with \code{from} and \code{to} as \code{Date} objects or \code{NULL}.
 #'
 #' @param after Character string or NULL. Start of range (inclusive). Parsed by \code{parse_date_expr()}.
-#' @param before Character string or NULL. End of range (exclusive). Parsed by \code{parse_date_expr()}.
+#' @param before Character string or NULL. Last day of the range (inclusive). A
+#'   year or month means its last day. Parsed by \code{parse_date_expr()}.
 #' @param span Character string or NULL. Duration from \code{after}. Requires \code{after};
 #'   incompatible with \code{before}. E.g. \code{"3m"}, \code{"1y"}.
 #' @return A list with elements \code{from} (Date or NULL) and \code{to} (Date or NULL).
@@ -92,87 +99,65 @@ build_date_range <- function(after = NULL, before = NULL, span = NULL) {
   }
 
   from <- if (!is.null(after)) parse_date_expr(after) else NULL
-  to <- if (!is.null(before)) parse_date_expr(before) else NULL
+  to <- if (!is.null(before)) parse_date_expr(before, end = TRUE) else NULL
 
   if (!is.null(span)) {
-    to <- parse_date_expr(span, reference = from)
+    # Both ends are part of the range, so a span ends the day before.
+    to <- parse_date_expr(span, reference = from) - 1
   }
 
-  if (!is.null(from) && !is.null(to) && from >= to) {
-    warning("Date range is empty: 'from' (", from, ") is not before 'to' (", to, ")")
+  if (!is.null(from) && !is.null(to) && from > to) {
+    warning("Date range is empty: 'from' (", from, ") is after 'to' (", to, ")")
   }
 
   list(from = from, to = to)
 }
 
+# The calendar day of each value: a session time in its own time zone (never
+# UTC, which as.Date() would pick and which moves sessions near midnight).
+.calendar_day <- function(x) {
+  if (inherits(x, "POSIXt")) as.Date(x, tz = lubridate::tz(x)) else as.Date(x)
+}
+
+# TRUE where x falls in the period. Both ends are calendar days and both are
+# part of the period; NULL leaves an end open. Every end date in the package
+# is applied here.
+.in_period <- function(x, from = NULL, to = NULL) {
+  day <- .calendar_day(x)
+  keep <- !is.na(day)
+  if (!is.null(from)) keep <- keep & day >= as.Date(from)
+  if (!is.null(to)) keep <- keep & day <= as.Date(to)
+  keep
+}
+
 #' Filter a data frame by a date range on a given column
 #'
-#' Single source of truth for date-window filtering, used by both the
-#' basic report functions (on \code{sessionStart}) and the advanced
-#' metric reports/plots (on \code{sessionStart} or a daily \code{date}
-#' column). Comparisons are done directly on \code{from}/\code{to}
-#' (\code{Date} objects) against \code{date_col}, which may itself be
-#' \code{Date} or \code{POSIXct} — \code{lubridate} (an Import of this
-#' package, always loaded alongside it) registers the group generics that
-#' make \code{Date}/\code{POSIXct} comparisons well-defined and
-#' timezone-aware (comparison happens in \code{date_col}'s own tzone, so a
-#' local-midnight session sorts into the correct calendar day). Do
-#' \strong{not} pre-convert with \code{as.Date()} here: \code{as.Date()} on
-#' a \code{POSIXct} defaults to \strong{UTC} truncation unless \code{tz} is
-#' passed explicitly, which silently shifts sessions near local midnight
-#' into the wrong calendar day for any zone with a non-zero UTC offset
-#' (e.g. Europe/Stockholm) — this was a latent bug in the pre-consolidation
-#' \code{.filter_date_range()} (former \code{R/plot.R}) for its four
-#' \code{sessionStart} call sites (EF, HRE, RHR, decoupling).
+#' Single source of truth for date-window filtering. Both \code{from} and
+#' \code{to} are calendar days and both are included, whether \code{date_col}
+#' holds dates or session times. See \code{docs/dev/filter-consistency.md}.
 #'
 #' @param summaries A tibble with a date-like column named \code{date_col}.
 #' @param date_range A list with \code{from} and \code{to} elements, as returned by
 #'   \code{build_date_range()}. Either element may be \code{NULL}.
 #' @param date_col Character, name of the date-like column to filter on.
 #'   Defaults to \code{"sessionStart"}.
-#' @param closed_upper Logical. \code{FALSE} (default) treats \code{to} as an
-#'   exclusive upper bound (\code{<}) — use for \code{POSIXct}/session-level
-#'   columns, where a datetime is a momentary event that may still be in
-#'   progress. \code{TRUE} treats \code{to} as inclusive (\code{<=}) — use for
-#'   \code{Date} columns representing a finalised calendar day (daily
-#'   aggregates: ACWR, monotony/strain, PMC, HR-zones, PI-zones, run-mix). See
-#'   \code{docs/dev/filter-consistency.md}.
 #' @return The filtered tibble.
 #' @export
-filter_by_daterange <- function(summaries, date_range, date_col = "sessionStart",
-                                closed_upper = FALSE) {
+filter_by_daterange <- function(summaries, date_range, date_col = "sessionStart") {
   from <- date_range$from
   to <- date_range$to
-
   if (is.null(from) && is.null(to)) {
     return(summaries)
   }
-
-  if (!is.null(from)) {
-    summaries <- dplyr::filter(summaries, .data[[date_col]] >= from)
-  }
-
-  if (!is.null(to)) {
-    summaries <- if (closed_upper) {
-      dplyr::filter(summaries, .data[[date_col]] <= to)
-    } else {
-      dplyr::filter(summaries, .data[[date_col]] < to)
-    }
-  }
-
-  summaries
+  dplyr::filter(summaries, .in_period(.data[[date_col]], from, to))
 }
 
 # Filter a data frame by date range on date_col, or fall back to the last
 # n rows (by date_col) when no from/to bound was given. Always returns
-# rows ordered newest first — callers display top-to-bottom. Built on
-# filter_by_daterange() so the from/to semantics (including closed_upper)
-# stay identical to the plain-filter case.
-.filter_or_tail <- function(data, n, from, to, date_col, closed_upper = FALSE) {
+# rows ordered newest first — callers display top-to-bottom.
+.filter_or_tail <- function(data, n, from, to, date_col) {
   if (!is.null(from) || !is.null(to)) {
-    data <- filter_by_daterange(data, list(from = from, to = to),
-      date_col = date_col, closed_upper = closed_upper
-    )
+    data <- filter_by_daterange(data, list(from = from, to = to), date_col = date_col)
   } else {
     data <- utils::tail(data, n = n)
   }

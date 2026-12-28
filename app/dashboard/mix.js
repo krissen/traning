@@ -4,6 +4,7 @@ import {
   chartCard, dataTable, draw, drawInTurn, element, swedish,
 } from './chart.js';
 import { isoWeek } from './progress.js';
+import { inRange } from './training.js';
 
 const PERIODS = {
   month: ['Månad', 'År-mån', 'månad', (day) => day.slice(0, 7)],
@@ -28,7 +29,6 @@ const chosen = {
 let shown;
 
 const iso = (time) => new Date(time).toISOString().slice(0, 10);
-const inWindow = (day, { from, to }) => (!from || day >= from) && (!to || day < to);
 
 // One hue per sport, the same in the three charts.
 function colours(data) {
@@ -45,7 +45,7 @@ export function periodSums(data, metric, period, range) {
   const { date, sport, value } = data.daily[metric];
   const sums = new Map();
   for (let i = 0; i < date.length; i += 1) {
-    if (inWindow(date[i], range)) {
+    if (inRange(date[i], range)) {
       const key = `${PERIODS[period][3](date[i])}|${data.sports[sport[i]]}`;
       sums.set(key, (sums.get(key) ?? 0) + value[i]);
     }
@@ -65,7 +65,7 @@ export function calendarDays(data, range) {
   // With no end of the window the calendar runs through today, the local one.
   const now = new Date();
   const today = iso(now - now.getTimezoneOffset() * 60000);
-  const last = range.to ? iso(Date.parse(range.to) - DAY) : today;
+  const last = range.to ?? today;
   const best = new Map();
   for (let i = 0; i < date.length; i += 1) {
     const held = best.get(date[i]);
@@ -123,7 +123,7 @@ function drawCtl() {
   const lines = data.ctl.filter((c) => chosen.sports.has(c.value) && c.start).map((c) => ({
     label: c.label,
     points: c.ctl.map((v, i) => [iso(Date.parse(c.start) + i * DAY), v])
-      .filter(([day]) => inWindow(day, range)),
+      .filter(([day]) => inRange(day, range)),
   })).filter((line) => line.points.length);
   draw('mix-ctl', lines, {
     yAxis: { type: 'value', name: 'CTL (TRIMP/dag, 42d EWMA)', nameTextStyle: { align: 'left' } },

@@ -308,8 +308,7 @@ plot_sport_ctl_overlay <- function(data,
       ggplot2::ggtitle("CTL-overlay: ingen TRIMP-data tillgänglig"))
   }
 
-  if (!is.null(from)) series <- dplyr::filter(series, date >= as.Date(from))
-  if (!is.null(to)) series <- dplyr::filter(series, date < as.Date(to))
+  series <- filter_by_daterange(series, list(from = from, to = to), date_col = "date")
   if (nrow(series) == 0) {
     return(.empty_plot("CTL-overlay: ingen TRIMP-data i fönstret"))
   }
@@ -360,16 +359,12 @@ plot_sport_calendar <- function(data, from = NULL, to = NULL,
                                 sport = NULL) {
   td <- .as_traning_data(data)
   summaries <- td@summaries
-  # `to` follows the same exclusive-upper-bound convention used by the
-  # rest of the bridged R functions (see report_datesum, the MCP
-  # `_build_args` already adds +1 day for absolute ISO dates so it
-  # arrives here exclusive). When `to` is NULL we default to tomorrow
-  # so today's sessions are included. When `from` is NULL we use the
+  # When `to` is NULL the calendar runs through today. When `from` is NULL we use the
   # earliest sessionStart of the *scoped* sport subset — without the
   # filter the calendar would render misleading leading empty months
   # whenever the picked sport's first session is later than the
   # dataset's overall first session.
-  to_excl <- if (is.null(to)) (Sys.Date() + 1L) else as.Date(to)
+  to_d <- if (is.null(to)) Sys.Date() else as.Date(to)
   from_d <- if (is.null(from)) {
     scoped <- if (is.null(sport) || identical(tolower(sport), "all") ||
       identical(tolower(sport), "any")) {
@@ -381,18 +376,17 @@ plot_sport_calendar <- function(data, from = NULL, to = NULL,
     # or dataset is empty) makes min() emit a "no non-missing arguments"
     # warning. The is.finite() check below handles the Inf result.
     earliest <- suppressWarnings(min(scoped$sessionStart, na.rm = TRUE))
-    if (is.finite(earliest)) as.Date(earliest) else (to_excl - 366L)
+    if (is.finite(earliest)) as.Date(earliest) else (to_d - 365L)
   } else {
     as.Date(from)
   }
-  display_to <- to_excl - 1L
 
   # min_value = 0 so gym/strength sessions (0 km but still training)
   # get coloured on the calendar. Distance-based sports still win the
   # "dominant" tie-break by km below.
   data <- .sport_mix_data(summaries,
     period_fmt = "%Y-%m-%d",
-    from = from_d, to = to_excl,
+    from = from_d, to = to_d,
     sport = sport, min_value = 0,
     metric = "distance"
   )
@@ -413,9 +407,9 @@ plot_sport_calendar <- function(data, from = NULL, to = NULL,
     dplyr::mutate(date = as.Date(period))
 
   # Build a complete day spine so rest days appear as gaps. seq.Date is
-  # inclusive at both ends, so use `display_to` (= to_excl - 1).
+  # inclusive at both ends.
   spine <- tibble::tibble(
-    date = seq.Date(from_d, display_to, by = "day")
+    date = seq.Date(from_d, to_d, by = "day")
   )
   # Weekday axis: %u gives ISO weekday (1=Mon..7=Sun), independent of
   # LC_TIME. Map to fixed Swedish abbreviations so the plot reads the
@@ -457,7 +451,7 @@ plot_sport_calendar <- function(data, from = NULL, to = NULL,
       fill = "Sport",
       title = paste0(
         "Aktivitetskalender ", format(from_d, "%Y-%m-%d"),
-        " – ", format(display_to, "%Y-%m-%d")
+        " – ", format(to_d, "%Y-%m-%d")
       )
     ) +
     .theme_rotated_x(angle = 90, size = 7)
