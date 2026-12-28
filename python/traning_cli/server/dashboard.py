@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import RedirectResponse
 from starlette.staticfiles import StaticFiles
 
 from ..mcp.r_bridge import _run_r
@@ -53,7 +54,7 @@ def _race_args(race_date: str, distance: str, weeks: str) -> dict:
 
 
 def race(race_date: str = "", distance: str = "", weeks: str = "") -> dict:
-    """Taper plan and race readiness, from the R functions behind the Shiny tab."""
+    """Taper plan and race readiness, from report_race() in R."""
     args = _race_args(race_date, distance, weeks)
     out = _run_r("report_race", args, timeout=120)
     if out.get("type") != "data":
@@ -77,6 +78,8 @@ class _Files(StaticFiles):
 def mount_dashboard(app: FastAPI, page_dir: Path | None = None) -> None:
     """Serve the page at /app/ and its data files at /app/data/."""
     app.add_middleware(GZipMiddleware, minimum_size=1000)
+    # The site's address without a path leads to the page.
+    app.get("/", include_in_schema=False)(lambda: RedirectResponse("/app/"))
     # A plain function: FastAPI runs it in a thread while R works.
     app.get("/app/race")(race)
     try:

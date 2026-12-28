@@ -26,6 +26,13 @@ def test_page_is_served_without_api_key(client):
     assert resp.headers["cache-control"] == "no-cache"
 
 
+def test_the_site_root_leads_to_the_page(client):
+    http, _ = client
+    response = http.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/app/"
+
+
 def test_data_is_404_before_the_first_build_and_served_after(client):
     http, out = client
     assert http.get("/app/data/meta.json").status_code == 404
