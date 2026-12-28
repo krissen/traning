@@ -1,5 +1,13 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Notiserna säger inte mer än underlaget bär
+
+- **Tunt underlag ger ingen dagsform.** När bara en komponent finns, oftast träningsbalansen innan telefonen har synkat, säger morgonnotisen, Vayu, dashboarden och kvällssummeringen samma sak: "Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas." Ingen färg, ingen poäng och inga råd. Dagar med en enda komponent visas inte längre som bedömda i beredskapsgraferna.
+- **"Vilodag." sägs bara när passen har haft chansen att komma in.** Har telefonen inte levererat pass efter kl. 18 säger kvällssummeringen "Inga pass har kommit in ännu." Under 90 kvällar sade den "Vilodag." 20 gånger, och alla 20 dagarna hade pass.
+- **Rättad summering.** Kommer dagens pass in efter kvällssummeringen skickas en rättad summering, högst en per dag och inte efter midnatt.
+- **Passnotisen tiger om dagsformen** när dagens hälsodata saknas.
+- **Vayu ger `null` i stället för texten "NA"** för tal som saknas.
+
 ## 2026-12-28 — Dashboarden putsad
 
 - **Sport-mix och Träning visar samma kroniska belastning.** Gång och Totalt räknar nu vardagsrörelsen på båda flikarna; förut skilde upp till 43 poäng. Vayus `get_sport_ctl_overlay` följer med.
