@@ -536,13 +536,13 @@ not habit.
 | Exclusions | Nights with `alcohol_night_units > 0`; illness-flagged days | |
 
 Illness exclusion uses its own thresholds, deliberately more sensitive
-than the readiness illness flag: a single night at 0.4 degC above the
+than the readiness score: a single night at 0.4 degC above the
 trailing 14-day wrist-temperature median, or 2 breaths per minute above
-the trailing 7-day respiratory-rate mean, against the readiness flag's
-0.5 degC sustained over two consecutive days.
+the trailing 7-day respiratory-rate mean, against the readiness score's
+0.43 degC, where wrist temperature starts to pull the form down.
 
-The two answer different questions. The readiness flag tells the reader
-something is wrong, so it should be slow and sure. This rule only
+The two answer different questions. The readiness score tells the reader
+what pulls the day's form down. This rule only
 decides whether one night joins a reference set, where wrongly excluding
 a night costs one observation out of at least fourteen and wrongly
 including one contaminates the reference with the very thing the
