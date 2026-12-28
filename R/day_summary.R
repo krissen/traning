@@ -900,9 +900,6 @@
 # completed, so a feed that is quiet *today* says nothing about it —
 # and measuring against Sys.time() there would retro-flag every
 # historical rest day.
-#
-# The check must never delay or break the 21:30 notification: the whole
-# probe is wrapped in tryCatch and the HTTP timeout is short.
 .day_freshness_guard <- function(date, summaries, health_daily,
                                  freshness = NULL) {
   # The date gate is unconditional. Conjoining it with `is.null(freshness)`
@@ -912,13 +909,7 @@
   if (date < Sys.Date() - 1) {
     return(NULL)
   }
-  fresh <- freshness %||% tryCatch(
-    data_freshness(
-      health_daily = health_daily, summaries = summaries,
-      status_fetch = function() .receiver_status(timeout = 3L)
-    ),
-    error = function(e) NULL
-  )
+  fresh <- freshness %||% .day_freshness(summaries, health_daily)
   workouts <- fresh$flows$workouts
   if (is.null(workouts)) {
     return(NULL)
@@ -961,6 +952,81 @@
   NULL
 }
 
+# The probe must never delay or break the 21:30 notification: it is wrapped
+# in tryCatch and the HTTP timeout is short.
+.day_freshness <- function(summaries, health_daily) {
+  tryCatch(
+    data_freshness(
+      health_daily = health_daily, summaries = summaries,
+      status_fetch = function() .receiver_status(timeout = 3L)
+    ),
+    error = function(e) NULL
+  )
+}
+
+# A day without sessions is a rest day only if workouts have been delivered
+# at this hour or later. Measured on the 90 evenings 2026-09-28 to 12-26
+# (scripts/analysis/notify_stance/evening.R): all 20 "Vilodag." were wrong,
+# and 18 is the lowest limit that catches every one of them.
+.EVENING_DELIVERY_HOUR <- 18L
+
+# Has the phone delivered workouts late enough on `date` for silence to mean
+# rest? A Garmin import is no evidence: one with a session from today would
+# not leave the day empty. Older days are complete.
+.workouts_delivered <- function(freshness, date) {
+  if (date < Sys.Date() - 1) {
+    return(TRUE)
+  }
+  limit <- as.POSIXct(sprintf("%s %02d:00", date, .EVENING_DELIVERY_HOUR))
+  isTRUE(freshness$flows$workouts$last_data >= limit)
+}
+
+# The summary of a day without registered sessions.
+.day_without_sessions <- function(date, summaries, health_daily, freshness,
+                                  hr_max, hr_rest) {
+  if (is.null(freshness) && date >= Sys.Date() - 1) {
+    freshness <- .day_freshness(summaries, health_daily)
+  }
+  stale <- .day_freshness_guard(date, summaries, health_daily, freshness)
+  if (!is.null(stale)) {
+    # No state line in the hedge case. The guard fires here only when
+    # the cache is missing sessions — a stuck/interrupted sync, or a
+    # session-less day whose energy imprint says a workout went
+    # unsynced — so .day_state_line()'s TSB half, computed from that
+    # incomplete `summaries`, is unreliable *here specifically*.
+    # Appending it in the hedge case revived the original contradiction
+    # one class over: "underlaget är ofullständigt. Form på topp — bra
+    # läge för kvalitet eller tävling.", a confident training cue built
+    # on data we just called incomplete (cf. the 2026-05-09 note on
+    # .day_state_line). The readiness half can be fresh, but it travels
+    # with the unreliable TSB half through one function, so the honest
+    # move is to drop the whole line.
+    return(paste0("Inga registrerade pass — ", stale$prose))
+  }
+  rest_day <- .workouts_delivered(freshness, date)
+  opening <- if (rest_day) "Vilodag." else "Inga pass har kommit in ännu."
+  if (is.null(summaries) || nrow(summaries) == 0) {
+    return(opening)
+  }
+  # Not a known rest day: the state line then never urges quality or racing.
+  state <- .day_state_line(summaries, health_daily, date, hr_max, hr_rest,
+    rest_day = rest_day
+  )
+  paste(c(opening, state), collapse = " ")
+}
+
+# Number of sessions the summary of a day rests on, 0 when it calls the day
+# empty. The receiver compares it to decide whether a correction is due.
+.day_session_count <- function(summaries, date) {
+  if (is.null(summaries) || nrow(summaries) == 0) {
+    return(0L)
+  }
+  per_sport <- .day_per_sport(
+    dplyr::filter(summaries, as.Date(.data$sessionStart) == date)
+  )
+  if (sum(per_sport$min) < 1) 0L else sum(per_sport$n)
+}
+
 # ---- Main entry ------------------------------------------------------------
 
 #' Generate end-of-day qualitative summary prose
@@ -968,7 +1034,8 @@
 #' Aggregates Garmin + HAE sessions for a date and frames the day's
 #' stimulus in week and form context. Returns Swedish prose suitable
 #' for a single push notification (1--3 short sentences). On rest days,
-#' returns "Vilodag." plus an optional form-context line.
+#' returns "Vilodag." plus an optional form-context line, or "Inga pass har
+#' kommit in ännu." when the phone has not delivered workouts that evening.
 #'
 #' Triggered by a systemd timer at ~21:30 on kailash; see
 #' \code{python/traning_cli/server/deploy/traning-daysummary.timer}.
@@ -1006,45 +1073,15 @@ day_summary_prose <- function(summaries, date = Sys.Date(),
     )
   }
 
-  if (is.null(summaries) || nrow(summaries) == 0) {
-    stale <- .day_freshness_guard(date, summaries, health_daily, freshness)
-    if (!is.null(stale)) {
-      return(paste0("Inga registrerade pass — ", stale$prose))
-    }
-    return("Vilodag.")
+  if (.day_session_count(summaries, date) == 0L) {
+    return(.day_without_sessions(
+      date, summaries, health_daily, freshness, hr_max, hr_rest
+    ))
   }
 
   todays <- summaries %>%
     dplyr::filter(as.Date(.data$sessionStart) == date)
   per_sport <- .day_per_sport(todays)
-
-  if (nrow(todays) == 0 || sum(per_sport$min, na.rm = TRUE) < 1) {
-    stale <- .day_freshness_guard(date, summaries, health_daily, freshness)
-    if (!is.null(stale)) {
-      # No state line in the hedge case. The guard fires here only when
-      # the cache is missing sessions — a stuck/interrupted sync, or a
-      # session-less day whose energy imprint says a workout went
-      # unsynced — so .day_state_line()'s TSB half, computed from that
-      # incomplete `summaries`, is unreliable *here specifically*. (On a
-      # genuine rest day the guard returns NULL, the cache is complete,
-      # and TSB is correct — that path keeps its state line below.)
-      # Appending it in the hedge case revived the original contradiction
-      # one class over: "underlaget är ofullständigt. Form på topp — bra
-      # läge för kvalitet eller tävling.", a confident training cue built
-      # on data we just called incomplete (cf. the 2026-05-09 note on
-      # .day_state_line). The readiness half can be fresh, but it travels
-      # with the unreliable TSB half through one function, so the honest
-      # move is to drop the whole line.
-      return(paste0("Inga registrerade pass — ", stale$prose))
-    }
-    state <- .day_state_line(summaries, health_daily, date, hr_max, hr_rest,
-      rest_day = TRUE
-    )
-    if (!is.null(state)) {
-      return(paste("Vilodag.", state))
-    }
-    return("Vilodag.")
-  }
 
   parts <- character()
   l_sports <- .day_sports_line(per_sport)
