@@ -3,7 +3,7 @@ import {
   chartCard, dataTable, draw, drawInTurn, element, swedish,
 } from './chart.js';
 
-// The Shiny app shows the latest 28 days in a table when no range is set.
+// The table shows the latest 28 days when no range is set.
 const OPEN_ROWS = 28;
 
 export const inRange = (day, { from, to }) => (!from || day >= from) && (!to || day <= to);
@@ -67,7 +67,7 @@ function drawPmc(pmc, range, palette) {
 }
 
 function drawAcwr(acwr, range, palette) {
-  // As in the Shiny chart, days without a ratio are left out of both panels.
+  // Days without a ratio are left out of both panels.
   const shown = daily(acwr.date, range).filter((i) => acwr.acwr[i] != null);
   const points = (values) => shown.map((i) => [acwr.date[i], values[i]]);
   const load = acwr.mode === 'trimp' ? 'Veckobelastning (TRIMP)' : 'Veckokilometer';

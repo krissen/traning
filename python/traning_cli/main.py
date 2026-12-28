@@ -14,7 +14,6 @@ from .r_import import run_r_import
 
 TRANING_ROOT = Path(__file__).resolve().parent.parent.parent
 CLI_R = TRANING_ROOT / "inst" / "cli.R"
-APP_DIR = TRANING_ROOT / "app" / "tRanat"
 
 log = logging.getLogger(__name__)
 
@@ -921,17 +920,6 @@ def datesum(range, show_plot, after, before, span, output, fmt, no_open, limit, 
     if sport is not None:
         cmd.append(f"--sport={sport}")
     _exec(cmd)
-
-
-# -- shiny ------------------------------------------------------------------
-
-
-@cli.command()
-@click.option("--port", type=int, default=3838, help="Port (default: 3838)")
-def shiny(port):
-    """Start the tRanat Shiny app."""
-    r_expr = f'shiny::runApp("{APP_DIR}", port={port}, launch.browser=TRUE)'
-    _exec(["Rscript", "-e", r_expr])
 
 
 # -- server -----------------------------------------------------------------

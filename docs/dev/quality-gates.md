@@ -91,9 +91,7 @@ dispatcher to read it.
   on R ≥ 4.5 on this machine. `lintr` runs `pkgload::load_all()` first
   so `utils::globalVariables()` (`R/traning-package.R`) is honoured —
   without it, every dplyr/ggplot2 column name shows up as an undefined
-  global. `app/tRanat/.lintr` scopes `object_usage_linter` off just for
-  the Shiny app directory (lintr can't resolve its cross-module,
-  runtime-sourced function calls); the root `.lintr` pins
+  global. The root `.lintr` pins
   `cyclocomp_linter` at 50. It started at 125, just above the then-worst
   offender; that expression now uses `any(c(...))`, and the remaining
   over-50 functions were split into helpers. The threshold ratchets down
@@ -123,7 +121,7 @@ full-tree `gitleaks dir .`. The test job installs the dev extra,
 places the venv at `python/.venv` (matching the config), runs
 `uv run basedpyright`, and then `pytest`.
 **`testthat` does not run in CI.** DESCRIPTION lists ~29 CRAN
-dependencies (`ggplot2`, `dplyr`, `shiny`, `plotly`, `DT`, and others);
+dependencies (`ggplot2`, `dplyr`, `trackeR` and others);
 installing and caching that on GitHub Actions is the same class of cost
 the portfolio already moved bifrost's R job to GitLab to avoid (see
 design.md). Rather than repeat that decision per repo, testthat runs

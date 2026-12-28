@@ -1,4 +1,4 @@
-# Tests for load_overview_metrics() — Shiny overview-page precache
+# Tests for load_overview_metrics() — overview precache
 # (R/advanced_metrics.R). See docs/dev pipeline-design-adjacent design
 # notes in the PR description for the rationale (two independent TRIMP
 # scans folded into one disk cache).

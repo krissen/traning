@@ -205,7 +205,7 @@ test_that("sport_bucket_names returns curated buckets plus 'all'", {
     expect_true(name %in% out, info = paste("missing bucket:", name))
   }
   # The "all" sentinel must be the trailing entry — callers (e.g.
-  # the Shiny dropdown) treat it as a reliable last-position default.
+  # the sport selector) treat it as a reliable last-position default.
   expect_equal(tail(out, 1), "all")
 })
 

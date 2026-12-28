@@ -458,7 +458,7 @@ test_that("load_decoupling force bypasses cache", {
 })
 
 test_that("load_decoupling read_only=TRUE skips cache write", {
-  # Shiny per-session-loaden anropar med read_only=TRUE för att
+  # load_traning_data() anropar med read_only=TRUE för att
   # undvika disk-writes vid varje session. Returvärdet ska vara
   # samma som vanligt anrop, men cache-filen ska inte skrivas
   # (eller röras) när den redan finns.

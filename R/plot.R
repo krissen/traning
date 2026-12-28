@@ -1917,7 +1917,4 @@ fetch.plot.distance_pace_era <- function(data, from = NULL, to = NULL,
       x = "Kilometer (log)", y = "Tempo (min/km)"
     ) +
     .theme_run_profile()
-  # `theme(aspect.ratio = ...)` is silently dropped by plotly::ggplotly,
-  # so the wide-screen layout cap is applied via a max-width container
-  # in app/tRanat/pages/page_runprofile.R instead.
 }

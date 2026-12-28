@@ -136,7 +136,7 @@ plot_runs_month <- function(data, from = NULL, to = NULL,
   # instead of rendering an empty chart. Short-circuit to the same
   # empty-state convention used elsewhere (e.g. .run_profile_empty(),
   # plot_multisport.R) rather than letting that error surface as a raw
-  # shiny-output-error.
+  # plotting error.
   if (nrow(plot_data) == 0) {
     return(
       ggplot2::ggplot() +

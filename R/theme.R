@@ -1,11 +1,8 @@
 # Unified visual theme for tRäning plots.
 #
 # Source of truth: traning_palette (below), used both for ggplot output
-# (CLI PNG renders + Shiny plots) and, via traning_css_root(), for the
-# Shiny app's CSS custom properties and Bootstrap theme (app/tRanat/
-# app.R). styles.css's :root block used to hardcode a second copy of
-# these hex values; it's now generated from traning_palette at app
-# startup so there is a single source of truth. Layout:
+# (CLI and Vayu PNG renders) and, via traning_css_root(), for the
+# dashboard's CSS custom properties (theme.css). Layout:
 #
 #   CSS var                             this file
 #   --primary:     #3e2723   →  traning_palette$primary
@@ -26,7 +23,7 @@
 
 #' Palette for tRäning plots
 #'
-#' Named list mirroring the Shiny app's CSS custom properties, plus
+#' Named list mirroring the dashboard's CSS custom properties, plus
 #' sub-palettes for domain-specific colour needs (HR zones, traffic-light
 #' semantics, sleep stages, seasonal backgrounds, run-profile contrast).
 #'
@@ -46,7 +43,7 @@ traning_palette <- list(
   accent_warm = "#c8a882",
   # CSS --border-warm: soft warm border tone
   border_warm = "#d4c8b8",
-  # CSS --bg-card: card background (used in Shiny mini-charts)
+  # CSS --bg-card: card background (used in mini charts)
   bg_card = "#faf8f5",
   # CSS --text-dark: deep brown body text
   text_dark = "#2c2013",
@@ -90,7 +87,7 @@ traning_palette <- list(
   ),
 
   # AVVIKELSE FRÅN TEMA: pastel backgrounds for readiness mini-charts in
-  # Shiny — saturated would compete with the foreground line. These are
+  # the dashboard — saturated would compete with the foreground line. These are
   # desaturated tints of the traffic-light semantics above.
   readiness_bg = c(
     high   = "#e8f0e8",
@@ -236,19 +233,13 @@ scale_colour_traning <- function(...) {
   )
 }
 
-#' Generate the Shiny app's `:root` CSS custom-property block
+#' The CSS `:root` block of the dashboard
 #'
-#' Renders the `:root { ... }` block previously hardcoded in
-#' `app/tRanat/www/styles.css`, sourcing every colour that also appears
-#' in `traning_palette` from that list instead of a second hex literal.
-#' A handful of `:root` entries (secondary background/text tones, the
-#' font stacks) have no equivalent in `traning_palette` — those aren't
-#' triplicated anywhere else, so they stay as literals here, co-located
-#' with the rest of the block for a single emission point.
-#'
-#' Called from `app/tRanat/app.R` and injected into the document
-#' `<head>` before `styles.css` is linked, so that `styles.css`'s
-#' `var(--x)` references resolve against these values.
+#' Renders `:root { ... }` with every colour that also appears in
+#' `traning_palette` taken from that list. The entries with no equivalent
+#' there (secondary tones, the font stacks) are literals here. The dashboard
+#' build writes the result to `theme.css`, which `app/dashboard/style.css`
+#' resolves its `var(--x)` against.
 #'
 #' @return A single string: the `:root { ... }` CSS block.
 #' @export

@@ -13,10 +13,10 @@ test_that("traning_palette has expected top-level keys", {
   expect_true(all(expected %in% names(traning_palette)))
 })
 
-test_that("traning_palette CSS-mirrored vars match styles.css", {
+test_that("traning_palette CSS-mirrored vars are pinned", {
   # traning_palette is the single source of truth for the app palette:
-  # traning_css_root() emits the CSS :root block from it and app.R's
-  # bs_theme() derives from it. These assertions pin the canonical hex
+  # traning_css_root() emits the CSS :root block from it (the dashboard's
+  # theme.css). These assertions pin the canonical hex
   # values so an accidental change is caught.
   expect_identical(traning_palette$primary, "#3e2723")
   expect_identical(traning_palette$secondary, "#6d4c41")
@@ -135,13 +135,13 @@ test_that(".theme_run_profile() and .theme_rotated_x() still work", {
   expect_s3_class(traning:::.theme_rotated_x(), "theme")
 })
 
-test_that("every CSS var used in styles.css is defined by traning_css_root()", {
+test_that("every CSS var used in style.css is defined by traning_css_root()", {
   # traning_css_root() is the single source of the app's :root custom
-  # properties. Any var(--x) referenced in styles.css must be defined
+  # properties. Any var(--x) referenced in style.css must be defined
   # there, or that rule would silently render with the CSS fallback/unset
   # on some page. This guards against a future dropped definition.
-  css_path <- file.path("..", "..", "app", "tRanat", "www", "styles.css")
-  skip_if_not(file.exists(css_path), "styles.css not found from test cwd")
+  css_path <- file.path("..", "..", "app", "dashboard", "style.css")
+  skip_if_not(file.exists(css_path), "style.css not found from test cwd")
 
   used <- unique(unlist(regmatches(
     readLines(css_path, warn = FALSE),

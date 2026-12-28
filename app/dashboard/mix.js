@@ -22,7 +22,7 @@ const TOTAL = 'Totalt';
 const REST = 'Vila';
 
 // The choices of the cards outlive a change of tab or period. The ticked sports
-// start over when the bucket changes, as in Shiny.
+// start over when the bucket changes.
 const chosen = {
   period: 'month', metric: 'trimp', sports: null, bucket: null,
 };

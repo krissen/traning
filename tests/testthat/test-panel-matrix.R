@@ -112,8 +112,6 @@
         return(if (!grepl("ingen|inget|inga|^f\u00f6r (f\u00e5|kort|liten)", title, ignore.case = TRUE)) "tom utan text")
       }
       built <- ggplot2::ggplot_build(p)
-      # The app converts these; plotly fails on some plots ggplot2 accepts.
-      if (requireNamespace("plotly", quietly = TRUE)) plotly::ggplotly(p)
       guides <- c("GeomHline", "GeomVline", "GeomAbline", "GeomRect")
       marks <- !vapply(p$layers, function(l) {
         class(l$geom)[1] %in% guides

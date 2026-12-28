@@ -1,4 +1,4 @@
-# The two cards of the Tävling tab, shared by tRanat and the dashboard.
+# The two cards of the dashboard's Tävling tab.
 
 # The weekly plan as the table shows it.
 .race_plan_table <- function(plan) {

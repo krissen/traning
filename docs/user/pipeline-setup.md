@@ -398,7 +398,22 @@ the Overview note.)
 
 The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`: `overview.json`, `health.json`, one `sport/<sport>.json`, `profile/<sport>.json` and `perf/<sport>.json` per sport choice, one `mix/<bucket>.json` per sport group, `theme.css` and `meta.json`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration. The first build computes decoupling for every sport from the recordings into `cache/decoupling_<sport>.RData` and takes much longer than the ones after it.
 
-The reverse proxy must forward `/app` and `/app/*` to the receiver, for tailnet clients only. `/app` has no API key.
+The address without a path redirects to `/app/`. `/app` has no API key.
+
+### Reverse proxy (Caddy)
+
+The site `traning.niemi.cc` is configured in the infrastructure repository. It pointed at the Shiny app, which is gone, and must point at the receiver: replace the upstream `127.0.0.1:8423` with `100.93.126.68:8421`, for the dashboard paths only. The receiver listens on the Tailscale address, not on loopback (`TRANING_RECEIVER_HOST` in `/etc/traning/env`).
+
+```
+traning.niemi.cc {
+    # keep the existing tailnet-only matcher and TLS settings
+    @dashboard path / /app /app/*
+    reverse_proxy @dashboard 100.93.126.68:8421
+    respond 404
+}
+```
+
+Only `/` and `/app` go through the site. The API under `/v1` and `/health` stays on the receiver's own port, so the site name never carries the API. The site must stay closed to everyone outside the tailnet, because `/app` and the data files under it have no API key. Change Caddy right after `deploy.sh code`, which stops the Shiny service and removes its unit: until then the site answers with 502.
 
 The Tävling tab is the one part that is computed on request: `/app/race` runs `report_race()` in the warm R bridge that the MCP server also uses, inside the receiver. The bridge loads the installed package, so a code deploy needs `deploy.sh code` (which installs it), not only a `git pull`. The first request after the receiver has started, or after the bridge has been recycled (once an hour), also pays for starting R.
 

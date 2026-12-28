@@ -1,6 +1,6 @@
 # Shared fixtures for load_session_data() / load_traning_data() tests.
 # testthat sources helper-*.R files before any test-*.R file and keeps
-# them available for the whole run, so both test-shiny-helpers.R and
+# them available for the whole run, so both test-load-session-data.R and
 # test-load-traning-data.R can rely on these without a file-ordering
 # dependency between them.
 

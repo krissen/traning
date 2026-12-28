@@ -705,7 +705,7 @@ def check_progress(page, expected):
             and same_values(shown[2], median, 1e-5)
             and close([p[1] for p in shown[0]], pace["p25"], 1e-5)
             # The longest session (the third mark) is of all sessions here, as
-            # in the bars of Löpprofil; Shiny takes it within the pace band.
+            # in the bars of Löpprofil; the R plot takes it within the pace band.
             and same_values(
                 [shown[3][i] for i in (0, 1, 3, 4)],
                 [[marks["year"][i], marks["y_anchor"][i]] for i in (0, 1, 3, 4)],
@@ -786,7 +786,7 @@ def check_profile(page, expected, weekly):
 
     shown, data = chart("longest_runs"), expected["longest"]
     if data is None:
-        # Shiny fails when no year has five sessions; then there is nothing to compare.
+        # The R plot fails when no year has five sessions; then there is nothing to compare.
         ok["longest"] = True
     else:
         steps = {
@@ -943,7 +943,7 @@ def run_empty(source, port):
         ):
             subprocess.run(cmd, cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
         with open(tmp / "serve.log", "w") as log, sync_playwright() as p:
-            proc, _ = start_app(env, port, log, app="dashboard")
+            proc, _ = start_app(env, port, log)
             try:
                 browser = p.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -984,7 +984,7 @@ def main():
         ref = json.loads((tmp / "ref.json").read_text())
 
         with open(tmp / "serve.log", "w") as log:
-            proc, _ = start_app(env, args.port, log, app="dashboard")
+            proc, _ = start_app(env, args.port, log)
             try:
                 failed = compare(f"http://127.0.0.1:{args.port}/app/", cases, ref)
             finally:

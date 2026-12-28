@@ -1,5 +1,10 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Shiny-appen är borttagen
+
+- **Dashboarden är den enda webbsidan.** Shiny-appen `tRanat`, tjänsten `traning-shiny`, kommandot `traning shiny`, importfliken och de paket som bara appen använde är borta. `deploy.sh code` stänger tjänsten på servern. Import görs från kommandoraden som förut.
+- **Adressen utan sökväg leder till `/app/`.** Caddy ska peka om till mottagarens port, se pipeline-guiden.
+
 ## 2026-12-28 — Notiserna säger inte mer än underlaget bär
 
 - **Tunt underlag ger ingen dagsform.** När bara en komponent finns, oftast träningsbalansen innan telefonen har synkat, säger morgonnotisen, Vayu, dashboarden och kvällssummeringen samma sak: "Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas." Ingen färg, ingen poäng och inga råd. Dagar med en enda komponent visas inte längre som bedömda i beredskapsgraferna.

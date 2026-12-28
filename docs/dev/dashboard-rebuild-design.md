@@ -193,11 +193,9 @@ The receiver mounts two static directories, `/app` for the page and `/app/data` 
 
 ### Access
 
-Today the app answers at `traning.niemi.cc` through Caddy. From the tailnet it returns the page; a request to the public address returned an empty 200 response (tested from the home network, so not proof of how it looks from outside). There is no login.
+`traning.niemi.cc` goes through Caddy, for tailnet clients only; there is no login. Since slice 8 the whole site is forwarded to the receiver, which redirects `/` to `/app/`; the exact change is in [pipeline-setup.md](../user/pipeline-setup.md). `/v1/*` keeps its API key.
 
-The new page holds the whole health history in a few files, so the same boundary matters more. The proposal is to keep it: Caddy forwards only `/app/*` to the receiver, for tailnet clients only. `/v1/*` keeps its API key and is not published under that name. The page gets no API key, because a key in the page is no secret. `POST` requests are accepted only with `Sec-Fetch-Site: same-origin`, so that another web page cannot trigger them. The Caddy change is made in the infrastructure repository.
-
-One difference from Shiny, which listens on loopback: the receiver listens on the Tailscale address, so any device on the tailnet can also reach `/app` directly on port 8421.
+The page holds the whole health history in a few files and has no API key, because a key in the page is no secret, so the tailnet boundary is what protects it. The receiver listens on the Tailscale address, so any device on the tailnet can also reach `/app` directly on port 8421.
 
 ## 4. Recommendation and slices
 
@@ -218,11 +216,13 @@ Every slice ends the same way:
 | 5. Utveckling, Löpprofil (built, before 3 and 4) | `profile/<sport>.json`, computed without ggplot | 13 panels, 14 sports; date period with the 6 buttons |
 | 6. Sport-mix (built) | `mix/<bucket>.json` | 3 panels, 10 presets, 5 buckets, all periods and measures |
 | 7. Tävling (built) | `/app/race` through the warm R bridge; no Shiny links left | Same input to R and to the endpoint |
-| 8. Shutdown | Remove `app/tRanat`, its service, the Shiny helpers and packages nothing else uses; update CLAUDE.md, `filter-consistency.md` and the pipeline guide | Nothing left refers to Shiny |
+| 8. Shutdown (built) | Remove `app/tRanat`, its service, the Shiny helpers and packages nothing else uses; update CLAUDE.md, `filter-consistency.md` and the pipeline guide | Nothing left refers to Shiny |
 
 ### Status
 
-Slices 1 to 7 are built. Measured on the laptop with slice 2: `--dashboard` takes about 4 s in R after an import (5 s wall clock), of which the 14 sport files take 2.3 s (mostly TRIMP, which ACWR and PMC each compute) and the rest is loading and the overview metrics. The data is 6.6 MB, 14 sport files of 0.2 to 1.1 MB (running 0.9 MB, 0.2 MB gzipped), more than the 3.6 MB estimated for one file. The Träning tab is drawn in 0.33 s including the fetch of its file, against 1.2 s (first session) and 0.7 s (cached) in Shiny; a preset change takes 0.1 s, "all" 0.5 to 0.7 s. Parity: every cell of both tabs matches for 14 windows and 14 sports. The build time on the server is not measured yet.
+Slices 1 to 8 are built. The Shiny figures and file names below are a record of the app that slice 8 removed; the comparisons with it can no longer be run.
+
+Measured on the laptop with slice 2: `--dashboard` takes about 4 s in R after an import (5 s wall clock), of which the 14 sport files take 2.3 s (mostly TRIMP, which ACWR and PMC each compute) and the rest is loading and the overview metrics. The data is 6.6 MB, 14 sport files of 0.2 to 1.1 MB (running 0.9 MB, 0.2 MB gzipped), more than the 3.6 MB estimated for one file. The Träning tab is drawn in 0.33 s including the fetch of its file, against 1.2 s (first session) and 0.7 s (cached) in Shiny; a preset change takes 0.1 s, "all" 0.5 to 0.7 s. Parity: every cell of both tabs matches for 14 windows and 14 sports. The build time on the server is not measured yet.
 
 Slice 5, measured on the laptop: `--dashboard` takes about 12 s in R for all built tabs (14 s wall clock), of which the sport files are about half and the profile files a third; the server limit is a minute and is not measured yet. If it is too slow there, the sports can be built in parallel. The data is 8.8 MB; a tab change fetches at most 278 kB gzip (`sport/all.json`), and `profile/running.json` is 101 kB. A first visit is 455 kB on the wire, of which ECharts is 369 kB. Utveckling is drawn in 0.19 s and Löpprofil in 0.16 s, against 1.3 to 1.7 s and 1.7 to 2.0 s in Shiny.
 

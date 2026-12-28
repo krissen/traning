@@ -37,6 +37,20 @@ enable_timers() {
   done
 }
 
+# Units that are no longer in the repo but may still be installed on the server.
+RETIRED_UNITS="traning-shiny.service"
+
+remove_retired_units() {
+  local unit
+  for unit in $RETIRED_UNITS; do
+    ssh "$REMOTE" "if test -e /etc/systemd/system/$unit; then
+            sudo systemctl disable --now $unit &&
+            sudo rm /etc/systemd/system/$unit &&
+            sudo systemctl daemon-reload
+        fi"
+  done
+}
+
 cmd_code() {
   _info "Pulling latest code on $REMOTE ..."
   ssh "$REMOTE" "cd $REMOTE_CODE && git pull --ff-only"
@@ -100,10 +114,11 @@ cmd_code() {
         $REMOTE_CODE/python/traning_cli/server/deploy/traning-r-postupgrade.hook \
         /etc/pacman.d/hooks/"
 
-  _info "Restarting traning-receiver, traning-shiny, traning-vayu ..."
+  _info "Restarting traning-receiver, traning-vayu ..."
   ssh "$REMOTE" "sudo systemctl restart traning-receiver.service && \
-        sudo systemctl restart traning-shiny.service && \
         sudo systemctl restart traning-vayu.service"
+
+  remove_retired_units
 
   # The path unit only fires on the next import; build from the new code now.
   _info "Building the dashboard data files ..."
@@ -162,17 +177,11 @@ cmd_status() {
         echo '--- traning-receiver ---'
         systemctl status traning-receiver.service --no-pager 2>&1 || true
         echo ''
-        echo '--- traning-shiny ---'
-        systemctl status traning-shiny.service --no-pager 2>&1 || true
-        echo ''
         echo '--- timers ---'
         systemctl list-timers 'traning-*' --no-pager 2>&1 || true
         echo ''
         echo '--- recent receiver logs ---'
         journalctl -u traning-receiver --since '1h ago' --no-pager -n 20 2>&1 || true
-        echo ''
-        echo '--- recent shiny logs ---'
-        journalctl -u traning-shiny --since '1h ago' --no-pager -n 10 2>&1 || true
         echo ''
         echo '--- recent garmin logs ---'
         journalctl -u traning-garmin --since '24h ago' --no-pager -n 10 2>&1 || true
@@ -201,7 +210,6 @@ cmd_all() {
   _info "Enabling services and timers ..."
   ssh "$REMOTE" "
         sudo systemctl enable --now traning-receiver.service
-        sudo systemctl enable --now traning-shiny.service
         sudo systemctl enable --now traning-vayu.service
     "
 

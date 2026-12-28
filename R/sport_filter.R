@@ -70,7 +70,7 @@
 #' Swedish display label for a sport bucket (exported)
 #'
 #' Public wrapper around \code{.sport_label_sv()}. Useful for UI code
-#' (Shiny, plot labelling) that needs a localised label without
+#' (the dashboard, plot labelling) that needs a localised label without
 #' reaching into non-exported internals.
 #'
 #' Behaviour summary:
@@ -114,7 +114,7 @@ sport_label <- function(sport) {
 #'     scoping").
 #' }
 #'
-#' Provided so UI code (Shiny pages, prompt builders) doesn't have to
+#' Provided so UI code (dashboard, prompt builders) doesn't have to
 #' reach into the non-exported \code{.SPORT_BUCKETS} list.
 #'
 #' @param bucket Character scalar — bucket name, sport name, Swedish
@@ -153,7 +153,7 @@ sport_bucket_members <- function(bucket) {
 #' Public wrapper around \code{.filter_sport()}. Same matching rules
 #' (direct sport names, Swedish aliases, curated buckets, special
 #' values \code{NULL}/\code{"all"}/\code{"any"}). Provided so callers
-#' outside the package — most notably the Shiny dashboard — don't have
+#' outside the package — such as scripts — don't have
 #' to reach into internal triple-colon helpers.
 #'
 #' @inheritParams .filter_sport
@@ -168,7 +168,7 @@ filter_sport <- function(summaries, sport = "running") {
 #' Returns the names users can pass to disable sport filtering or to
 #' aggregate across several sports (\code{"endurance"},
 #' \code{"ballsport"}, \code{"gym"}, \code{"wintersport"},
-#' \code{"all"}). The Shiny dropdown and any other UI surface should
+#' \code{"all"}). The dashboard and any other UI surface should
 #' build their bucket lists from this helper rather than hard-coding
 #' the names, so they don't drift away from \code{.SPORT_BUCKETS}.
 #'
@@ -217,7 +217,7 @@ sport_bucket_names <- function() {
   "styrketräning" = "strength",
   # Canonical values stay as the HAE slugs (they are persisted in the
   # RData cache); the aliases only make natural search words work from
-  # the CLI and the Shiny selector.
+  # the CLI and the sport selector.
   "paddling" = "paddelsporter",
   "paddel" = "paddelsporter",
   "kajak" = "paddelsporter",
@@ -381,7 +381,7 @@ sport_bucket_names <- function() {
   out
 }
 
-# Choices of the sport selector, shared by tRanat and the dashboard.
+# Choices of the sport selector, of the dashboard.
 .sport_choices <- function() {
   list(
     "Direkta sporter" = c(

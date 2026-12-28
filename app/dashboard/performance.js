@@ -8,7 +8,7 @@ import {
 } from './charts-common.js';
 import { inRange, panels } from './training.js';
 
-// The rows the Shiny tables show when no range is set.
+// The rows the tables show when no range is set.
 const OPEN_ROWS = 28;
 const OPEN_MONTHS = 12;
 
@@ -24,7 +24,7 @@ const dots = (data, colour, days) => ({
 });
 
 // Loess from 8 sessions over more than 60 days, the 28-day mean over more
-// than 35, as in the Shiny charts.
+// than 35.
 function trends(rows, field, rolling, days, palette) {
   const red = palette.status.red;
   return [

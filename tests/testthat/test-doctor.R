@@ -104,7 +104,6 @@ test_that("check_stale_builds mentions marker file when it exists", {
 test_that("check_services is OK when all services active and HTTP probes respond", {
   res <- check_services(
     services = c("svc-a", "svc-b"),
-    shiny_url = "http://shiny",
     receiver_url = "http://receiver/health",
     systemctl_check = function(unit) TRUE,
     http_check = function(url) TRUE
@@ -116,7 +115,6 @@ test_that("check_services is OK when all services active and HTTP probes respond
 test_that("check_services fails when a service is down", {
   res <- check_services(
     services = c("svc-a", "svc-b"),
-    shiny_url = "http://shiny",
     receiver_url = "http://receiver/health",
     systemctl_check = function(unit) unit != "svc-b",
     http_check = function(url) TRUE
@@ -125,26 +123,11 @@ test_that("check_services fails when a service is down", {
   expect_match(res$message, "svc-b")
 })
 
-test_that("check_services fails when Shiny does not respond", {
-  # Discriminate by URL so only the Shiny probe fails.
-  res <- check_services(
-    services = "svc-a",
-    shiny_url = "http://shiny:8423/",
-    receiver_url = "http://receiver:8421/health",
-    systemctl_check = function(unit) TRUE,
-    http_check = function(url) grepl("receiver", url)
-  )
-  expect_equal(res$status, "fail")
-  expect_match(res$message, "Shiny")
-  expect_no_match(res$message, "receiver did not respond")
-})
-
 test_that("check_services fails when receiver is active but not serving", {
   # systemctl reports the unit up, but the /health probe does not
   # answer — the active-but-wedged failure mode.
   res <- check_services(
     services = "traning-receiver",
-    shiny_url = "http://shiny",
     receiver_url = "http://receiver:8421/health",
     systemctl_check = function(unit) TRUE,
     http_check = function(url) !grepl("receiver", url)
@@ -540,7 +523,6 @@ test_that("doctor_run reports ok=FALSE when any check fails", {
     installed_pkgs = pkgs,
     r_version = "4.6",
     services = "svc-a",
-    shiny_url = "http://invalid",
     systemctl_check = function(unit) TRUE,
     http_check = function(url) TRUE,
     expected_configs = list(),

@@ -714,8 +714,7 @@
 #' \code{system.file()} already resolves into \code{<repo>/inst}), then a
 #' repo-relative fallback from the working directory for contexts where
 #' \code{system.file()} returns \code{""} (e.g. a stripped-down test
-#' runner). Mirrors the resolution pattern in \code{traning_cli_path()}
-#' (R/python_cli.R).
+#' runner).
 #' @return Character path to metric_taxonomy.json, or NA_character_ if
 #'   not found.
 #' @keywords internal
@@ -1304,7 +1303,7 @@ get_readiness <- function(health_daily, after = NULL, before = NULL) {
   "resting_heart_rate",
   "heart_rate_variability", "heart_rate_variability_rmssd",
   "sleep_totalSleep", "sleep_deep",
-  # Sleep stages (used by get_readiness, plot_health, Shiny)
+  # Sleep stages (used by get_readiness, plot_health, dashboard)
   "sleep_rem", "sleep_core", "sleep_awake",
   # Rare / high signal (tier 1)
   "vo2_max", "blood_oxygen_saturation", "cardio_recovery",

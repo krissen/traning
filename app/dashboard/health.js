@@ -7,7 +7,7 @@ import {
 } from './charts-common.js';
 import { inRange, panels } from './training.js';
 
-// The Shiny app shows the latest 14 days of readiness when no range is set.
+// The table shows the latest 14 days of readiness when no range is set.
 const OPEN_ROWS = 14;
 const STAGES = [['awake', 'Vaken'], ['core', 'Kärnsömn'], ['rem', 'REM'], ['deep', 'Djupsömn']];
 const STATUS = { Grön: 'green', Gul: 'yellow', Röd: 'red' };
@@ -302,7 +302,7 @@ function drawVo2(data, range, palette) {
   const days = spanDays(range);
   const watch = records(data.vo2, (d) => inRange(d, range));
   const garmin = records(data.garmin_vo2, (d) => inRange(d, range));
-  // Orange and sky blue, as in the Shiny chart: told apart by colour-blind eyes.
+  // Orange and sky blue: told apart by colour-blind eyes.
   const [orange, blue] = ['#E69F00', '#56B4E9'];
   const all = [...watch, ...garmin];
   const pairs = (rows) => rows.map((r) => [r.date, r.value]);

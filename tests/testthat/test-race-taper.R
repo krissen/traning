@@ -202,7 +202,7 @@ test_that("compute_race_readiness validates inputs", {
 
 
 test_that("render_taper_plan_prose dates are locale-invariant ISO", {
-  # The Shiny host's LC_TIME isn't always Swedish; %a/%b would emit
+  # The server's LC_TIME isn't always Swedish; %a/%b would emit
   # English on a C-locale server. Render must produce stable ISO
   # dates regardless of locale (or via an explicit Swedish mapping).
   s <- .fixture_summaries_for_taper(weeks_back = 8L, weekly_km = 40)

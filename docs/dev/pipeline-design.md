@@ -513,8 +513,8 @@ are never committed — transferred via SCP only.
 
 - `traning-receiver` binds to kailash's Tailscale IP (`100.93.126.68:8421`).
 - `traning-vayu` binds to kailash's Tailscale IP (`100.93.126.68:8422`).
-- `traning-shiny` binds to loopback (`127.0.0.1:8423`) and is published only
-  through host-level reverse proxy.
+- The dashboard is served by `traning-receiver` at `/app/` and published
+  through a host-level reverse proxy, for tailnet clients only.
 - Public subdomain routing for `traning.niemi.cc` lives in the host/infra repo,
   not in this application repo.
 

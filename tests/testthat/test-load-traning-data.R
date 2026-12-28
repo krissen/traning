@@ -1,6 +1,6 @@
 # Tests for load_traning_data() — the S7 bundle constructor that
-# load_session_data() (tRanat Shiny loader) delegates to. See
-# R/shiny_helpers.R and R/traning_data.R.
+# load_session_data() delegates to. See
+# R/load_data.R and R/traning_data.R.
 
 test_that("load_traning_data returns a valid traning_data bundle", {
   td <- tempfile("traning_data_")
@@ -86,7 +86,7 @@ test_that("load_session_data delegates to load_traning_data(slots = 'health_dail
 
   expect_true(S7::S7_inherits(via_session, traning_data))
   expect_equal(via_session@summaries, bundle@summaries)
-  # load_session_data() defers myruns/decoupling (see R/shiny_helpers.R
+  # load_session_data() defers myruns/decoupling (see R/load_data.R
   # docs) — both are empty/NULL on the deferred bundle, matching the
   # explicit slots = "health_daily" call it delegates to.
   expect_equal(via_session@myruns, bundle@myruns)

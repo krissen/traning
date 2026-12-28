@@ -172,9 +172,8 @@
 #' @param before End date for output filtering (inclusive). NULL = no filter.
 #' @param pmc Optional precomputed PMC tibble from \code{compute_pmc()}.
 #'   When supplied, skips the internal compute_pmc call — useful when
-#'   the caller already has PMC available (e.g. Shiny modules that
-#'   share one reactive between the overview KPIs and the readiness
-#'   panel). Must contain at least \code{date}, \code{daily_trimp},
+#'   the caller already has PMC available (e.g. load_overview_metrics()).
+#'   Must contain at least \code{date}, \code{daily_trimp},
 #'   \code{atl}, \code{ctl}, \code{tsb}; \code{hr_max}/\code{hr_rest}
 #'   are ignored when this is non-NULL.
 #' @return Tibble with one row per day containing readiness score, component
@@ -190,7 +189,7 @@ compute_readiness <- function(health_daily, summaries,
 
   # 2. Training side: PMC with full date spine. Reuse caller's PMC when
   # provided so the same summaries aren't TRIMP-scanned twice for one
-  # render (the Shiny overview lifts pmc_data once and passes it in).
+  # render (load_overview_metrics() passes it in).
   # health_daily threads through so background-activity TRIMP from
   # daily steps/distance is reflected in CTL/ATL/TSB used for scoring.
   if (is.null(pmc)) {

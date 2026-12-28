@@ -39,7 +39,7 @@ tillförlitliga.
   lördagar. Stoppregel: under ungefär 30 registrerade kvällar redovisas
   bara beskrivande siffror och ingen effektskattning, och ingenting som
   låter generellt får vila på den enkla alkoholfria baslinjen.
-- **Shiny-panel i tRanat.** Inte byggd. Notisen är den yta som betyder
+- **Alkoholpanel i dashboarden.** Inte byggd. Notisen är den yta som betyder
   något för den här funktionen, och en panel är meningsfull först när det
   finns mer än några veckors historik att visa.
 - **Avvikande glasenhet i notistexten.** Produktbeslut. Ändras

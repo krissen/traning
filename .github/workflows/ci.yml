@@ -115,8 +115,8 @@ jobs:
         run: uv run pytest -q python/tests
 
   # R tests (testthat) intentionally have NO GitHub Actions job.
-  # Decision (2026-09-09): DESCRIPTION lists ~29 CRAN dependencies
-  # (ggplot2, dplyr, shiny, plotly, DT, ...) — installing/caching that
+  # Decision (2026-09-09): DESCRIPTION lists many CRAN dependencies
+  # (ggplot2, dplyr, trackeR, ...) — installing/caching that
   # here is the same class of cost the portfolio already moved
   # bifrost's R job to GitLab to avoid (see design.md). testthat runs
   # locally instead, as a pre-push hook (.pre-commit-config.yaml,

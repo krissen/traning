@@ -88,5 +88,5 @@ reviewer attention.
 - ggplot2 changes `guide_axis()` semantics (we pin `>= 3.5.0`).
 - Add new plot with a non-standard x-axis (sub-daily resolution, etc.) —
   consider extending `.adaptive_date_spec()` rather than bypassing it.
-- Wider Shiny layouts where 12 monthly labels would actually fit; the
+- Wider layouts where 12 monthly labels would actually fit; the
   current thresholds err on the side of fewer labels.
