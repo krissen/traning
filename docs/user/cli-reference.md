@@ -48,7 +48,6 @@ Rscript inst/cli.R --year-running --plot --after=2022
 | `traning backfill <zip>` | — | Backfill canonical metrics from export archive (Withings, etc.) |
 | `traning update` | — | Fetch + import in one step |
 | `traning dedup` | `--dedup` | List Apple Watch sessions that duplicate a Garmin recording. Reports only; add `--apply` to remove them |
-| `traning shiny` | — | Launch the tRanat Shiny app |
 | — | `--dashboard` | Build the data files of the dashboard at `/app/` (see pipeline-setup.md) |
 
 ### Device log

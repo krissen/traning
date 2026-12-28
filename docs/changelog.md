@@ -1,5 +1,10 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Shiny-appen är stängd
+
+- **Dashboarden är den enda webbsidan.** tRanat, kommandot `traning shiny`, importfliken och tjänsten `traning-shiny` är borttagna. `deploy.sh code` stänger tjänsten på servern.
+- **Adressen utan sökväg leder till dashboarden.** Caddy ska peka om till mottagarens port, se pipeline-guiden.
+
 ## 2026-12-28 — Dashboarden putsad
 
 - **Sport-mix och Träning visar samma kroniska belastning.** Gång och Totalt räknar nu vardagsrörelsen på båda flikarna; förut skilde upp till 43 poäng. Vayus `get_sport_ctl_overlay` följer med.

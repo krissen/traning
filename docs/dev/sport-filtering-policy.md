@@ -97,7 +97,7 @@ effort. Users with HR-tracked all-day data can extend
 
 ## Caller responsibility
 
-Functions exposing a `sport` parameter (Shiny pages, CLI flags, Vayu
+Functions exposing a `sport` parameter (dashboard tabs, CLI flags, Vayu
 MCP tools) should pick the default that matches the context:
 
 - Running-prestation pages and reports → pass `sport = "running"`
@@ -109,24 +109,17 @@ MCP tools) should pick the default that matches the context:
   running km, it should explicitly call `compute_acwr(sport="running",
   mode="km")`.
 
-`mod_overview.R` is the current canonical example: PMC card and ACWR
-card both use whole-system load; "Vecka km" card uses an explicit
+The Översikt tab (`R/dashboard.R`) is the current canonical example: PMC card
+and ACWR card both use whole-system load; the "Vecka km" card uses an explicit
 running-km computation.
 
-### Shiny selector model
+### The dashboard's sport selector
 
-The Shiny dashboard has a single global sport selector (defaults to
-"Löpning"). Per-page panels pass that value as `sport=` to their
-underlying compute / plot / report calls. This means the new
-whole-system API defaults (PMC, recovery HR) surface in **CLI without
-`--sport`** and **MCP without `sport=`**, but not in Shiny by default —
-Shiny users get a whole-system PMC by switching the selector to
-"Alla sporter".
+The dashboard has one sport selector (default "Löpning"). A tab passes that
+value on as `sport=`. The whole-system API defaults (PMC, recovery HR) therefore
+surface in **CLI without `--sport`** and **MCP without `sport=`**, but in the
+dashboard only after choosing "Alla sporter".
 
-`mod_overview.R` is the deliberate exception: its KPI cards bypass the
-selector so the daily snapshot reflects the same all-sport scope as
-the morning readiness push. Per-page panels follow the selector
-because that's where the user has explicit scope control. Don't bypass
-the selector in per-page panels without a strong reason — silently
-ignoring the user's selection is a worse UX failure than the wrong
-default.
+The Översikt cards are the deliberate exception: they bypass the selector so
+the daily snapshot has the same all-sport scope as the morning readiness push.
+Do not bypass the selector elsewhere without a strong reason.
