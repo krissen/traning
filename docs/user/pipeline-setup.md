@@ -408,12 +408,16 @@ The site `traning.niemi.cc` is configured in the infrastructure repository. It p
 traning.niemi.cc {
     # keep the existing tailnet-only matcher and TLS settings
     @dashboard path / /app /app/*
-    reverse_proxy @dashboard 100.93.126.68:8421
-    respond 404
+    handle @dashboard {
+        reverse_proxy 100.93.126.68:8421
+    }
+    handle {
+        respond 404
+    }
 }
 ```
 
-Only `/` and `/app` go through the site. The API under `/v1` and `/health` stays on the receiver's own port, so the site name never carries the API. The site must stay closed to everyone outside the tailnet, because `/app` and the data files under it have no API key. Change Caddy right after `deploy.sh code`, which stops the Shiny service and removes its unit: until then the site answers with 502.
+Only `/` and `/app` go through the site. The API under `/v1` and `/health` stays on the receiver's own port, so the site name never carries the API. The site must stay closed to everyone outside the tailnet, because `/app` and the data files under it have no API key. The two `handle` blocks are needed: Caddy runs a bare `respond` before `reverse_proxy`, whatever their order in the file, and the whole site then answers 404.
 
 The Tävling tab is the one part that is computed on request: `/app/race` runs `report_race()` in the warm R bridge that the MCP server also uses, inside the receiver. The bridge loads the installed package, so a code deploy needs `deploy.sh code` (which installs it), not only a `git pull`. The first request after the receiver has started, or after the bridge has been recycled (once an hour), also pays for starting R.
 
