@@ -26,8 +26,10 @@ from playwright.sync_api import sync_playwright
 
 PRESETS = ["all", "7d", "4w", "6w", "3m", "6m", "ytd", "12m", "2y", "5y"]
 # The last two are empty: before the first session, and from after to.
+# 2026-06-01..2026-06-30 ends on a day with a run, which must be in it.
 CUSTOM = [
     ("2015-03-09", "2015-05-03"),
+    ("2026-06-01", "2026-06-30"),
     ("2026-12-24", "2026-12-24"),
     ("2001-01-01", "2001-02-01"),
     ("2026-05-01", "2026-04-01"),

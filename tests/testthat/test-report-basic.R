@@ -194,7 +194,7 @@ test_that("report_runs_year_month returns tibble with expected columns", {
   # Use an explicit range so the test is date-independent
   result <- report_runs_year_month(summaries,
     from = as.Date("2023-03-01"),
-    to   = as.Date("2023-04-01")
+    to   = as.Date("2023-03-31")
   )
   expect_s3_class(result, "tbl_df")
   expect_true(all(c("År", "Mån", "Dag", "Km", "Pace", "HR") %in% names(result)))
@@ -203,7 +203,7 @@ test_that("report_runs_year_month returns tibble with expected columns", {
 test_that("report_runs_year_month is sorted newest day first", {
   result <- report_runs_year_month(summaries,
     from = as.Date("2023-06-01"),
-    to   = as.Date("2023-07-01")
+    to   = as.Date("2023-06-30")
   )
   if (nrow(result) > 1) {
     expect_true(all(diff(result[["Dag"]]) <= 0))

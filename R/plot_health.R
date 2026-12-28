@@ -25,8 +25,7 @@ fetch.plot.resting_hr <- function(data, from = NULL, to = NULL, show_devices = T
   rhr <- health_daily |>
     dplyr::filter(metric == "resting_heart_rate")
 
-  if (!is.null(from)) rhr <- rhr |> dplyr::filter(date >= as.Date(from))
-  if (!is.null(to)) rhr <- rhr |> dplyr::filter(date <= as.Date(to))
+  rhr <- filter_by_daterange(rhr, list(from = from, to = to), date_col = "date")
 
   if (nrow(rhr) == 0) {
     return(.empty_plot("Ingen vilopulsdata i intervallet"))
@@ -116,8 +115,7 @@ fetch.plot.hrv <- function(data, from = NULL, to = NULL, show_devices = TRUE) {
   td <- .as_traning_data(data)
   health_daily <- td@health_daily
   hrv <- .hrv_assessment(health_daily)
-  if (!is.null(from)) hrv <- hrv |> dplyr::filter(date >= as.Date(from))
-  if (!is.null(to)) hrv <- hrv |> dplyr::filter(date <= as.Date(to))
+  hrv <- filter_by_daterange(hrv, list(from = from, to = to), date_col = "date")
 
   if (nrow(hrv) == 0) {
     return(.empty_plot("Ingen HRV-data i intervallet"))
@@ -190,8 +188,7 @@ fetch.plot.sleep <- function(data, from = NULL, to = NULL, show_devices = TRUE) 
   sleep <- health_daily |>
     dplyr::filter(metric %in% c(sleep_metrics, "sleep_totalSleep"))
 
-  if (!is.null(from)) sleep <- sleep |> dplyr::filter(date >= as.Date(from))
-  if (!is.null(to)) sleep <- sleep |> dplyr::filter(date <= as.Date(to))
+  sleep <- filter_by_daterange(sleep, list(from = from, to = to), date_col = "date")
 
   if (nrow(sleep) == 0) {
     return(.empty_plot("Ingen sömndata i intervallet"))
@@ -326,8 +323,7 @@ fetch.plot.vo2max <- function(data, from = NULL, to = NULL, show_devices = TRUE)
   vo2 <- health_daily |>
     dplyr::filter(metric == "vo2_max")
 
-  if (!is.null(from)) vo2 <- vo2 |> dplyr::filter(date >= as.Date(from))
-  if (!is.null(to)) vo2 <- vo2 |> dplyr::filter(date <= as.Date(to))
+  vo2 <- filter_by_daterange(vo2, list(from = from, to = to), date_col = "date")
 
   # Extract Garmin VO2max from summaries if available
   garmin_vo2 <- NULL

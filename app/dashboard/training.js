@@ -141,7 +141,7 @@ const median = (values) => {
 // Median pace of each week minus that of the previous week with sessions.
 // Sessions exclude the end of the range (docs/dev/filter-consistency.md).
 function weeklyDelta({ date, pace }, { from, to }) {
-  const shown = [...date.keys()].filter((i) => (!from || date[i] >= from) && (!to || date[i] < to));
+  const shown = daily(date, { from, to });
   if (shown.length < 4) return { points: [], empty: 'För få pass för Δ-vecka.' };
   const weeks = new Map();
   for (const i of shown) {

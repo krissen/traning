@@ -41,7 +41,7 @@ windows <- lapply(cases, function(case) {
   # The weekly volume of mod_overview.R; no report_*() gives weekly sums.
   running <- summaries[which(stringr::str_detect(summaries$sport, "running")), ]
   running <- .filter_running_range(running, w$from, w$to)
-  week <- lubridate::floor_date(as.Date(running$sessionStart), "week",
+  week <- lubridate::floor_date(.calendar_day(running$sessionStart), "week",
     week_start = 1
   )
   km <- tapply(
@@ -162,7 +162,7 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
   km <- as.numeric(s$distance) / 1000
   month_start <- as.Date(format(today, "%Y-%m-01"))
   recent <- report_runs_year_month(td,
-    from = month_start, to = seq(month_start, by = "month", length.out = 2)[2],
+    from = month_start, to = seq(month_start, by = "month", length.out = 2)[2] - 1,
     sport = sport, recent = TRUE
   )
   since <- format(s$sessionStart, "%G") >= "2005"
@@ -179,7 +179,7 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
     periods = lapply(periods, function(p) {
       from <- p[1]
       to <- p[2]
-      shown <- which(s$sessionStart >= from & s$sessionStart < to)
+      shown <- which(.in_period(s$sessionStart, from, to))
       days <- as.numeric(to - from)
       bars <- if (length(shown) == 0) {
         NULL
@@ -349,7 +349,7 @@ performance <- lapply(stats::setNames(nm = sports), function(sport) {
     open <- is.null(w$from) && is.null(w$to)
     days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
     inside <- function(x) {
-      (is.null(w$from) | x >= (w$from %||% x)) & (is.null(w$to) | x < (w$to %||% x))
+      .in_period(x, w$from, w$to)
     }
     panel <- function(name, value, rolling) {
       all <- whole[[name]]

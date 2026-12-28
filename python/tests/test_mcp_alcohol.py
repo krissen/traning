@@ -63,13 +63,7 @@ def test_dates_are_passed_as_from_and_to(calls):
 
 
 def test_absolute_before_is_not_shifted_forward(calls):
-    """Regression guard for the inclusive upper bound.
-
-    _build_args() adds a day to `before` because most R report functions
-    use an exclusive upper bound. report_alcohol closes it instead
-    (filter_by_daterange(..., closed_upper = TRUE)), so a shift here
-    would silently pull in the following night.
-    """
+    """A shifted end would silently pull in the following night."""
     tools.get_alcohol(before="2026-01-31")
     assert calls[0][1]["to"] == "2026-01-31"
 

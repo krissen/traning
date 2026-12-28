@@ -16,57 +16,23 @@ dr_to   <- shiny::reactive(dates()$to)
 …och skickar in dem i plot-/report-funktioner (`from = dr_from(),
 to = dr_to()`). NULL/NULL ("Allt") motsvarar ingen filtrering.
 
-### Övre gräns beror på kolumn-typ
+### Båda ändarna ingår
 
-`from` är alltid **inklusiv**. Tolkningen av `to` beror på vilken
-kolumn-typ filtret opererar på:
+`from` och `to` är kalenderdagar och båda ingår i perioden, på alla ytor: rapporter, grafer, dashboarden, kommandoraden och Vayu. En period "till i dag" innehåller dagens pass (beslutat 2026-12-28).
 
-| Kolumn-typ | Övre gräns | Använder |
-|------------|------------|----------|
-| `Date` (dagligt/månadsvis aggregat) | `<= to` (inklusiv) | readiness, daily RHR/HRV/sleep/VO2max, ACWR, PMC, MS, HR-zoner-månadsvis, PI-zoner |
-| `POSIXct` (sessionStart, momentana händelser) | `< to` (halvöppet) | EF, HRE, decoupling, run-mix, recovery-HR, zone-per-pass, cv-data |
-
-**Date-kolumn (`<= to`):** en datum-rad representerar en avslutad
-kalenderdag. Readiness, daily RHR osv. är finaliserade per-dag-
-snapshots — när en KPI-box visar dagens snapshot via
-`slice_max(date)` ska grafen direkt under matcha rightmost-punkten.
-Halvöppet `[from, to)` med `to = Sys.Date()` skulle gömma dagens
-rad och skapa visuellt missmatch mot KPI:n (incident 2026-05-17).
-
-**POSIXct-kolumn (`< to`):** en datetime-tidsstämpel representerar
-en momentan händelse som kan inträffa när som helst på dygnet.
-Halvöppet `[from, to)` med `to = Sys.Date()` exkluderar dagens
-pågående pass — korrekt, för en löprunda som "händer i dag" är
-ofta inte färdig än när rapporten körs.
+För sessionStart (POSIXct) gäller dagen i sessionens egen tidszon, inte UTC.
 
 ### Implementation
 
-Alla tre tidigare parallella helpers (`.filter_input` i `R/report.R`,
-`.tail_or_daterange` i `R/report.R`, `.filter_date_range` i `R/plot.R`)
-är konsoliderade till en enda källa i `R/daterange.R`:
+All tillämpning av ett slutdatum går genom `.in_period()` i `R/daterange.R`:
 
-- **`filter_by_daterange(summaries, date_range, date_col = "sessionStart", closed_upper = FALSE)`**
-  (`R/daterange.R`, exporterad) — grundfunktionen. `date_range` är en
-  `list(from =, to =)`, t.ex. från `build_date_range()`.
-  `closed_upper = TRUE` för Date-callers (ACWR, MS, PMC, readiness,
-  HR-zoner, PI-zoner). Default `FALSE` för sessionStart-callers (EF,
-  HRE, RHR, decoupling, run-mix, basic report_*-funktioner).
-- **`.filter_or_tail(data, n, from, to, date_col, closed_upper = FALSE)`**
-  (`R/daterange.R`, intern) — samma princip men med fallback till
-  `utils::tail(data, n)` när varken `from` eller `to` är satt, plus
-  `dplyr::arrange(desc(date_col))` så resultatet alltid är nyast-först.
-  Används av report_*-funktionerna för avancerade mätvärden
-  (EF/HRE/ACWR/MS/PMC/recovery-HR/zoner/decoupling).
+- **`filter_by_daterange(data, list(from =, to =), date_col = "sessionStart")`** (exporterad) för datum- och tidskolumner.
+- **`.filter_or_tail(data, n, from, to, date_col)`** (intern), samma urval med fallback till de sista `n` raderna, nyast först.
+- I dashboardens JS är motsvarigheten `inRange()` i `app/dashboard/training.js`.
 
-Mini-graferna i Översikten har dedikerade helpers:
-`.filter_readiness_range` (date, inklusiv) och `.filter_running_range`
-(sessionStart, halvöppet) i `R/shiny_helpers.R`.
+`build_date_range()` och MCP-bryggan tolkar ett slutår eller en slutmånad (`--before 2025`, `before="2026-03"`) som periodens sista dag, och `--span` räknar in startdagen (`--after 2023-01 --span 3m` slutar 2023-03-31). Ingen anropare lägger till eller drar ifrån en dag.
 
-Konsekvens för presets: "7 dagar" (`from = today - 7, to = today`)
-ger **7 datetime-pass-rader (exkluderar dagens)** för session-filter,
-men **8 datum-rader (inkluderar today)** för daily-aggregat-filter.
-Asymmetrin är medveten — daily-aggregatets "8:e rad" är dagens
-finaliserade snapshot, samma värde som KPI-kortet visar.
+Testet `tests/testthat/test-period-end.R` kör varje yta med ett pass på periodens sista dag.
 
 ## Tillåtna avvikelser
 

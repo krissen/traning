@@ -15,7 +15,7 @@ const OPEN_MONTHS = 12;
 // As report_*(): the day `to` is not part of a session window.
 const sessions = (columns, { from, to }) => records(
   columns,
-  (d) => (!from || d >= from) && (!to || d < to),
+  (d) => inRange(d, { from, to }),
 );
 
 const dots = (data, colour, days) => ({

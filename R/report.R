@@ -56,7 +56,7 @@ report_insight <- function(summaries, sport = "running") {
 #' @param data A \code{traning_data} bundle or, via the legacy shim, a
 #'   bare summaries data.frame.
 #' @param do_datesum_from Start date (Date object)
-#' @param do_datesum_to End date (Date object)
+#' @param do_datesum_to Last day of the range, included (Date object)
 #' @param sport Sport bucket. See \code{\link{.filter_sport}}.
 #' @return Tibble with summary statistics
 #' @export
@@ -66,7 +66,7 @@ report_datesum <- function(data, do_datesum_from, do_datesum_to,
   summaries <- td@summaries
   summaries <- .filter_sport(summaries, sport)
   filtered_summaries <- summaries %>%
-    dplyr::filter(sessionStart >= do_datesum_from & sessionStart < do_datesum_to)
+    filter_by_daterange(list(from = do_datesum_from, to = do_datesum_to))
 
   filtered_summaries %>%
     dplyr::summarise(
@@ -87,7 +87,7 @@ report_datesum <- function(data, do_datesum_from, do_datesum_to,
 #'   bare summaries data.frame.
 #' @param n Number of top months to return (default 10).
 #' @param from Date or NULL. Include only activities from this date (inclusive).
-#' @param to Date or NULL. Include only activities before this date (exclusive).
+#' @param to Date or NULL. Include activities up to and including this date.
 #' @param sport Sport bucket. See \code{\link{.filter_sport}}.
 #' @return Tibble with top months
 #' @export
@@ -126,7 +126,7 @@ report_monthtop <- function(data, n = 10, from = NULL, to = NULL,
 #'   bare summaries data.frame.
 #' @param n Max rows to return, or NULL for all.
 #' @param from Date or NULL. Include only activities from this date (inclusive).
-#' @param to Date or NULL. Include only activities before this date (exclusive).
+#' @param to Date or NULL. Include activities up to and including this date.
 #' @param sport Sport bucket. See \code{\link{.filter_sport}}.
 #' @param recent If TRUE, skip the current-month default and report pace
 #'   as an mm:ss \code{Tempo} column instead of the numeric \code{Pace}.
@@ -183,7 +183,7 @@ report_runs_year_month <- function(data, n = NULL,
 #'   bare summaries data.frame.
 #' @param n Max rows to return, or NULL for all.
 #' @param from Date or NULL. Include only activities from this date (inclusive).
-#' @param to Date or NULL. Include only activities before this date (exclusive).
+#' @param to Date or NULL. Include activities up to and including this date.
 #' @param sport Sport bucket. See \code{\link{.filter_sport}}.
 #' @return Tibble with per-year statistics for last month
 #' @export
@@ -224,7 +224,7 @@ report_monthlast <- function(data, n = NULL, from = NULL, to = NULL,
 #'   bare summaries data.frame.
 #' @param n Max rows to return, or NULL for all.
 #' @param from Date or NULL. Include only activities from this date (inclusive).
-#' @param to Date or NULL. Include only activities before this date (exclusive).
+#' @param to Date or NULL. Include activities up to and including this date.
 #' @param sport Sport bucket. See \code{\link{.filter_sport}}.
 #' @return Tibble with per-year statistics
 #' @export
@@ -266,7 +266,7 @@ report_yearstop <- function(data, n = NULL, from = NULL, to = NULL,
 #'   bare summaries data.frame.
 #' @param n Max rows to return, or NULL for all.
 #' @param from Date or NULL. Include only activities from this date (inclusive).
-#' @param to Date or NULL. Include only activities before this date (exclusive).
+#' @param to Date or NULL. Include activities up to and including this date.
 #' @param sport Sport bucket. See \code{\link{.filter_sport}}.
 #' @return Tibble with per-year statistics up to current day-of-year
 #' @export
@@ -305,7 +305,7 @@ report_yearstatus <- function(data, n = NULL, from = NULL, to = NULL,
 #'   bare summaries data.frame.
 #' @param n Max rows to return, or NULL for all.
 #' @param from Date or NULL. Include only activities from this date (inclusive).
-#' @param to Date or NULL. Include only activities before this date (exclusive).
+#' @param to Date or NULL. Include activities up to and including this date.
 #' @param sport Sport bucket. See \code{\link{.filter_sport}}.
 #' @return Tibble with per-year statistics for current month
 #' @export
@@ -355,21 +355,14 @@ report_monthstatus <- function(data, n = NULL, from = NULL, to = NULL,
 # When from/to are given, the output is filtered by date range via
 # .filter_or_tail() (R/daterange.R). Otherwise the last n rows are
 # returned.
-#
-# closed_upper = TRUE  → use <= to (inclusive). Use for Date columns
-#   (daily/monthly aggregates: ACWR, MS, PMC, readiness, HR-zones,
-#   PI-zones, run-mix). Matches the KPI/graf-konventionen i
-#   docs/dev/filter-consistency.md.
-# closed_upper = FALSE → use <  to (half-open, default). Use for
-#   POSIXct/sessionStart columns (session-level: EF, HRE, RHR-session,
-#   decoupling).
+# Both ends of the range are included.
 
 #' Efficiency Factor report — recent runs with EF values
 #' @param data A \code{traning_data} bundle or, via the legacy shim, a
 #'   bare summaries data.frame.
 #' @param n Number of rows to show (default 28). Ignored when from/to given.
 #' @param from Date or NULL. Start of display window (inclusive).
-#' @param to Date or NULL. End of display window (exclusive).
+#' @param to Date or NULL. End of display window (inclusive).
 #' @param sport Sport bucket (default \code{"running"}). Forwarded to the
 #'   underlying \code{compute_*} call. See \code{\link{.filter_sport}}.
 #' @return Tibble
@@ -440,7 +433,7 @@ report_acwr <- function(data, n = 28, from = NULL, to = NULL,
         ACWR          = round(acwr, 2)
       ) %>%
       dplyr::select(Datum, `TRIMP/dag`, `TRIMP/vecka`, ACWR) %>%
-      .filter_or_tail(n, from, to, "Datum", closed_upper = TRUE)
+      .filter_or_tail(n, from, to, "Datum")
   } else {
     acwr %>%
       dplyr::mutate(
@@ -450,7 +443,7 @@ report_acwr <- function(data, n = 28, from = NULL, to = NULL,
         ACWR       = round(acwr, 2)
       ) %>%
       dplyr::select(Datum, `Km/dag`, `Km/vecka`, ACWR) %>%
-      .filter_or_tail(n, from, to, "Datum", closed_upper = TRUE)
+      .filter_or_tail(n, from, to, "Datum")
   }
 }
 
@@ -471,7 +464,7 @@ report_monotony <- function(data, n = 28, from = NULL, to = NULL,
       Belastning = round(strain, 1)
     ) %>%
     dplyr::select(Datum, `Km/dag`, `Km/vecka`, Monotoni, Belastning) %>%
-    .filter_or_tail(n, from, to, "Datum", closed_upper = TRUE)
+    .filter_or_tail(n, from, to, "Datum")
 }
 
 #' Performance Management Chart report — recent daily values
@@ -505,7 +498,7 @@ report_pmc <- function(data, n = 28, from = NULL, to = NULL,
       TSB = round(tsb, 1)
     ) %>%
     dplyr::select(Datum, TRIMP, CTL, ATL, TSB) %>%
-    .filter_or_tail(n, from, to, "Datum", closed_upper = TRUE)
+    .filter_or_tail(n, from, to, "Datum")
 }
 
 #' Recovery Heart Rate report — recent runs with recovery HR
@@ -593,7 +586,7 @@ report_hr_zones <- function(data, n = 12, from = NULL, to = NULL,
     ) %>%
     dplyr::mutate(`Tot min` = round(total_min, 0)) %>%
     dplyr::select(Datum, `Z1 %`, `Z2 %`, `Z3 %`, PI, Turer, `Tot min`) %>%
-    .filter_or_tail(n, from, to, "Datum", closed_upper = TRUE)
+    .filter_or_tail(n, from, to, "Datum")
 }
 
 #' Aerobic Decoupling report — recent qualifying sessions
@@ -651,7 +644,7 @@ report_decoupling <- function(data, n = 28, from = NULL, to = NULL,
 #'   composite score cannot be computed without it.
 #' @param n Number of most recent days to show (default 14).
 #' @param from Start date (inclusive). Overrides n.
-#' @param to End date (exclusive). Overrides n.
+#' @param to End date (inclusive). Overrides n.
 #' @param hr_max Optional HRmax override.
 #' @param hr_rest Optional HRrest override.
 #' @return Tibble with Swedish column names.
@@ -698,7 +691,7 @@ report_readiness <- function(data, n = 14,
   cols <- c(cols, "Kvalitet")
   out |>
     dplyr::select(dplyr::all_of(cols)) |>
-    .filter_or_tail(n, from, to, "Datum", closed_upper = TRUE)
+    .filter_or_tail(n, from, to, "Datum")
 }
 
 #' Generic health metric time series
@@ -712,7 +705,7 @@ report_readiness <- function(data, n = 14,
 #'   "hrv" for the HRV series in use on each day, with the measure named.
 #' @param n Number of rows (default 30). Ignored when from/to given.
 #' @param from Date or NULL. Start of display window (inclusive).
-#' @param to Date or NULL. End of display window (exclusive).
+#' @param to Date or NULL. End of display window (inclusive).
 #' @return Tibble with Datum, Värde columns (and Mått for "hrv"), newest first.
 #' @export
 report_metric <- function(data, metric, n = 30,
@@ -726,8 +719,7 @@ report_metric <- function(data, metric, n = 30,
         Datum = hrv$date, "V\u00e4rde" = round(hrv$value, 1),
         "M\u00e5tt" = hrv$measure
       ),
-      n, from, to, "Datum",
-      closed_upper = TRUE
+      n, from, to, "Datum"
     ))
   }
   df <- health_daily |>
@@ -744,7 +736,7 @@ report_metric <- function(data, metric, n = 30,
     ))
   }
 
-  .filter_or_tail(df, n, from, to, "Datum", closed_upper = TRUE)
+  .filter_or_tail(df, n, from, to, "Datum")
 }
 
 # Number of days from the first of `month` in `year` and `months` months on.

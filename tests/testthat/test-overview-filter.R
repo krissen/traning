@@ -122,7 +122,7 @@ test_that("NA-datum droppas även när inga bounds är satta", {
   expect_false(any(is.na(out$sessionStart)))
 })
 
-test_that(".filter_running_range avgränsar via sessionStart (halvöppet)", {
+test_that(".filter_running_range tar med båda ändarna", {
   base <- as.POSIXct("2026-05-16 06:00:00", tz = "UTC")
   s <- data.frame(
     sessionStart = base - as.difftime(0:19, units = "days"),
@@ -131,19 +131,13 @@ test_that(".filter_running_range avgränsar via sessionStart (halvöppet)", {
   )
   today <- as.Date(base)
 
-  # [today-7, today) ger 7 dagar — today exkluderas
   out <- traning:::.filter_running_range(s, from = today - 7, to = today)
-  expect_equal(nrow(out), 7)
-  expect_false(today %in% as.Date(out$sessionStart))
+  expect_equal(nrow(out), 8)
+  expect_true(today %in% as.Date(out$sessionStart))
 
   # NULL/NULL = inget filter
   out <- traning:::.filter_running_range(s, from = NULL, to = NULL)
   expect_equal(nrow(out), nrow(s))
-
-  # [today-14, today-7) ger 7 dagar — today-7 exkluderas
-  out <- traning:::.filter_running_range(s, from = today - 14, to = today - 7)
-  expect_equal(nrow(out), 7)
-  expect_false((today - 7) %in% as.Date(out$sessionStart))
 })
 
 test_that(".filter_running_range hanterar tom/NULL input", {

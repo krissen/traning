@@ -1,6 +1,7 @@
 // Översikt: KPI cards, readiness, weekly volume, latest runs and trivia.
 import { later, painted } from './app.js';
 import { chartCard, draw, element, swedish } from './chart.js';
+import { inRange } from './training.js';
 
 const RUN_COLUMNS = ['Datum', 'Km', 'Tempo', 'HR', 'Tid'];
 const TRAINING_CARDS = ['ctl', 'tsb', 'acwr'];
@@ -59,13 +60,13 @@ function layout(view, data) {
 function readinessPoints({ date, score }, { from, to }) {
   return date
     .map((day, i) => [day, score[i]])
-    .filter(([day]) => (!from || day >= from) && (!to || day <= to));
+    .filter(([day]) => inRange(day, { from, to }));
 }
 
 function weeklyVolume({ date, km }, { from, to }) {
   const weeks = new Map();
   date.forEach((day, i) => {
-    if ((from && day < from) || (to && day >= to)) return;
+    if (!inRange(day, { from, to })) return;
     const monday = new Date(`${day}T00:00:00Z`);
     monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
     const week = monday.toISOString().slice(0, 10);

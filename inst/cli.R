@@ -157,7 +157,7 @@ my_options <- list(
   ),
   make_option("--before",
     type = "character", default = NULL,
-    help = "End of date range (exclusive). Same formats as --after"
+    help = "Last day of the range, included. A year or month means its last day"
   ),
   make_option("--span",
     type = "character", default = NULL,
@@ -306,8 +306,7 @@ if (!is.null(options$datesum)) {
   dates <- strsplit(options$datesum, "--")[[1]]
   if (is.null(options$after)) options$after <- dates[1]
   if (length(dates) == 2 && is.null(options$before)) {
-    # Legacy format used exclusive end +1 day; new format is already exclusive
-    options$before <- as.character(as.Date(dates[2]) + 1)
+    options$before <- dates[2]
   }
 }
 
@@ -831,7 +830,7 @@ if (!is.null(options$datesum) || (has_daterange && !any_report)) {
   dr_to <- date_range$to
   # Default boundaries when only one end is specified
   if (is.null(dr_from)) dr_from <- as.Date("1970-01-01")
-  if (is.null(dr_to)) dr_to <- Sys.Date() + 1
+  if (is.null(dr_to)) dr_to <- Sys.Date()
 
   if (do_plot) {
     emit_plot(plot_datesum(summaries, dr_from, dr_to,

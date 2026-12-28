@@ -2,6 +2,7 @@
 import {
   chartCard, dataTable, draw, drawInTurn, element, MONTHS, swedish,
 } from './chart.js';
+import { inRange } from './training.js';
 
 // "Km/dag" on Träning is that day's distance, and "med" reads as median.
 const HEADINGS = { 'Km/dag': 'Km/dag, snitt', 'Km, med': 'Km, medel' };
@@ -161,9 +162,9 @@ export const isoWeek = (day) => {
   return `${year}-V${String(week).padStart(2, '0')}`;
 };
 
-// report_datesum() and plot_datesum(): the end of the range is excluded.
+// report_datesum() and plot_datesum().
 export function datesum({ date, km, pace, hr }, from, to) {
-  const shown = [...date.keys()].filter((i) => date[i] >= from && date[i] < to);
+  const shown = [...date.keys()].filter((i) => inRange(date[i], { from, to }));
   const days = (Date.parse(to) - Date.parse(from)) / 86400000;
   let period = (day) => day.slice(0, 7);
   if (days < 60) period = (day) => day;

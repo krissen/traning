@@ -81,7 +81,9 @@ def report_options(f):
         default=None,
         help="Start of date range (YYYY, YYYY-MM, YYYY-MM-DD, -Nw/-Nm/-Ny/-Nd)",
     )
-    @click.option("--before", default=None, help="End of date range (same formats as --after)")
+    @click.option(
+        "--before", default=None, help="Last day of the range, included (same formats as --after)"
+    )
     @click.option(
         "--span", default=None, help="Duration from --after (e.g. 3m, 1y). Requires --after"
     )
