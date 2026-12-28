@@ -2,7 +2,7 @@
 
 Dagsnotisen (21:30) och passnotisen har en tillståndsrad. Den renderas i `.day_state_line()` (R/day_summary.R) ur en enda hållning, `.day_stance()` (R/session_prose.R), så att två meningar inte kan ge motsatta råd. Morgonpushen har ingen hållning; den redovisar dagsform och komponenter utan råd ur domen (se nedan). Tunt underlag ger ingen dom på någon yta (se "Tunt underlag").
 
-Indata: dagsform (Grön, Gul, Röd eller okänd), TSB och dagstyp (vilodag eller dag med pass). Vid minimalt underlag är dagsformen okänd. Reglerna prövas uppifrån.
+Indata: dagsform (Grön, Gul, Röd eller okänd), TSB och dagstyp (bekräftad vilodag eller annan dag, se "Dagar utan pass"). Vid minimalt underlag är dagsformen okänd. Reglerna prövas uppifrån.
 
 | Villkor | Hållning |
 |---|---|
@@ -30,6 +30,30 @@ Regeln finns på ett ställe var för tal och ord. `compute_readiness()` lämnar
 | Passnotisen | Säger ingenting om dagsformen; den handlar om passet |
 
 Testas i `tests/testthat/test-readiness-surfaces.R`, som räknar från hälsodata till varje yta för full, partial och minimal.
+
+## Dagar utan pass
+
+Kvällssummeringen säger "Vilodag." bara när en workouts-leverans från telefonen har kommit in kl. 18:00 eller senare samma dag (`.EVENING_DELIVERY_HOUR`, R/day_summary.R). Annars säger den "Inga pass har kommit in ännu." och hållningen räknar inte dagen som vilodag, så att texten aldrig uppmanar till kvalitet eller tävling. Leveransen läses ur `data_freshness()`: mottagarens `last_workouts_import_ok` eller senaste skrivningen i inkorgen. En Garmin-import räknas inte som belägg, eftersom ett Garmin-pass från i dag hade gjort att dagen inte var tom. De äldre reglerna för kö, stoppad import och ovanligt hög aktiv energi prövas först och ger sin egen text.
+
+Gränsen är vald efter mätning av de 90 kvällarna 2026-09-28 till 2026-12-26. Summeringen sade "Vilodag." 20 gånger, och alla 20 dagarna hade pass. Ingen gräns före kl. 18 fångar alla.
+
+| Gräns | "Vilodag." kvar (alla fel) | "Inga pass har kommit in ännu." | Pass |
+|---|---|---|---|
+| Ingen (som förut) | 20 | 0 | 70 |
+| Någon leverans samma dag | 11 | 9 | 70 |
+| 12:00 | 2 | 18 | 70 |
+| 15:00 till 17:00 | 1 | 19 | 70 |
+| 18:00 och senare | 0 | 20 | 70 |
+
+Perioden har ingen äkta vilodag, så mätningen visar inte hur ofta en sådan får den försiktiga texten. En push utan pass syns varken i underlaget eller i `last_workouts_import_ok`. Bara 14 av de 90 kvällarna hade en leverans mellan 18:00 och 21:30, så "Vilodag." blir ovanligt även på en äkta vilodag.
+
+## Rättad summering
+
+Kommer fler av dagens pass in efter summeringen skickas den en gång till, med inledningen "Rättad summering.". Kontrollen (`correct_day_summary()`, python/traning_cli/server/day_summary.py) körs efter varje lyckad passimport, både telefonens samlade import och Garmin-timern, och jämför antalet pass med det som summeringen byggde på. Ändrad distans eller en dubblett som tas bort ger ingen rättning.
+
+Högst en rättning per dag, och aldrig efter midnatt: tillståndet i `$TRANING_DATA/.notify_state.json` (`day_summary_sessions`, `day_summary_corrected`) nollas vid datumbyte. Pass som kommer nästa morgon ger alltså ingen rättning. Rättningen loggas som `day_summary_correction`. I mätperioden hade högst 24 av 90 kvällar fått en, varav 7 av de 20 felaktiga vilodagarna.
+
+Mätningen körs om med `Rscript scripts/analysis/notify_stance/evening.R LOGG ANKOMSTER SUMMARIES`; skriptets huvud beskriver indata.
 
 ## Morgonpushen
 

@@ -44,6 +44,25 @@ def test_exit_code_and_notification(tmp_path, fetch, r_import, code, notified):
     assert (tmp_path / "notified").exists() is notified
 
 
+@pytest.mark.parametrize(("fetched", "corrects"), [(1, True), (0, False)])
+def test_a_new_session_may_correct_the_day_summary(tmp_path, fetched, corrects):
+    script = tmp_path / "scripts" / SCRIPT.name
+    script.parent.mkdir()
+    shutil.copy(SCRIPT, script)
+    venv = tmp_path / "python" / ".venv" / "bin"
+    _stub(
+        venv / "traning",
+        f'echo "$*" >> {tmp_path}/calls; echo "Done — fetched {fetched} new activities"',
+    )
+    _stub(venv / "python", "true")
+    _stub(tmp_path / "bin" / "Rscript", "echo nothing")
+
+    subprocess.run(["bash", str(script)], env={"PATH": f"{tmp_path}/bin:/usr/bin:/bin"}, check=True)
+
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert ("insight day --correct" in calls) is corrects
+
+
 def test_import_notification_ignores_warnings(tmp_path):
     script = tmp_path / "scripts" / SCRIPT.name
     script.parent.mkdir()

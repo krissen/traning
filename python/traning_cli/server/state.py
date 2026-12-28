@@ -50,6 +50,8 @@ def empty_state(today: str | None = None) -> dict[str, Any]:
         "morning_score": None,
         "afternoon_updates_sent": [],
         "day_summary_sent": False,
+        "day_summary_sessions": None,
+        "day_summary_corrected": False,
     }
 
 
@@ -124,9 +126,10 @@ def mark_morning_sent(state: dict[str, Any], readiness: dict[str, Any]) -> None:
     state["morning_score"] = score if score is not None else None
 
 
-def mark_day_summary_sent(state: dict[str, Any]) -> None:
-    """Mark today's end-of-day summary as posted."""
+def mark_day_summary_sent(state: dict[str, Any], sessions: int | None = None) -> None:
+    """Mark today's end-of-day summary as posted, based on ``sessions`` sessions."""
     state["day_summary_sent"] = True
+    state["day_summary_sessions"] = sessions
 
 
 _PENDING_STATE_FILENAME = ".pending_state.json"
