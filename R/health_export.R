@@ -519,7 +519,7 @@
   "Health Sync", "Health Import", "Klocka", "anandavani", "Connect"
 )
 
-# Sleep: AutoSleep, then Sleep Cycle, then the watch's own app (decided
+# Sleep: AutoSleep, then the watch, then Sleep Cycle (decided
 # 2026-12-28, docs/dev/sleep-sources.md). An earlier version put the watch
 # first because AutoSleep's wake-up time was "off by 205 minutes in median".
 # That was measured against the watch, on 28 nights where the phone's
@@ -527,7 +527,7 @@
 # a night delivered before it was over. On 215 nights of raw data the median
 # difference is 12 minutes, and in the minutes that only AutoSleep calls sleep
 # the pulse and the steps are those of sleep.
-.sleep_source_priority <- union(c("AutoSleep", "Sleep Cycle"), .source_priority)
+.sleep_source_priority <- union("AutoSleep", .source_priority)
 
 # The stages: the watch, as always, so that the series stays one measure.
 .sleep_stage_priority <- .source_priority

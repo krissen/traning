@@ -966,6 +966,10 @@ test_that("one record describes a night that several apps reported", {
   early <- rec("AutoSleep", "2026-05-12 22:58:00", "2026-05-13 05:00:00", 5.8)
   expect_identical(night(early, phone)[["totalSleep"]], 6.4)
   expect_identical(night(early, watch)[["totalSleep"]], 5.8)
+
+  # Without AutoSleep the watch goes before Sleep Cycle.
+  full <- rec(watch$source, "2026-05-12 23:18:00", "2026-05-13 07:40:00", 7.5)
+  expect_identical(night(phone, full)[["totalSleep"]], 7.5)
 })
 
 # Raw segments of one source: list(stage, start, end) with clock times on the
