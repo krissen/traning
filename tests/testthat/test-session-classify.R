@@ -166,8 +166,8 @@ test_that("session_prose returns Swedish prose for the latest running run", {
   )
   txt <- session_prose(latest, sport = "running", include_tsb = FALSE)
   # RPE 3 → endurance (Z1) on 60 min
-  expect_match(txt, "^Distanspass —")
-  expect_match(txt, "Låg återhämtningskostnad")
+  expect_match(txt, "^Distanspass som")
+  expect_match(txt, "Lätt att återhämta sig från")
 })
 
 test_that("session_prose falls back to legacy line for non-running sport", {

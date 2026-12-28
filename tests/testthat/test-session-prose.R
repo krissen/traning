@@ -46,7 +46,7 @@ test_that("session_prose: Röd readiness overrides Form på topp", {
     info = paste("Got:", txt)
   )
   expect_match(txt, "Röd 40")
-  expect_match(txt, "återhämtningssignaler dominerar")
+  expect_match(txt, "Vila eller ta det lugnt i morgon")
 })
 
 test_that("session_prose: Röd vs Grön on the same data yields different prose", {

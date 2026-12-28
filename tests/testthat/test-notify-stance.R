@@ -65,7 +65,7 @@ test_that("one rest day in a build-up still reads as building", {
       hr_max = 185, hr_rest = 50,
       rest_day = TRUE
     ),
-    "Produktiv bygg-fas."
+    "Träningen bygger upp formen."
   )
 })
 
