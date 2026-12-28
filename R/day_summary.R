@@ -28,7 +28,7 @@
 # The one place that decides what "a session" is: one calendar day of
 # one sport, however many auto-pause segments the source split it into.
 # Every surface — the "Dagens pass" inventory, the dominant-effort
-# class, the weekly stats, and the per-pass "Tidigare idag" line — reads
+# class, the weekly stats, and the per-pass "Tidigare i dag" line — reads
 # its sessions from here, so n_segments, km and min can never disagree
 # between them (the 5-pass-vs-3-pass and 3x15-min bugs were four
 # aggregations giving four answers).
@@ -170,7 +170,7 @@
 # had the time. The 90-minute gate is the same `long` threshold the
 # session classifiers use.
 #
-# Shared by the day summary and the "Tidigare idag" line in
+# Shared by the day summary and the "Tidigare i dag" line in
 # session_prose(), so the two notifications describe the same session
 # the same way.
 .per_sport_fragment <- function(label, n, km, mn) {

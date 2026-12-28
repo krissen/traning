@@ -3,7 +3,7 @@
 
 go_cue <- "bra läge|tävling|[Ff]orm på topp|skarpare"
 hold_cue <- paste0(
-  "Gul|Röd|[Vv]ila eller|överväg vila|lugnt imorgon|avvakta|",
+  "Gul|Röd|[Vv]ila eller|överväg vila|lugnt i morgon|avvakta|",
   "kan inte bedömas"
 )
 leak <- "\\bpartial\\b|\\bminimal\\b|\\bfull\\b|\\bNA\\b|CTL|TSB"

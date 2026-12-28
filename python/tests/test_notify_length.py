@@ -15,7 +15,9 @@ from traning_cli.server.gap_nag import build_message
 app_mod = importlib.import_module("traning_cli.server.app")
 
 # Em dash, spaced en dash, percent glued to its number, two spaces, enum leaks.
-DEFECT = re.compile(r"\u2014|\s\u2013\s|\d%|  |\b(partial|minimal|NA|NULL)\b")
+DEFECT = re.compile(
+    r"\u2014|\s\u2013\s|\d%|  |\b(partial|minimal|NA|NULL)\b|\b(?i:idag|imorgon|imorron|igår|ikväll|imorse|inatt)\b"
+)
 
 LONG_NAME = "Mycket långt aktivitetsnamn " * 12
 LOGIN = "Dec 28 21:00:01 host traning[1]: Authentication failed"

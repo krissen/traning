@@ -339,7 +339,7 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
     )
   }
 
-  # "Tidigare idag" — other passes the user has logged today, with the
+  # "Tidigare i dag" — other passes the user has logged today, with the
   # classified session removed. Filters out HAE autopause-noise (<1 km
   # AND <10 min). Returns NULL when there's nothing notable to add.
   ctx <- .session_today_context_line(
@@ -394,7 +394,7 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
   utils::tail(filtered, 1)
 }
 
-# ---- "Tidigare idag" context ---------------------------------------------
+# ---- "Tidigare i dag" context ---------------------------------------------
 
 # Return the day's sessions minus the one just described. The latest
 # ROW is removed (not the whole sport-day), so a morning run still shows
@@ -440,7 +440,7 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
       u$n_segments[i], u$km[i], u$min[i]
     )
   }, character(1))
-  paste0("Tidigare idag: ", paste(parts, collapse = " + "), ".")
+  paste0("Tidigare i dag: ", paste(parts, collapse = " + "), ".")
 }
 
 #' Append rolling-context lines (Z2-trap, Z3-count) to existing prose

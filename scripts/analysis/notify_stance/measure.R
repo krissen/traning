@@ -16,6 +16,7 @@
 #   jargong    load abbreviations, "vs", "baseline", "7d", home-made terms
 #   logg       log lines and English status words leaked into the text
 #   dubbelt    two spaces in a row
+#   sarskrivning  "idag", "imorgon" and the like written as one word
 # Stance table:
 #   konflikt   a hold-back cue AND a go-hard cue in the same message
 #   motsag     a recovery claim beside Gul/Röd, or "låg belastning" beside
@@ -64,6 +65,7 @@ lang <- data.frame(
   )),
   logg = has("INFO|WARNING|Committed|Done |fetched|failed|MISSLYCKADES|Traceback"),
   dubbelt = has("  "),
+  sarskrivning = has("\\b(?i:idag|imorgon|imorron|igår|ikväll|imorse|inatt)\\b"),
   konflikt = has(paste0(
     "\\bGul\\b|\\bRöd\\b|[Vv]ila eller|överväg vila|ta det lugnt|",
     "[Ll]ugn(t|are) i ?morgon|planera lugnare|återhämtningssignal|",

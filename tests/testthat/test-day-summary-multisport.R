@@ -267,7 +267,7 @@ test_that("a run plus an NA-sport session still gets a summary", {
 test_that("an active day whose rows lack the HR column still gets a summary", {
   # Regression (issue-006 P2): .day_sport_units() read avgHeartRateMoving
   # unconditionally, so a legacy/manual summaries frame without that
-  # column crashed day_summary_prose() and the "Tidigare idag" line
+  # column crashed day_summary_prose() and the "Tidigare i dag" line
   # before reaching the intended no-HR path. A missing HR column must
   # degrade like a missing HR value.
   d <- as.Date("2026-07-21")
@@ -287,9 +287,9 @@ test_that("an active day whose rows lack the HR column still gets a summary", {
   # No invented intensity — the no-HR path, reached rather than crashed
   expect_false(grepl("lugnt|hårt|mellanzon", txt, ignore.case = TRUE))
 
-  # The shared "Tidigare idag" surface takes the same frame
+  # The shared "Tidigare i dag" surface takes the same frame
   ctx <- traning:::.session_today_context_line(s)
-  expect_match(ctx, "Tidigare idag: cykling 20,0 km")
+  expect_match(ctx, "Tidigare i dag: cykling 20,0 km")
 
   # Distance column absent too → time-only, still no crash
   s2 <- s

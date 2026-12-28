@@ -12,7 +12,7 @@
 #   day class   .day_alt_class()             — dominant effort line
 #   week        .alt_week_stats()            — weekly hours / hard-count
 #   inventory   .day_per_sport()             — "Dagens pass" counts
-#   context     .session_today_context_line()— "Tidigare idag"
+#   context     .session_today_context_line()— "Tidigare i dag"
 #
 # Forms:
 #   (a) segmented long paddle (4 x 95 min, low)

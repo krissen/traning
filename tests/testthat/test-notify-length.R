@@ -12,7 +12,9 @@ phone_length <- function(x) {
 defect <- paste0(
   "\u2014|\\s\u2013\\s|[0-9]%|  |\\b(partial|minimal|NA|NaN|NULL)\\b|",
   "\\b(CTL|TSB|ACWR|TRIMP|ATL)\\b|\\bvs\\b|baseline|\\b7d\\b|\u21d2|",
-  "Mellanzon-andel|Alternativt:|Race-pace|Tyngdpunkt"
+  "Mellanzon-andel|Alternativt:|Race-pace|Tyngdpunkt|",
+  # Time adverbs are written as two words.
+  "\\b(?i:idag|imorgon|imorron|ig\u00e5r|ikv\u00e4ll|imorse|inatt)\\b"
 )
 expect_clean <- function(txt, cell) {
   if (length(txt) == 0 || !nzchar(txt)) {
