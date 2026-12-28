@@ -467,8 +467,10 @@
   fragment <- or_zero(hours) < highest(hours) / 2
   unfinished <- !fragment & !is.na(end) &
     end < highest(ifelse(fragment, NA, end)) - 1
+  except <- .sleep_exceptions()
+  excepted <- paste(night, trimws(r$source)) %in% paste(except$night, except$source)
   best <- order(
-    no_total, bed_only, fragment, unfinished,
+    !excepted, no_total, bed_only, fragment, unfinished,
     match(r$source, .sleep_source_priority), -or_zero(total)
   )
   best <- best[!duplicated(night[best])]
@@ -485,6 +487,27 @@
     (is_stage & df$record %in% stage_best) | (!is_stage & df$record %in% chosen),
     setdiff(names(df), "record")
   ]
+}
+
+# Single nights where the rules above pick the wrong source, decided by hand:
+# $TRANING_DATA/kristian/sleep_exceptions.csv with the columns night, source
+# and reason. No file, no exceptions.
+.sleep_exceptions <- function() {
+  none <- data.frame(night = character(0), source = character(0))
+  root <- Sys.getenv("TRANING_DATA")
+  path <- file.path(root, "kristian", "sleep_exceptions.csv")
+  if (!nzchar(root) || !file.exists(path)) {
+    return(none)
+  }
+  x <- tryCatch(
+    utils::read.csv(path, colClasses = "character", strip.white = TRUE),
+    error = function(e) NULL
+  )
+  if (!all(c("night", "source") %in% names(x))) {
+    warning("Ignorerar ", path, ": kolumnerna night och source saknas", call. = FALSE)
+    return(none)
+  }
+  data.frame(night = x$night, source = trimws(gsub("\u00a0", " ", x$source)))
 }
 
 # One record per night, chosen among all files (a list of long tibbles) and

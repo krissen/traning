@@ -1141,3 +1141,32 @@ test_that("sleep outside the time in bed counts only when no other sleep overlap
   long <- seg("Sova", "07 17:00", "08 02:00")
   expect_equal(hours(bed, long, other)[["08"]], 9)
 })
+
+test_that("an exception file picks the source of a single night", {
+  data <- withr::local_tempdir()
+  dir.create(file.path(data, "kristian"))
+  withr::local_envvar(TRANING_DATA = data)
+  rows <- function(source, hours, date = "2022-10-31") {
+    tibble::tibble(
+      date = as.Date(date), metric = "sleep_totalSleep", value = hours, source = source
+    )
+  }
+  df <- dplyr::bind_rows(
+    rows("kankad ", 2.9), rows("Sleep Cycle", 9.8),
+    rows("kankad ", 2.9, "2022-11-01"), rows("Sleep Cycle", 9.8, "2022-11-01")
+  )
+  chosen <- function() .one_sleep_night(df)$source
+
+  expect_identical(chosen(), c("Sleep Cycle", "Sleep Cycle"))
+  file <- file.path(data, "kristian", "sleep_exceptions.csv")
+  writeLines(c("night,source,reason", "2022-10-31,kankad,daytime record"), file)
+  expect_setequal(chosen(), c("kankad ", "Sleep Cycle"))
+  expect_identical(.one_sleep_night(df)$value[.one_sleep_night(df)$date == "2022-10-31"], 2.9)
+  # A source the night does not have changes nothing.
+  writeLines(c("night,source,reason", "2022-10-31,Oura,x"), file)
+  expect_identical(chosen(), c("Sleep Cycle", "Sleep Cycle"))
+  # A broken file is said aloud and ignored.
+  writeLines("natt;kalla", file)
+  expect_warning(out <- chosen(), "sleep_exceptions")
+  expect_identical(out, c("Sleep Cycle", "Sleep Cycle"))
+})
