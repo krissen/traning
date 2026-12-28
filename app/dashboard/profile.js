@@ -205,18 +205,35 @@ function drawHeatmap(data, palette) {
   });
 }
 
-// Log distance is linear in log10, so the bins are evenly wide.
+// Log distance is linear in log10, so the bins are evenly wide. The panels
+// keep their shape: as many beside each other as fit, in balanced rows.
+const ERA_WIDTH = 340;
+const ERA_HEIGHT = 240;
+
 function drawEras(data, palette) {
   const eras = data?.eras ?? [];
   const log = Math.log10;
-  const height = 96.5 / Math.max(eras.length, 1); // Leaves room for the slider.
+  const node = document.getElementById('profile-dist_pace_era');
+  const fit = Math.max(1, Math.floor(node.parentElement.clientWidth / ERA_WIDTH));
+  const rows = Math.ceil(eras.length / fit) || 1;
+  const cols = Math.ceil(eras.length / rows) || 1;
+  const width = 100 / cols;
+  const place = (i) => ({ left: (i % cols) * width, top: Math.floor(i / cols) * ERA_HEIGHT });
+  node.style.height = `${rows * ERA_HEIGHT + 32}px`; // Room for the slider.
+  if (!node.eras) new ResizeObserver(() => node.eras.redraw()).observe(node.parentElement);
+  // Redrawn only when the number of columns changes, and not after the tab has been left.
+  node.eras = { fit, redraw: () => { if (node.isConnected && node.eras.fit !== Math.max(1, Math.floor(node.parentElement.clientWidth / ERA_WIDTH))) drawEras(data, palette); } };
   draw('profile-dist_pace_era', eras, {
-    title: eras.map((era, i) => ({ text: era.name, left: 4, top: `${i * height}%`, textStyle: { fontSize: 12 } })),
-    grid: eras.map((_, i) => ({ left: 48, right: 16, top: `${i * height + 3}%`, height: `${height - 7}%` })),
+    title: eras.map((era, i) => ({ text: era.name, left: `${place(i).left + 0.3}%`, top: place(i).top, textStyle: { fontSize: 12 } })),
+    grid: eras.map((_, i) => ({
+      left: `${place(i).left + 3.5 / cols + 0.5}%`, width: `${width - 5 / cols - 1}%`,
+      top: place(i).top + 24, height: ERA_HEIGHT - 64,
+    })),
     xAxis: eras.map((_, i) => ({
       type: 'value', gridIndex: i, min: log(data.km[0]), max: log(data.km.at(-1)),
       splitLine: { show: false }, axisLine: { onZero: false },
-      axisLabel: { show: i === eras.length - 1, formatter: (v) => `${swedish(10 ** v, 1)} km` },
+      // Only the lowest panel of each column names the distances.
+      axisLabel: { show: i + cols >= eras.length, hideOverlap: true, formatter: (v) => `${swedish(10 ** v, 1)} km` },
     })),
     yAxis: eras.map((_, i) => ({
       type: 'value', gridIndex: i, inverse: true, min: data.pace[0], max: data.pace.at(-1),
@@ -224,7 +241,8 @@ function drawEras(data, palette) {
       // The last bin edge falls between the ticks.
       axisLabel: { formatter: paceText, showMaxLabel: false },
     })),
-    dataZoom: zoom(eras.map((_, i) => i)),
+    // The slider spans the card, not the first panel.
+    dataZoom: zoom(eras.map((_, i) => i)).map((z) => ({ ...z, ...(z.type === 'slider' && { left: 48, right: 16 }) })),
     tooltip: {
       trigger: 'item',
       formatter: ({ data: d }) => `${swedish(10 ** d.value[0], 1)}–${swedish(10 ** d.value[1], 1)} km, ${paceText(d.value[2])}–${paceText(d.value[3])} min/km: ${d.value[4]} pass`,
