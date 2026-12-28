@@ -109,6 +109,41 @@ def test_failed_mail_is_retried_next_run(tmp_path, outbox, monkeypatch):
     assert len(outbox["mail"]) == 1
 
 
+@pytest.mark.parametrize("address", [None, "runner@example.org"])
+def test_push_never_points_at_a_mail_that_did_not_arrive(tmp_path, monkeypatch, address):
+    pushes = []
+    monkeypatch.setattr(gap_nag, "notify", lambda t, m: pushes.append(m) or True)
+    monkeypatch.setattr(gap_nag, "log_notification", lambda *a: None)
+    if address:
+        monkeypatch.setenv("TRANING_ALERT_EMAIL", address)
+    else:
+        monkeypatch.delenv("TRANING_ALERT_EMAIL", raising=False)
+
+    def no_sendmail(*args, **kwargs):
+        raise OSError("no sendmail")
+
+    monkeypatch.setattr(gap_nag.subprocess, "run", no_sendmail)
+    _ledger(tmp_path, date(2026, 11, 1))
+    for hour in (8, 22):
+        gap_nag.run(tmp_path, datetime(2026, 12, 11, hour))
+
+    for text in pushes:
+        assert "mejl" not in text
+        assert "Health Auto Export" in text
+        assert "mellan 1 november och 9 december" in text
+    assert pushes[1].startswith("Passen från 10 december")
+
+
+def test_push_points_at_the_mail_only_for_days_it_listed(tmp_path, outbox):
+    _ledger(tmp_path, date(2026, 11, 1))
+    gap_nag.run(tmp_path, datetime(2026, 12, 11, 20))
+    assert "i mejlet" in outbox["push"][-1]
+    # A further day is lost before the next mail is due.
+    gap_nag.run(tmp_path, datetime(2026, 12, 12, 0))
+    assert len(outbox["mail"]) == 1
+    assert "mejl" not in outbox["push"][-1]
+
+
 def test_silent_without_a_ledger(tmp_path, outbox):
     assert gap_nag.run(tmp_path, datetime(2026, 12, 11, 8)) is None
 

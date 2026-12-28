@@ -100,7 +100,7 @@ test_that(".day_state_line: Röd readiness overrides TSB form claim", {
     info = paste("Got:", txt)
   )
   expect_match(txt %||% "", "Röd 40")
-  expect_match(txt %||% "", "återhämtningssignaler dominerar")
+  expect_match(txt %||% "", "Vila eller ta det lugnt i morgon")
 })
 
 test_that(".day_state_line: Gul readiness prepends to TSB text", {
@@ -147,7 +147,7 @@ test_that(".day_state_line: Grön readiness keeps TSB phrasing", {
 
 # --- Readiness data quality --------------------------------------------------
 # Regression: the evening push on 2026-07-21 read "Dagsform 🔴 Röd 21 —
-# återhämtningssignaler dominerar. Vila eller lugnt imorgon." on a
+# Vila eller ta det lugnt i morgon." on a
 # one-component verdict. Once the health gap was backfilled the same
 # day's actual readiness was 85 Grön — the verdict was inverted, and it
 # carried training advice.
@@ -190,10 +190,7 @@ test_that("full quality leaves the verdict phrased exactly as before", {
   )
   expect_equal(
     txt,
-    paste(
-      "Dagsform \U0001F534 Röd 40 — återhämtningssignaler dominerar.",
-      "Vila eller lugnt imorgon."
-    )
+    "Dagsform \U0001F534 Röd 40. Vila eller ta det lugnt i morgon."
   )
 })
 
@@ -222,7 +219,7 @@ test_that("partial quality still carries the Röd advice", {
     on_date = d, readiness = partial
   )
   expect_match(txt, "\\(sömn saknas än\\)")
-  expect_match(txt, "Vila eller lugnt imorgon")
+  expect_match(txt, "Vila eller ta det lugnt i morgon")
 })
 
 test_that("minimal quality withholds the verdict, the score and the advice", {
@@ -234,11 +231,11 @@ test_that("minimal quality withholds the verdict, the score and the advice", {
     on_date = d, readiness = minimal
   )
   expect_match(
-    txt, "^Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas\\."
+    txt, "^Dagsformen kan inte bedömas än eftersom HRV/sömn/vilopuls saknas\\."
   )
   expect_no_match(txt, "Röd")
   expect_no_match(txt, "21")
-  expect_no_match(txt, "Vila eller lugnt imorgon")
+  expect_no_match(txt, "Vila eller ta det lugnt i morgon")
 })
 
 test_that("minimal quality keeps the TSB narrative it falls back on", {
@@ -251,7 +248,7 @@ test_that("minimal quality keeps the TSB narrative it falls back on", {
   )
   # A TSB line is computable from these summaries, so the state line
   # keeps saying something useful rather than going silent.
-  expect_gt(nchar(txt), nchar("Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas."))
+  expect_gt(nchar(txt), nchar("Dagsformen kan inte bedömas än eftersom HRV/sömn/vilopuls saknas."))
 })
 
 test_that(".readiness_quality_note tolerates an empty component list", {
@@ -460,7 +457,7 @@ test_that("a queued import stops the day being called rest", {
     freshness = pending
   )
   expect_no_match(txt, "^Vilodag\\.")
-  expect_match(txt, "^Inga registrerade pass —")
+  expect_match(txt, "^Inga registrerade pass\\.")
   expect_match(txt, "håller fortfarande på att läsas in")
 })
 
@@ -481,7 +478,7 @@ test_that("a wedged import surfaces as data-came-in-but-unread, not rest", {
     freshness = stuck
   )
   expect_no_match(txt, "^Vilodag\\.")
-  expect_match(txt, "^Inga registrerade pass —")
+  expect_match(txt, "^Inga registrerade pass\\.")
   expect_match(txt, "kommer in men har inte kunnat läsas in")
 })
 
@@ -509,7 +506,7 @@ test_that("a stale workout flow drops the TSB state line — no advice beside in
   )
   # Exactly the stale line, nothing appended.
   expect_equal(txt, paste0(
-    "Inga registrerade pass — ",
+    "Inga registrerade pass. ",
     stale$flows$workouts$prose
   ))
   expect_no_match(txt, "Form på topp")
@@ -579,7 +576,7 @@ test_that("day_summary_prose flags a dead workout feed instead of claiming rest"
     freshness = stale
   )
   expect_no_match(txt, "^Vilodag\\.")
-  expect_match(txt, "^Inga registrerade pass —")
+  expect_match(txt, "^Inga registrerade pass\\.")
   expect_true(grepl(stale$flows$workouts$prose, txt, fixed = TRUE))
 })
 
@@ -590,7 +587,7 @@ test_that("day_summary_prose flags a dead workout feed on empty summaries too", 
     health_daily = energy_series(today = 7800),
     freshness = stale
   )
-  expect_match(txt, "^Inga registrerade pass —")
+  expect_match(txt, "^Inga registrerade pass\\.")
 })
 
 test_that("day_summary_prose leaves an actual training day untouched", {

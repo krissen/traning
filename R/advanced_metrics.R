@@ -2244,7 +2244,7 @@ compute_race_readiness <- function(data, target_date,
     )
   } else if (days_until == 0L) {
     sprintf(
-      "Tävlingsberedskap (idag): %s — %d/100",
+      "Tävlingsberedskap (i dag): %s — %d/100",
       status, round(total_score)
     )
   } else {

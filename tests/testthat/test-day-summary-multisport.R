@@ -241,8 +241,8 @@ test_that("a paddling day gets alternative prose instead of a bare sport line", 
   )
   txt <- .ms_prose(s, d)
   expect_match(txt, "Dagens pass: paddling 24,0 km / 6 h \\(2 pass\\)")
-  expect_match(txt, "Mycket långt lågintensivt pass — stor aerob volym")
-  expect_match(txt, "Måttlig återhämtning trots låg intensitet")
+  expect_match(txt, "lugnt och mycket långt, stor aerob volym")
+  expect_match(txt, "Lugnt, men längden kräver återhämtning")
   expect_false(grepl("Vilodag", txt))
 })
 
@@ -267,7 +267,7 @@ test_that("a run plus an NA-sport session still gets a summary", {
 test_that("an active day whose rows lack the HR column still gets a summary", {
   # Regression (issue-006 P2): .day_sport_units() read avgHeartRateMoving
   # unconditionally, so a legacy/manual summaries frame without that
-  # column crashed day_summary_prose() and the "Tidigare idag" line
+  # column crashed day_summary_prose() and the "Tidigare i dag" line
   # before reaching the intended no-HR path. A missing HR column must
   # degrade like a missing HR value.
   d <- as.Date("2026-07-21")
@@ -287,9 +287,9 @@ test_that("an active day whose rows lack the HR column still gets a summary", {
   # No invented intensity — the no-HR path, reached rather than crashed
   expect_false(grepl("lugnt|hårt|mellanzon", txt, ignore.case = TRUE))
 
-  # The shared "Tidigare idag" surface takes the same frame
+  # The shared "Tidigare i dag" surface takes the same frame
   ctx <- traning:::.session_today_context_line(s)
-  expect_match(ctx, "Tidigare idag: cykling 20,0 km")
+  expect_match(ctx, "Tidigare i dag: cykling 20,0 km")
 
   # Distance column absent too → time-only, still no crash
   s2 <- s
@@ -334,7 +334,7 @@ test_that("a paddling day without HR makes no intensity claim", {
     hr = NA_real_
   )
   txt <- .ms_prose(s, d)
-  expect_match(txt, "Paddling 6 h — stor volym i veckan")
+  expect_match(txt, "Paddling 6 h ger mycket träningstid i veckan")
   for (word in c(
     "lugnt", "Lugnt", "hårt", "Hårt", "måttlig", "Måttlig",
     "lågintensivt", "aerob"
@@ -349,7 +349,7 @@ test_that("intermittent sports at low HR never get called 'lugnt'", {
   d <- as.Date("2026-07-21")
   s <- .ms_session("2026-07-21 18:00", "strength", min = 45, hr = 118)
   txt <- .ms_prose(s, d)
-  expect_match(txt, "Styrketräning 45 min — med i veckans totalbelastning")
+  expect_match(txt, "Styrketräning 45 min räknas in i veckans belastning")
   expect_false(grepl("lugnt", txt, ignore.case = TRUE))
   expect_false(grepl("utanför löpdosen", txt))
 })
@@ -358,8 +358,8 @@ test_that("a hard ball-sport session is called quality and costs recovery", {
   d <- as.Date("2026-07-21")
   s <- .ms_session("2026-07-21 19:00", "fotboll", min = 60, hr = 165)
   txt <- .ms_prose(s, d)
-  expect_match(txt, "Fotboll på hög puls — räknas som kvalitet i veckans dos")
-  expect_match(txt, "Hög återhämtningskostnad")
+  expect_match(txt, "Fotboll på hög puls räknas som ett av veckans kvalitetspass")
+  expect_match(txt, "Kräver mycket återhämtning")
 })
 
 test_that("a mixed day describes both the run and the alternative session", {
@@ -374,7 +374,7 @@ test_that("a mixed day describes both the run and the alternative session", {
   txt <- .ms_prose(s, d)
   expect_match(txt, "Dagens pass: löpning 8,2 km \\+ styrketräning 45 min")
   expect_match(txt, "Distanspass")
-  expect_match(txt, "Styrketräning 45 min — med i veckans totalbelastning")
+  expect_match(txt, "Styrketräning 45 min räknas in i veckans belastning")
   # Running first, alternative second
   expect_lt(regexpr("Distanspass", txt), regexpr("Styrketräning 45 min", txt))
 })
@@ -391,8 +391,8 @@ test_that("the recovery fragment is dropped when the run already claims it", {
     .ms_session("2026-07-21 15:00", "walking", km = 8, min = 120, hr = 100)
   )
   txt <- .ms_prose(s, d)
-  expect_match(txt, "Mycket långt lågintensivt pass")
-  expect_false(grepl("Måttlig återhämtning", txt))
+  expect_match(txt, "lugnt och mycket långt")
+  expect_false(grepl("längden kräver återhämtning", txt))
 })
 
 # --- Week line ---------------------------------------------------------------
@@ -414,7 +414,7 @@ test_that("running-specific week metrics are labelled as such", {
     hr_max = 185, hr_rest = 50,
     hr_max_alt = 185
   )
-  expect_match(line, "Veckan \\(löpning\\): 2 kvalitetspass")
+  expect_match(line, "Två kvalitetspass i löpningen")
 })
 
 test_that("three hard sessions of any sport trigger the overload warning", {
@@ -428,7 +428,7 @@ test_that("three hard sessions of any sport trigger the overload warning", {
     hr_max = 185, hr_rest = 50,
     hr_max_alt = 185
   )
-  expect_match(line, "3 hårda pass totalt \\(0 löpning, 3 alternativt\\)")
+  expect_match(line, "dagarna: 3 \\(löpning 0, annan träning 3\\)")
 })
 
 test_that("a single hard alternative session is added to the running count", {
@@ -444,8 +444,8 @@ test_that("a single hard alternative session is added to the running count", {
     hr_max = 185, hr_rest = 50,
     hr_max_alt = 185
   )
-  expect_match(line, "Veckan \\(löpning\\): 1 kvalitetspass")
-  expect_match(line, "Plus 1 hårt alternativpass")
+  expect_match(line, "Ett kvalitetspass i löpningen")
+  expect_match(line, "Dessutom ett hårt pass i annan träning")
 })
 
 test_that("the weekly alternative dose is reported in hours and load share", {
@@ -461,7 +461,7 @@ test_that("the weekly alternative dose is reported in hours and load share", {
     hr_max = 185, hr_rest = 50,
     hr_max_alt = 185
   )
-  expect_match(line, "Alternativt: 5,0 h \\([0-9]+% av veckans belastning\\)")
+  expect_match(line, "Annan träning senaste 7 dagarna: 5,0 h, [0-9]+ % av belastningen")
 })
 
 test_that("the load share is withheld when a quarter of the time lacks HR", {
@@ -477,8 +477,8 @@ test_that("the load share is withheld when a quarter of the time lacks HR", {
     hr_max = 185, hr_rest = 50,
     hr_max_alt = 185
   )
-  expect_match(line, "Alternativt: 5,0 h\\.")
-  expect_false(grepl("av veckans belastning", line))
+  expect_match(line, "Annan träning senaste 7 dagarna: 5,0 h\\.")
+  expect_false(grepl("av belastningen", line))
 })
 
 test_that("a small alternative dose is not mentioned", {
@@ -529,8 +529,8 @@ test_that("the 2026-07-21 paddling session is named, timed and classified", {
   expect_match(txt, "Dagens pass: paddling 26,0 km / 6 h 5 min\\.")
   # 3. Qualitative class: 82.6 bpm is low intensity even against a
   #    conservative HRmax, and 365 min is the top duration band.
-  expect_match(txt, "Mycket långt lågintensivt pass — stor aerob volym")
-  expect_match(txt, "Måttlig återhämtning trots låg intensitet")
+  expect_match(txt, "lugnt och mycket långt, stor aerob volym")
+  expect_match(txt, "Lugnt, men längden kräver återhämtning")
   # 4. Not a rest day
   expect_false(grepl("Vilodag", txt))
 })
@@ -591,6 +591,6 @@ test_that("the week line labels its running-only metrics on a paddling week", {
     hr_max = 185, hr_rest = 50,
     hr_max_alt = 185
   )
-  expect_match(line, "Mellanzon-andel \\(löpning\\) [0-9]+%")
-  expect_match(line, "Alternativt: 6,1 h")
+  expect_match(line, "Av löpningen de senaste 28 dagarna har [0-9]+ % gått i mellanzonen")
+  expect_match(line, "Annan träning senaste 7 dagarna: 6,1 h")
 })

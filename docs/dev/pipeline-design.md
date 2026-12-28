@@ -111,7 +111,7 @@ device scan --apply`; see `docs/user/cli-reference.md`.
 
 ### Notification chain
 
-**Health data** — debounced, delta-based, silent on no-op:
+**Health data** — debounced, state-based, silent on no-op:
 
 ```
 POST /v1/health
@@ -120,20 +120,20 @@ POST /v1/health
   ...                          (more pushes extend the set, reset timer)
   → after TRANING_HEALTH_DEBOUNCE seconds quiet (default 600):
     _flush_pending_health() → _import_and_notify()
-      1. before = load_health_data()
-      2. after  = import_health_export(pending_files)
-      3. text   = health_insight_delta(before, after)
-      4. notify(text)  if text is non-empty; otherwise stay silent
+      1. inst/notify_helper.R imports the files
+      2. first flush of the day: health_insight_readiness(), later ones:
+         health_insight_update() against .notify_state.json
+      3. notify(prosa) if non-empty; otherwise stay silent
 ```
 
 Multiple HAE batches that arrive within the debounce window collapse
-into one import and at most one notification. An empty delta produces
-no notification at all (silent success). Errors and timeouts always
-notify.
+into one import and at most one notification. Errors and timeouts always
+notify. No notification body is longer than 255 characters; see
+`docs/dev/notify-stance.md`, "Längd och språk".
 
 Example notifications:
-- `"Hälsa 9 apr.: HRV 55 ms (-12 vs 7d), sömn 4.2 h (kort natt)"`
-- `"Hälsoimport: MISSLYCKADES (3s)"`
+- `"Dagsform 🟢 Grön 81. Drar ner: kort sömn (6,0 h, -1,2 mot veckosnittet)."`
+- `"Hälsoimporten misslyckades efter 3 s. Felet står i serverloggen."`
 
 A `threading.Lock` serializes the import call to avoid RData cache
 corruption when the timer fires concurrently with anything else.

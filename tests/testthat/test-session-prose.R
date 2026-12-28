@@ -3,7 +3,7 @@
 # Three concerns are exercised here:
 #   A) Readiness verdict must override TSB phrasing on Gul/Röd days.
 #   B) Latest pass selection prefers TCX over HAE when triggered by Garmin.
-#   C) "Tidigare idag" context line surfaces other passes the user logged.
+#   C) "Tidigare i dag" context line surfaces other passes the user logged.
 
 # ---- Test fixtures ---------------------------------------------------------
 
@@ -46,7 +46,7 @@ test_that("session_prose: Röd readiness overrides Form på topp", {
     info = paste("Got:", txt)
   )
   expect_match(txt, "Röd 40")
-  expect_match(txt, "återhämtningssignaler dominerar")
+  expect_match(txt, "Vila eller ta det lugnt i morgon")
 })
 
 test_that("session_prose: Röd vs Grön on the same data yields different prose", {
@@ -221,9 +221,9 @@ test_that("session_prose: HAE-only days still produce prose (fallback)", {
 })
 
 
-# ---- Context — "Tidigare idag" -------------------------------------------
+# ---- Context — "Tidigare i dag" -------------------------------------------
 
-test_that("session_prose: 'Tidigare idag' line lists other passes today", {
+test_that("session_prose: 'Tidigare i dag' line lists other passes today", {
   d <- "2026-05-11"
   s <- dplyr::bind_rows(
     # Morning TCX run.
@@ -247,8 +247,8 @@ test_that("session_prose: 'Tidigare idag' line lists other passes today", {
     on_date = d, readiness = NULL,
     hr_rest = 50, health_daily = data.frame()
   )
-  expect_match(txt, "Tidigare idag")
-  # Morning run is one of "Tidigare idag" — check distance and sport.
+  expect_match(txt, "Tidigare i dag")
+  # Morning run is one of "Tidigare i dag" — check distance and sport.
   expect_match(txt, "löpning 8.0 km")
   expect_match(txt, "gång 2.4 km")
 })
@@ -278,8 +278,8 @@ test_that("session_prose: context line drops short HAE noise segments", {
     on_date = d, readiness = NULL,
     hr_rest = 50, health_daily = data.frame()
   )
-  # No "Tidigare idag" because nothing meaningful was found.
-  expect_false(grepl("Tidigare idag", txt))
+  # No "Tidigare i dag" because nothing meaningful was found.
+  expect_false(grepl("Tidigare i dag", txt))
 })
 
 test_that("session_prose: no context line when latest is the only pass", {
@@ -291,7 +291,7 @@ test_that("session_prose: no context line when latest is the only pass", {
     on_date = "2026-05-11", readiness = NULL,
     hr_rest = 50, health_daily = data.frame()
   )
-  expect_false(grepl("Tidigare idag", txt))
+  expect_false(grepl("Tidigare i dag", txt))
 })
 
 

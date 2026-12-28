@@ -307,8 +307,10 @@ build_call_args <- function(func_name, func_args, bundle) {
   if (func_name == "recent_data_dump" && !is.null(func_args$hours)) {
     a$hours <- as.numeric(func_args$hours)
   }
-  if (func_name == "health_insight_readiness" && !is.null(func_args$on_date)) {
-    a$on_date <- as.Date(func_args$on_date)
+  if (func_name == "health_insight_readiness") {
+    # get_form is read on a screen, not pushed: the whole text.
+    a$max_chars <- Inf
+    if (!is.null(func_args$on_date)) a$on_date <- as.Date(func_args$on_date)
   }
   if (func_name == "health_insight_update") {
     if (!is.null(func_args$prev_state)) {

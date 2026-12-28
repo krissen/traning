@@ -1,5 +1,12 @@
 # tRäning — Changelog
 
+## 2026-12-29 — Notiserna ryms och håller språket
+
+- **Ingen notis är längre än 255 tecken.** Telefonen visade inte mer. Meningarna har en prioritet, och det som inte ryms utelämnas helt i stället för att klippas. Vayu och dashboarden visar hela texten.
+- **Nya lydelser i hela kedjan.** Texterna följer språkreglerna: inga tankstreck, mellanrum före procenttecken, tidsadverb i två ord och inga egna facktermer eller tekniska rester. Raden om annat än löpning börjar med sportens namn, och mellanzonsmeningen säger vilka löppass den gäller.
+- **Felnotiserna från tjänsterna är korta och på svenska** och klipps inte mitt i ett ord.
+- **Testsviten körs som en fast testperson,** så att utfallet inte beror på utvecklarens inställningar.
+
 ## 2026-12-29 — Hela natten, från rätt källa
 
 - **Nattens källa är AutoSleep, därefter klockan och sist Sleep Cycle.** En källa hoppas över när den bara har tid i sängen, när den bara fångat en tupplur eller när den slutar mer än en timme före en annan. Sömnfaserna tas från klockan när den har faser för minst halva natten.

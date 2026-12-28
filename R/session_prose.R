@@ -42,50 +42,49 @@
   switch(type,
     # Z1, low cost. Source: Stoggl2014 (HVT description), Seiler2009 (Z1
     # rapid ANS recovery from <2 mM lactate sessions).
-    recovery =
-      "Lugnt löppass — aktiv återhämtning, låg belastning.",
+    recovery = "Lugnt återhämtningspass.",
     # Source: Stoggl2014 ("HVT leads to improved fat and glucose
     # utilization (Romijn et al., 1993), which is beneficial for long
     # lasting endurance events"); Seiler2010 (LIT volume builds
     # peripheral adaptations).
     endurance =
-      "Distanspass — aerob bas, stödjer all hårdare träning.",
+      "Distanspass som bygger aerob bas och stödjer all hårdare träning.",
     # Source: Seiler2009 Table 3 (extended Z1 → glycogen depletion +
     # increased fat oxidation). Coggan2003 caveat on volume cost handled
     # in line 2.
-    long =
-      "Långpass — uthållighetens grund, bygger aerob bas och bränsleekonomi.",
+    long = "Långpass som bygger uthållighet och energihushållning.",
     # Source: Stoggl2014 (THR concept) + EsteveLanao2007 (Z2 "tempo
     # pace" definition).
-    tempo =
-      "Tröskelpass — tränar att hålla en hård, jämn fart.",
+    tempo = "Tröskelpass som tränar dig att hålla en hård, jämn fart.",
     # Source: Seiler2009 Table 6 (threshold-interval formats);
     # Stoggl2014 (THR group sessions).
-    threshold_intervals =
-      "Tröskelintervaller — lyfter laktattröskeln genom upprepad exponering.",
+    threshold_intervals = "Tröskelintervaller som höjer laktattröskeln.",
     # Source: Stoggl2014 (HIIT: increased stroke volume, O2 extraction,
     # buffer capacity); Seiler2010 (Zone 4-5 typical durations 15-60 min).
-    vo2max =
-      "Kvalitetspass — VO2max-stimulus mot taket av aerob kapacitet.",
+    vo2max = "Kvalitetspass nära taket för syreupptagningen.",
     # Source: Lucia2003a (cycling TT analog: "must tolerate high
     # constant workloads at or above ~90% VO2max during entire TT").
-    race_pace =
-      "Race-pace — maximal aerob stress, race-specifik fart.",
-    race =
-      "Race-pace — maximal aerob stress, race-specifik fart.",
+    race_pace = "Pass i tävlingsfart, mycket krävande för konditionen.",
+    race = "Pass i tävlingsfart, mycket krävande för konditionen.",
     # Folklore-level — flagged in session-taxonomy primer §Classification
     # notes #3 (Gosta Holmer, Seiler2009 historical section).
-    fartlek =
-      "Fartlek — aerob bas med ostrukturerad fartväxling.",
+    fartlek = "Fartlek med växlande fart som bygger aerob bas.",
     # Folklore — no primary peer-reviewed source. Flagged in
     # session-taxonomy primer §Classification notes #4.
-    hill =
-      "Backintervaller — neuromuskulär drivkraft mot lutning.",
+    hill = "Backintervaller som tränar kraften uppför.",
     NA_character_
   )
 }
 
 # ---- Line 2: recovery hint + week-context triggers -------------------------
+
+# Shared with the alternative-training line of the day summary
+# (R/day_summary.R), so that one situation is worded one way.
+.RECOVERY_LOW <- "Lätt att återhämta sig från."
+.RECOVERY_VOLUME <- "Lugnt, men längden kräver återhämtning."
+.RECOVERY_MODERATE <- "Planera ett lugnare pass i morgon."
+.RECOVERY_HIGH <-
+  "Kräver mycket återhämtning, så vänta minst 48 h med nästa kvalitetspass."
 
 # Recovery-cost wording per type. Sources (primary, in order of strength):
 #   Stanley2013 (recovery-window__primer.md §1) — overnight HRV-suppression
@@ -102,31 +101,32 @@
     # Z1 short / fartlek — system clears within hours (Seiler2007: <VT1
     # → ANS back to baseline in 5-10 min in HT athletes; Stanley2013:
     # LI sessions need at most 24 h overnight).
-    recovery = "Låg återhämtningskostnad.",
-    endurance = "Låg återhämtningskostnad.",
-    fartlek = "Låg återhämtningskostnad.",
+    recovery = .RECOVERY_LOW,
+    endurance = .RECOVERY_LOW,
+    fartlek = .RECOVERY_LOW,
     # Long run carries volume-based fatigue distinct from intensity
     # (Coggan2003 Level 2: ">75 min may take more than 24 h").
-    long =
-      "Måttlig återhämtning trots låg intensitet — volymen kostar.",
+    long = .RECOVERY_VOLUME,
     # Stanley2013: threshold (HRmax 82-89%) → 24-48 h HRV suppression.
     # Seiler2007: above-VT1 work costs ~30 min acute ANS recovery
     # regardless of whether it is threshold or above VT2.
-    tempo =
-      "Måttlig återhämtning, planera lugnare i morgon.",
-    threshold_intervals =
-      "Måttlig återhämtning, planera lugnare i morgon.",
+    tempo = .RECOVERY_MODERATE,
+    threshold_intervals = .RECOVERY_MODERATE,
     # Stanley2013: HI (HRmax >90%, lactate >4 mM) → "at least 48 h".
     # Window 48-72 h documented in recovery-window primer §Cross-cutting.
-    vo2max =
-      "Hög återhämtningskostnad; nästa kvalitetspass tidigast om 48 h.",
-    race_pace =
-      "Hög återhämtningskostnad; räkna med 48–72 h innan full återhämtning.",
-    race =
-      "Hög återhämtningskostnad; räkna med 48–72 h innan full återhämtning.",
-    hill =
-      "Hög återhämtningskostnad; nästa kvalitetspass tidigast om 48 h.",
+    vo2max = .RECOVERY_HIGH,
+    race_pace = "Räkna med 48–72 h till full återhämtning.",
+    race = "Räkna med 48–72 h till full återhämtning.",
+    hill = .RECOVERY_HIGH,
     NA_character_
+  )
+}
+
+# The share of running time in the middle zone, over the last `days` days.
+.z2_sentence <- function(share, days) {
+  sprintf(
+    "Av löpningen de senaste %d dagarna har %d %% gått i mellanzonen.",
+    days, round(share * 100)
   )
 }
 
@@ -141,11 +141,7 @@
   if (!is.finite(z2_frac_90d) || z2_frac_90d <= 0.20) {
     return(NULL)
   }
-  pct <- round(z2_frac_90d * 100)
-  paste0(
-    "Mellanzon-andelen senaste 90 dagarna ", pct,
-    "% — överväg att köra de lugna passen lugnare."
-  )
+  paste(.z2_sentence(z2_frac_90d, 90), "Kör gärna de lugna passen lugnare.")
 }
 
 # Z3-count-this-week guard. Source: Seiler2010 verbatim
@@ -158,10 +154,13 @@
     return(NULL)
   }
   if (z3_count_7d == 2) {
-    return(paste0("Andra kvalitetspasset i veckan — på spåret."))
+    return("Andra kvalitetspasset på 7 dagar, det är lagom.")
   }
   if (z3_count_7d >= 3) {
-    return(paste0("Tredje hårda passet på 7 dagar — håll koll på återhämtningssignalerna."))
+    return(sprintf(
+      "Redan %d hårda pass på 7 dagar, så håll koll på återhämtningen.",
+      z3_count_7d
+    ))
   }
   NULL
 }
@@ -198,7 +197,7 @@
   } else if (tsb >= -20) {
     list(id = "heavy", short = "Tyngre period", status = "yellow")
   } else {
-    list(id = "deep", short = "Djup belastning", status = "red")
+    list(id = "deep", short = "Mycket tung period", status = "red")
   }
 }
 
@@ -215,23 +214,27 @@
   }
   if (stance == "gasa") {
     if (ctl_held) {
-      "Utvilad — bra läge för kvalitet eller tävling."
+      "Utvilad, bra läge för ett kvalitetspass eller en tävling."
     } else {
       "Utvilad, men träningsbelastningen har minskat de senaste veckorna."
     }
   } else if (.tsb_band(tsb)$id == "low") {
     "Låg träningsbelastning på sistone."
   } else if (.tsb_band(tsb)$id == "balance") {
-    "I balans mellan träning och form."
+    "I balans mellan träning och vila."
   } else if (.tsb_band(tsb)$id == "heavy") {
-    if (ctl_rising) "Produktiv bygg-fas." else "Bär trötthet utan att forma."
+    if (ctl_rising) {
+      "Träningen bygger upp formen."
+    } else {
+      "Du är trött, men träningsmängden ökar inte."
+    }
   } else {
     # TSB < -20: the "deeply negative" zone. Per Carrard2021 the term
     # "overreaching" is a duration-and-supercompensation-dependent
     # diagnosis — TSB alone is a leading indicator. Phrase guards
     # against false claim per
     # tsb-narrative__implications.md §Caveats #4.
-    "Djup belastning — överväg vila om mönstret hålls."
+    "Belastningen är mycket hög. Överväg vila om det håller i sig."
   }
 }
 
@@ -315,17 +318,12 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
     return(.session_prose_fallback(latest, runs, sport))
   }
 
-  parts <- character()
-  l1 <- .session_line_functional(cls$type)
-  if (!is.na(l1)) parts <- c(parts, l1)
-  l2 <- .session_line_functional_recovery(cls)
-  if (length(l2) > 0) parts <- c(parts, l2)
-
   # State line: blends morning-readiness verdict with TSB band. Shares
-  # the .day_state_line() helper from R/day_summary.R so a fix to the
+  # the .day_state_parts() helper from R/day_summary.R so a fix to the
   # narrative logic propagates to both per-pass and 21:30 summaries.
   # See research/_analys/tsb-narrative__implications.md §Caveats for
   # why readiness must override TSB phrasing on Gul/Röd days.
+  state <- character()
   if (isTRUE(include_tsb)) {
     if (is.null(readiness) && is.null(health_daily)) {
       health_daily <- tryCatch(load_health_data(),
@@ -333,39 +331,40 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
       )
     }
     state <- tryCatch(
-      .day_state_line(summaries, health_daily, on_date,
+      .day_state_parts(summaries, health_daily, on_date,
         hr_max = hr_max, hr_rest = hr_rest,
         readiness = readiness, say_unjudged = FALSE
       ),
-      error = function(e) NULL
+      error = function(e) character()
     )
-    if (!is.null(state)) parts <- c(parts, state)
   }
 
-  # "Tidigare idag" — other passes the user has logged today, with the
+  # "Tidigare i dag" — other passes the user has logged today, with the
   # classified session removed. Filters out HAE autopause-noise (<1 km
   # AND <10 min). Returns NULL when there's nothing notable to add.
   ctx <- .session_today_context_line(
     .session_other_today(summaries, latest, on_date)
   )
-  if (!is.null(ctx)) parts <- c(parts, ctx)
 
   # Rolling-context triggers (Z2-trap >20%, Z3-count ≥2/week).
-  if (identical(cls$zone, "Z2")) {
-    z2 <- session_z2_fraction(summaries, on_date = on_date, days = 90)
-    extra <- .line_z2_trap(z2)
-    if (!is.null(extra)) parts <- c(parts, extra)
+  z2_line <- if (identical(cls$zone, "Z2")) {
+    .line_z2_trap(session_z2_fraction(summaries, on_date = on_date, days = 90))
   }
-  if (identical(cls$zone, "Z3")) {
-    z3n <- session_z3_count(summaries,
-      on_date = on_date, days = 7,
-      hr_max = hr_max
-    )
-    extra <- .line_z3_weekly(z3n)
-    if (!is.null(extra)) parts <- c(parts, extra)
+  z3n <- if (identical(cls$zone, "Z3")) {
+    session_z3_count(summaries, on_date = on_date, days = 7, hr_max = hr_max)
   }
+  z3_line <- if (!is.null(z3n)) .line_z3_weekly(z3n)
 
-  paste(parts, collapse = " ")
+  # Priority order: docs/dev/notify-stance.md, "Längd".
+  .fit_notification(list(
+    .part(1, .session_line_functional(cls$type)),
+    .part(4, .session_line_recovery(cls$type)),
+    .part(2, unname(state["verdict"])),
+    .part(5, unname(state["load"])),
+    .part(7, ctx),
+    .part(6, z2_line),
+    .part(if (isTRUE(z3n >= 3)) 3 else 8, z3_line)
+  ))
 }
 
 # ---- Latest-pass selection -----------------------------------------------
@@ -395,7 +394,7 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
   utils::tail(filtered, 1)
 }
 
-# ---- "Tidigare idag" context ---------------------------------------------
+# ---- "Tidigare i dag" context ---------------------------------------------
 
 # Return the day's sessions minus the one just described. The latest
 # ROW is removed (not the whole sport-day), so a morning run still shows
@@ -441,16 +440,7 @@ session_prose <- function(summaries, sport = "running", on_date = NULL,
       u$n_segments[i], u$km[i], u$min[i]
     )
   }, character(1))
-  paste0("Tidigare idag: ", paste(parts, collapse = " + "), ".")
-}
-
-# Compose the optional second line with recovery hint + Z2/Z3 triggers.
-# Keeps line-2 logic in one place so tests can target it.
-.session_line_functional_recovery <- function(cls) {
-  out <- character()
-  rec <- .session_line_recovery(cls$type)
-  if (!is.na(rec)) out <- c(out, rec)
-  out
+  paste0("Tidigare i dag: ", paste(parts, collapse = " + "), ".")
 }
 
 #' Append rolling-context lines (Z2-trap, Z3-count) to existing prose
@@ -542,7 +532,7 @@ session_prose_with_context <- function(base, summaries, cls,
         format(latest$sessionStart[1], "%Y-%m")
     )
     month_km <- round(sum(as.numeric(month_runs$distance) / 1000), 0)
-    positive <- paste0("Månadens total: ", month_km, " km")
+    positive <- paste0("Totalt i månaden: ", month_km, " km")
   }
   paste0(base, ". ", positive, ".")
 }

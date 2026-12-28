@@ -28,7 +28,7 @@
 # The one place that decides what "a session" is: one calendar day of
 # one sport, however many auto-pause segments the source split it into.
 # Every surface — the "Dagens pass" inventory, the dominant-effort
-# class, the weekly stats, and the per-pass "Tidigare idag" line — reads
+# class, the weekly stats, and the per-pass "Tidigare i dag" line — reads
 # its sessions from here, so n_segments, km and min can never disagree
 # between them (the 5-pass-vs-3-pass and 3x15-min bugs were four
 # aggregations giving four answers).
@@ -170,7 +170,7 @@
 # had the time. The 90-minute gate is the same `long` threshold the
 # session classifiers use.
 #
-# Shared by the day summary and the "Tidigare idag" line in
+# Shared by the day summary and the "Tidigare i dag" line in
 # session_prose(), so the two notifications describe the same session
 # the same way.
 .per_sport_fragment <- function(label, n, km, mn) {
@@ -206,6 +206,16 @@
     )
   }, character(1))
   paste0("Dagens pass: ", paste(parts, collapse = " + "), ".")
+}
+
+# The inventory when the full line does not fit.
+.day_sports_short <- function(per_sport) {
+  if (nrow(per_sport) > 0) {
+    sprintf(
+      "I dag: %d pass, %s totalt.",
+      sum(per_sport$n), .fmt_duration_sv(sum(per_sport$min))
+    )
+  }
 }
 
 # Classify the dominant running session of the day, if any. Returns NULL
@@ -310,37 +320,32 @@
 # fragment rather than 12 hard-coded sentences, so every claim only has
 # to be sourced once.
 
+# Every alternative line opens with the sport, so that it can never be read as
+# a second verdict on the run.
+#
 # Family `aerobic`. "Bygger aerob bas" / "stor aerob volym" rest on
 # Stöggl & Sperlich 2014's HVT description (improved fat and glucose
 # utilisation, beneficial for long-lasting endurance events) — the same
 # source that already carries the endurance and long-run lines in
-# .session_line_functional(). "Räknas som kvalitet i veckans dos" is
-# Seiler 2010's HIT-frequency rule.
-.alt_text_aerobic <- function(class) {
+# .session_line_functional(). "Räknas som veckans kvalitet" is Seiler 2010's
+# HIT-frequency rule.
+.alt_text_aerobic <- function(class, label, dur) {
   switch(class,
     low_short = ,
-    low_medium =
-      "Lugnt alternativpass — rörelse till låg kostnad.",
-    low_long =
-      "Långt lågintensivt pass — bygger aerob bas.",
+    low_medium = sprintf("%s: lugnt pass som är lätt att återhämta sig från.", label),
+    low_long = sprintf("%s %s: lugnt och långt, bygger aerob bas.", label, dur),
     low_very_long =
-      "Mycket långt lågintensivt pass — stor aerob volym.",
-    moderate_short =
-      "Kort pass i mellanzonen.",
+      sprintf("%s %s: lugnt och mycket långt, stor aerob volym.", label, dur),
+    moderate_short = sprintf("%s: kort pass i mellanzonen.", label),
     moderate_medium = ,
     moderate_long =
-      paste(
-        "Alternativpass i mellanzonen — kostar återhämtning trots",
-        "att det inte är löpning."
-      ),
+      sprintf("%s i mellanzonen kräver återhämtning även utan löpning.", label),
     moderate_very_long =
-      "Långt pass i mellanzonen — hög sammanlagd belastning.",
+      sprintf("%s %s i mellanzonen ger hög belastning.", label, dur),
     hard_short = ,
-    hard_medium =
-      "Hårt alternativpass — räknas som kvalitet i veckans dos.",
+    hard_medium = sprintf("%s: hårt pass som räknas som ett av veckans kvalitetspass.", label),
     hard_long = ,
-    hard_very_long =
-      "Långt och hårt alternativpass — tung post i veckan.",
+    hard_very_long = sprintf("%s: långt och hårt pass, tungt för veckan.", label),
     NULL
   )
 }
@@ -360,27 +365,23 @@
     low_medium = ,
     low_long = ,
     low_very_long = ,
-    moderate_short =
-      sprintf(
-        "%s — utanför löpdosen, men med i veckans totalbelastning.",
-        label
-      ),
+    moderate_short = sprintf("%s räknas in i veckans belastning.", label),
     moderate_medium = ,
     moderate_long = ,
     moderate_very_long =
-      sprintf("%s i mellanzonen — kostar återhämtning.", label),
+      sprintf("%s i mellanzonen kräver återhämtning.", label),
     hard_short = ,
     hard_medium = ,
     hard_long = ,
     hard_very_long =
-      sprintf("%s på hög puls — räknas som kvalitet i veckans dos.", label),
+      sprintf("%s på hög puls räknas som ett av veckans kvalitetspass.", label),
     NULL
   )
   if (is.null(base)) {
     return(NULL)
   }
   if (class %in% c("low_long", "low_very_long")) {
-    base <- paste(base, "Volymen kostar.")
+    base <- paste(base, "Längden märks också.")
   }
   base
 }
@@ -393,11 +394,11 @@
   }
 
   # No HR: state what the session was and how long it lasted, nothing
-  # else. "Stor volym i veckan" is a claim about the dose, not the
+  # else. "Mycket träningstid" is a claim about the dose, not the
   # intensity, so the volume rule survives.
   if (startsWith(cls, "nohr_")) {
     if (alt$duration_min >= .ALT_DUR_LONG) {
-      return(sprintf("%s %s — stor volym i veckan.", label, dur))
+      return(sprintf("%s %s ger mycket träningstid i veckan.", label, dur))
     }
     return(sprintf("%s %s.", label, dur))
   }
@@ -406,11 +407,11 @@
   # evidence of a low load. Never call such a session "lugnt".
   if (identical(alt$hr_reliability, "intermittent") &&
     identical(alt$intensity, "low")) {
-    return(sprintf("%s %s — med i veckans totalbelastning.", label, dur))
+    return(sprintf("%s %s räknas in i veckans belastning.", label, dur))
   }
 
   if (identical(alt$modality, "aerobic")) {
-    return(.alt_text_aerobic(cls))
+    return(.alt_text_aerobic(cls, label, dur))
   }
   .alt_text_other(cls, label)
 }
@@ -429,13 +430,13 @@
     return(NULL)
   }
   if (identical(cost, "high")) {
-    return("Hög återhämtningskostnad; nästa kvalitetspass tidigast om 48 h.")
+    return(.RECOVERY_HIGH)
   }
   if (identical(cost, "moderate")) {
     if (identical(alt$intensity, "low")) {
-      return("Måttlig återhämtning trots låg intensitet — volymen kostar.")
+      return(.RECOVERY_VOLUME)
     }
-    return("Måttlig återhämtning, planera lugnare i morgon.")
+    return(.RECOVERY_MODERATE)
   }
   NULL
 }
@@ -465,7 +466,7 @@
       .recovery_cost_rank(alt$recovery_cost)) {
     rec <- NULL
   }
-  paste(c(functional, rec), collapse = " ")
+  unique(c(paste(c(functional, rec), collapse = " "), functional))
 }
 
 # Weekly alternative-training dose. Hours are what the athlete
@@ -575,22 +576,20 @@
     return(NULL)
   }
 
-  # "%d%%" without a space, matching the Z2 share ("53%") that can
-  # appear in the same sentence.
   nohr <- alt_week$nohr_fraction
   share_trustworthy <- is.finite(share) &&
     (!is.finite(nohr) || nohr < 0.25)
-  if (!share_trustworthy) {
-    return(sprintf("Alternativt: %s h.", fmt_dec_sv(hours)))
-  }
-  sprintf(
-    "Alternativt: %s h (%d%% av veckans belastning).",
-    fmt_dec_sv(hours), round(share * 100)
+  opening <- sprintf(
+    "Annan träning senaste 7 dagarna: %s h", fmt_dec_sv(hours)
   )
+  if (!share_trustworthy) {
+    return(paste0(opening, "."))
+  }
+  sprintf("%s, %d %% av belastningen.", opening, round(share * 100))
 }
 
-# Compose the dominant-purpose line: "Tröskelpass dominerade dagens
-# stimulus." or NULL when no running was done.
+# Compose the dominant-purpose line, "Tröskelpass.", or NULL when no running
+# was done.
 .day_purpose_line <- function(running_class, n_running) {
   if (is.null(running_class) || running_class$type == "unknown") {
     return(NULL)
@@ -602,8 +601,8 @@
     tempo = "tröskelpass",
     threshold_intervals = "tröskelintervaller",
     vo2max = "kvalitetspass",
-    race_pace = "race-pace",
-    race = "race-pace",
+    race_pace = "pass i tävlingsfart",
+    race = "pass i tävlingsfart",
     fartlek = "fartlek",
     hill = "backintervaller",
     NULL
@@ -612,13 +611,7 @@
     return(NULL)
   }
   if (n_running > 1) {
-    sprintf(
-      "Tyngdpunkt: %s.",
-      paste0(
-        toupper(substr(type_sv, 1, 1)),
-        substr(type_sv, 2, nchar(type_sv))
-      )
-    )
+    sprintf("Viktigast i löpningen: %s.", type_sv)
   } else {
     sprintf(
       "%s%s.", toupper(substr(type_sv, 1, 1)),
@@ -659,8 +652,14 @@
 # chosen for the whole summary (same contract as compute_trimp()'s
 # hr_max), and day_summary_prose() passes it to both; overriding the
 # denominator everywhere at once is the caller's intent, not a mix-up.
-.day_week_line <- function(summaries, on_date, hr_max = NULL,
-                           hr_rest = NULL, hr_max_alt = NULL) {
+.day_week_line <- function(...) {
+  parts <- .day_week_parts(...)
+  if (length(parts) > 0) paste(parts, collapse = " ")
+}
+
+# The same as separate sentences, named by kind for the priority order.
+.day_week_parts <- function(summaries, on_date, hr_max = NULL,
+                            hr_rest = NULL, hr_max_alt = NULL) {
   z3_run <- session_z3_count(summaries,
     on_date = on_date, days = 7,
     hr_max = hr_max
@@ -675,44 +674,36 @@
 
   parts <- character()
   if (z3_tot >= 3) {
-    parts <- c(parts, sprintf(
+    parts["warning"] <- sprintf(
       paste(
-        "Veckan: %d hårda pass totalt (%d löpning, %d alternativt)",
-        "— håll koll på återhämtningen."
+        "Hårda pass senaste 7 dagarna: %d (löpning %d, annan träning %d).",
+        "Håll koll på återhämtningen."
       ),
       z3_tot, z3_run, z3_alt
-    ))
+    )
   } else {
     if (z3_run == 2) {
-      parts <- c(parts, "Veckan (löpning): 2 kvalitetspass, på spåret.")
+      parts["count"] <- "Två kvalitetspass i löpningen på 7 dagar, det är lagom."
     } else if (z3_run == 1) {
-      parts <- c(parts, "Veckan (löpning): 1 kvalitetspass.")
+      parts["count"] <- "Ett kvalitetspass i löpningen på 7 dagar."
     }
     if (z3_alt >= 1) {
-      parts <- c(parts, sprintf(
-        "Plus %d %s alternativpass.", z3_alt,
-        if (z3_alt == 1) "hårt" else "hårda"
-      ))
+      parts["hard_alt"] <- paste(
+        "Dessutom",
+        if (z3_alt == 1) "ett hårt pass" else paste(z3_alt, "hårda pass"),
+        "i annan träning."
+      )
     }
   }
 
   if (is.finite(z2_28) && z2_28 > 0.20) {
-    parts <- c(
-      parts,
-      sprintf(
-        "Mellanzon-andel (löpning) %d%% senaste 28 dagarna.",
-        round(z2_28 * 100)
-      )
-    )
+    parts["z2"] <- .z2_sentence(z2_28, 28)
   }
 
   dose <- .alt_week_dose_line(alt_week)
-  if (!is.null(dose)) parts <- c(parts, dose)
+  if (!is.null(dose)) parts["dose"] <- dose
 
-  if (length(parts) == 0) {
-    return(NULL)
-  }
-  paste(parts, collapse = " ")
+  parts
 }
 
 # Today's TSB (NA when not computable), whether CTL is higher than a week ago
@@ -747,10 +738,17 @@
 #
 # say_unjudged = FALSE leaves out "Dagsformen kan inte bedömas än": the
 # session notification is about the session, not about missing health data.
-.day_state_line <- function(summaries, health_daily, on_date,
-                            hr_max = NULL, hr_rest = NULL,
-                            readiness = NULL, rest_day = FALSE,
-                            say_unjudged = TRUE) {
+.day_state_line <- function(...) {
+  parts <- .day_state_parts(...)
+  if (length(parts) > 0) paste(parts, collapse = " ")
+}
+
+# The same as separate sentences: "verdict" (the form, or that it cannot be
+# judged) and "load" (what TSB says).
+.day_state_parts <- function(summaries, health_daily, on_date,
+                             hr_max = NULL, hr_rest = NULL,
+                             readiness = NULL, rest_day = FALSE,
+                             say_unjudged = TRUE) {
   load <- tryCatch(
     .day_load(summaries, health_daily, on_date, hr_max, hr_rest),
     error = function(e) NULL
@@ -796,8 +794,9 @@
 
   # Grön and no verdict: the load sentence says it all.
   if (is.na(status) || status == "Grön") {
-    out <- paste(c(if (say_unjudged) quality$unjudged, tsb_text), collapse = " ")
-    return(if (nzchar(out)) out else NULL)
+    return(c(
+      verdict = if (say_unjudged) quality$unjudged, load = tsb_text
+    ))
   }
 
   score <- readiness$score
@@ -810,13 +809,13 @@
   if (status == "Röd") {
     # Hard override — TSB form claim could actively mislead
     # the user when autonomic/sleep signals are degraded.
-    return(paste0(
-      prefix, " — återhämtningssignaler dominerar. Vila eller lugnt imorgon."
+    return(c(
+      verdict = paste0(prefix, ". Vila eller ta det lugnt i morgon.")
     ))
   }
   # A deep-load sentence already carries the advice.
-  advice <- if (stance == "håll") " — avvakta med hårda pass." else "."
-  paste(c(paste0(prefix, advice), tsb_text), collapse = " ")
+  advice <- if (stance == "håll") ", så avvakta med hårda pass." else "."
+  c(verdict = paste0(prefix, advice), load = tsb_text)
 }
 
 # Does the day's active_energy look like a workout happened, even though
@@ -983,7 +982,7 @@
 
 # The summary of a day without registered sessions.
 .day_without_sessions <- function(date, summaries, health_daily, freshness,
-                                  hr_max, hr_rest) {
+                                  hr_max, hr_rest, lead = NULL) {
   if (is.null(freshness) && date >= Sys.Date() - 1) {
     freshness <- .day_freshness(summaries, health_daily)
   }
@@ -1001,18 +1000,29 @@
     # .day_state_line). The readiness half can be fresh, but it travels
     # with the unreliable TSB half through one function, so the honest
     # move is to drop the whole line.
-    return(paste0("Inga registrerade pass — ", stale$prose))
+    return(.fit_notification(list(
+      .part(0, lead),
+      .part(
+        1, paste("Inga registrerade pass.", stale$prose),
+        "Inga registrerade pass, och underlaget är ofullständigt."
+      )
+    )))
   }
   rest_day <- .workouts_delivered(freshness, date)
   opening <- if (rest_day) "Vilodag." else "Inga pass har kommit in ännu."
   if (is.null(summaries) || nrow(summaries) == 0) {
-    return(opening)
+    return(.fit_notification(list(.part(0, lead), .part(1, opening))))
   }
   # Not a known rest day: the state line then never urges quality or racing.
-  state <- .day_state_line(summaries, health_daily, date, hr_max, hr_rest,
+  state <- .day_state_parts(summaries, health_daily, date, hr_max, hr_rest,
     rest_day = rest_day
   )
-  paste(c(opening, state), collapse = " ")
+  .fit_notification(list(
+    .part(0, lead),
+    .part(1, opening),
+    .part(2, unname(state["verdict"])),
+    .part(3, unname(state["load"]))
+  ))
 }
 
 # Number of sessions the summary of a day rests on, 0 when it calls the day
@@ -1054,15 +1064,19 @@
 #' @param freshness Optional pre-computed \code{data_freshness()} list.
 #'   NULL = probe the receiver (current-day summaries only). Supply
 #'   this in tests to avoid network access.
-#' @return Character string. Always non-empty; "Vilodag." on full
-#'   rest days when no PMC context is computable, or a
-#'   data-is-missing line when the feed has gone quiet.
+#' @param correction TRUE when a summary already sent is sent again; the
+#'   text then opens with "Rättad summering.".
+#' @return Character string. Always non-empty and within the notification
+#'   length limit; "Vilodag." on full rest days when no PMC context is
+#'   computable, or a data-is-missing line when the feed has gone quiet.
 #' @export
 day_summary_prose <- function(summaries, date = Sys.Date(),
                               hr_max = NULL, hr_rest = NULL,
                               health_daily = NULL,
-                              freshness = NULL) {
+                              freshness = NULL,
+                              correction = FALSE) {
   date <- as.Date(date)
+  lead <- if (correction) "Rättad summering."
 
   # Loaded before the empty-summaries branch: the freshness guard uses
   # the newest health-metric day as fallback when the receiver does not
@@ -1075,17 +1089,13 @@ day_summary_prose <- function(summaries, date = Sys.Date(),
 
   if (.day_session_count(summaries, date) == 0L) {
     return(.day_without_sessions(
-      date, summaries, health_daily, freshness, hr_max, hr_rest
+      date, summaries, health_daily, freshness, hr_max, hr_rest, lead
     ))
   }
 
   todays <- summaries %>%
     dplyr::filter(as.Date(.data$sessionStart) == date)
   per_sport <- .day_per_sport(todays)
-
-  parts <- character()
-  l_sports <- .day_sports_line(per_sport)
-  if (!is.null(l_sports)) parts <- c(parts, l_sports)
 
   cls <- .day_running_class(todays, summaries, hr_max = hr_max)
   # na.rm: str_detect() returns NA for an NA sport, and without this the
@@ -1096,9 +1106,6 @@ day_summary_prose <- function(summaries, date = Sys.Date(),
   n_running <- sum(stringr::str_detect(tolower(todays$sport), "running"),
     na.rm = TRUE
   )
-  l_purpose <- .day_purpose_line(cls, n_running)
-  if (!is.null(l_purpose)) parts <- c(parts, l_purpose)
-
   # One all-sport HRmax anchor for every alternative-training figure in
   # this summary — the same denominator compute_trimp() uses — resolved
   # once so the day line and the week line can't disagree.
@@ -1117,16 +1124,25 @@ day_summary_prose <- function(summaries, date = Sys.Date(),
     alt,
     run_recovery_cost = if (is.null(cls)) NULL else cls$recovery_cost
   )
-  if (!is.null(l_alt)) parts <- c(parts, l_alt)
 
-  l_state <- .day_state_line(summaries, health_daily, date, hr_max, hr_rest)
-  if (!is.null(l_state)) parts <- c(parts, l_state)
-
-  l_week <- .day_week_line(summaries, date,
+  state <- .day_state_parts(summaries, health_daily, date, hr_max, hr_rest)
+  week <- .day_week_parts(summaries, date,
     hr_max = hr_max,
     hr_rest = hr_rest, hr_max_alt = hr_max_alt
   )
-  if (!is.null(l_week)) parts <- c(parts, l_week)
 
-  paste(parts, collapse = " ")
+  # Priority order: docs/dev/notify-stance.md, "Längd".
+  .fit_notification(list(
+    .part(0, lead),
+    .part(1, .day_sports_line(per_sport), .day_sports_short(per_sport)),
+    .part(5, .day_purpose_line(cls, n_running)),
+    .part(if (isTRUE(alt$recovery_cost == "high")) 4 else 7, l_alt),
+    .part(2, unname(state["verdict"])),
+    .part(6, unname(state["load"])),
+    .part(3, unname(week["warning"])),
+    .part(8, unname(week["count"])),
+    .part(8, unname(week["hard_alt"])),
+    .part(9, unname(week["z2"])),
+    .part(10, unname(week["dose"]))
+  ))
 }

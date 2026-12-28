@@ -5,7 +5,7 @@
 today <- Sys.Date()
 # Today's sleep counts at any hour, so that the suite can run at night.
 local_mocked_bindings(.NIGHT_OVER_HOUR = 0L)
-unjudged <- "Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas."
+unjudged <- "Dagsformen kan inte bedömas än eftersom HRV/sömn/vilopuls saknas."
 verdict <- "Grön|Gul|Röd|\U0001F7E2|\U0001F7E1|\U0001F534"
 
 # 90 days of runs and health values; `present` is what has arrived today, and
@@ -143,7 +143,7 @@ test_that("the first component after an unjudged morning gives the verdict", {
     health_insight_update(surface_bundle("heart_rate_variability"), prev)
   )
   expect_equal(out$trigger, "rerender")
-  expect_match(out$prosa, paste0("\\. ", out$status, " ", out$score, "\\.$"))
+  expect_match(out$prosa, paste0("^Dagsform uppdaterad: ", out$status, " ", out$score, "\\."))
 })
 
 # "Drar ner:" and "OK:" as the surfaces that name components show them.
@@ -215,7 +215,7 @@ test_that("the update names what arrived in the words of the morning", {
     morning_status = "Grön", morning_score = 82
   )
   out <- suppressMessages(health_insight_update(bundle, prev))
-  expect_match(out$prosa, "HRV 47 ms, kort sömn \\(3,0 h, -4,2 vs normalt\\)\\. Grön 82")
+  expect_match(out$prosa, "från Grön 82 .*HRV 47 ms, kort sömn \\(3,0 h, -4,2 mot veckosnittet\\)")
 })
 
 test_that("a component without a score is not called OK", {

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -10,6 +11,38 @@ import requests
 from ..settings import get_settings
 
 log = logging.getLogger(__name__)
+
+# The phone showed exactly the first 255 characters of a longer body (observed
+# 2026-12-28; no vendor documentation states this figure). The R side keeps
+# the same number in R/notify_fit.R.
+NOTIFY_MAX_CHARS = 255
+
+
+def notify_length(text: str) -> int:
+    """Length in UTF-16 units, so that an emoji counts as two."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def first_fit(*wordings: str) -> str:
+    """Return the first wording within the limit, else the last one.
+
+    Order the wordings from fullest to shortest; the last must always fit.
+    Nothing is ever cut.
+    """
+    for text in wordings:
+        if notify_length(text) <= NOTIFY_MAX_CHARS:
+            return text
+    return wordings[-1]
+
+
+def fetch_message(fetch_output: str) -> str:
+    """The Garmin timer's "new activities" line, from the fetch command's output."""
+    found = re.findall(r"fetched (\d+)", fetch_output)
+    if not found:
+        return "Garmin: nya aktiviteter hämtade."
+    count = int(found[-1])
+    noun = "ny aktivitet hämtad" if count == 1 else "nya aktiviteter hämtade"
+    return f"Garmin: {count} {noun}."
 
 
 def notify(title: str, message: str) -> bool:
@@ -22,6 +55,9 @@ def notify(title: str, message: str) -> bool:
     settings = get_settings()
     ha_url = settings.ha_url
     ha_token = settings.ha_token
+
+    if notify_length(message) > NOTIFY_MAX_CHARS:
+        log.warning("Avisering längre än %d tecken: %s", NOTIFY_MAX_CHARS, title)
 
     if not ha_token:
         log.debug("HA_TOKEN not set, skipping notification")

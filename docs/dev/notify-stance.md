@@ -12,13 +12,13 @@ Indata: dagsform (Grön, Gul, Röd eller okänd), TSB och dagstyp (bekräftad vi
 | Grön, vilodag och TSB över 10 | gasa |
 | Grön i övrigt | håll |
 
-Endast hållningen gasa uppmanar till kvalitet eller tävling. Gul lägger till "avvakta med hårda pass" (utom när djup belastning redan ger rådet). Röd ger "Vila eller lugnt imorgon" utan TSB-mening. CTL-trenden visas inte som tal. Mot för sju dagar sedan skiljer den "Produktiv bygg-fas" från "Bär trötthet utan att forma" (TSB -20 till -5). Mot för 28 dagar sedan avgör den gasa-meningen: "Utvilad — bra läge för kvalitet eller tävling" när CTL fallit högst 2 poäng, annars "Utvilad, men träningsbelastningen har minskat de senaste veckorna". Saknade komponenter namnges på svenska; kvalitetsgraden skrivs aldrig ut.
+Endast hållningen gasa uppmanar till kvalitet eller tävling. Gul lägger till ", så avvakta med hårda pass" (utom när mycket hög belastning redan ger rådet). Röd ger "Vila eller ta det lugnt i morgon." utan TSB-mening. CTL-trenden visas inte som tal. Mot för sju dagar sedan skiljer den "Träningen bygger upp formen." från "Du är trött, men träningsmängden ökar inte." (TSB -20 till -5). Mot för 28 dagar sedan avgör den gasa-meningen: "Utvilad, bra läge för ett kvalitetspass eller en tävling" när CTL fallit högst 2 poäng, annars "Utvilad, men träningsbelastningen har minskat de senaste veckorna". Saknade komponenter namnges på svenska; kvalitetsgraden skrivs aldrig ut.
 
 TSB-banden följer `research/_analys/tsb-narrative__implications.md`. Trösklarna (TSB -20, -5 och 10, CTL-fallet 2 poäng, ACWR 80, 130 och 150 %) är praktiker- eller projektkonvention utan vetenskapligt belägg; ACWR-gränserna kommer från lagidrott och är inte validerade som skadeprediktor.
 
 ## Tunt underlag
 
-Med bara en komponent (kvalitet "minimal", oftast träningsbalansen innan telefonen har synkat) finns ingen färg, ingen poäng och inget råd som bygger på dem. Ytorna säger i stället "Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas." med de komponenter som saknas. Komponentraderna och belastningsmeningen står kvar, eftersom de redovisar fakta och inte domen. Kvaliteten "partial" behåller färg, poäng och parentesen med det som saknas.
+Med bara en komponent (kvalitet "minimal", oftast träningsbalansen innan telefonen har synkat) finns ingen färg, ingen poäng och inget råd som bygger på dem. Ytorna säger i stället "Dagsformen kan inte bedömas än eftersom HRV/sömn/vilopuls saknas." med de komponenter som saknas. Komponentraderna och belastningsmeningen står kvar, eftersom de redovisar fakta och inte domen. Kvaliteten "partial" behåller färg, poäng och parentesen med det som saknas.
 
 Regeln finns på ett ställe var för tal och ord. `compute_readiness()` lämnar poäng och status tomma, så att ingen läsare av tabellen kan visa dem. `.readiness_quality_note()` formulerar meningen.
 
@@ -37,7 +37,7 @@ Texten delar in komponenterna efter samma poäng som vägs in i domen. En kompon
 
 Regeln finns på ett ställe, `.pulls_down()` (R/readiness.R), som sätter kolumnerna `*_flag` i `compute_readiness()`. Morgonnotisen, uppdateringsnotisen, `get_form` (prosan och `details.*.flag`), dagsformskortet och sömnstaplarnas färg läser dem. `.form_lines()` (R/health_export.R) skriver raderna. Kvällssummeringen och passnotisen nämner bara domen och de komponenter som saknas.
 
-Orden "kort sömn", "förhöjd vilopuls", "svag HRV" och "hög akut volym" används bara under 50. Är orsaken den lägsta av normala värden står det neutrala ordet, till exempel "Drar ner: vilopuls (57 bpm, +3 vs baseline)".
+Orden "kort sömn", "förhöjd vilopuls", "svag HRV" och "mycket träning i går" används bara under 50. Är orsaken den lägsta av normala värden står det neutrala ordet, till exempel "Drar ner: vilopuls (57 bpm, +3 mot normalt)".
 
 Före ändringen avgjorde egna flaggor med andra villkor: sömn under 7 timmar och fallande HRV, vilopuls över +5 tre dagar i rad, handledstemperatur över +0,5 två dagar i rad. Mätt på 365 dagar till och med 2026-12-27:
 
@@ -64,6 +64,27 @@ Före ändringen avgjorde egna flaggor med andra villkor: sömn under 7 timmar o
 Gränsen 50 är den undre kanten av HRV:s normalzon, så HRV-flaggan och poängen sade redan samma sak. Den motsvarar 6 timmars sömn, vilopuls 3 slag över baslinjen och en gårdag på 1,67 gånger dagssnittet. Med 60 eller 70 hamnar HRV inom den egna normalzonen och en vanlig träningsdag under "Drar ner:", även på de flesta gröna dagar. Med 40 saknar var fjärde nedsatt dom orsak.
 
 Mätningen körs med `Rscript --vanilla scripts/analysis/notify_stance/components.R`. Flaggans siffror före ändringen fås genom att köra skriptet vid den commit som införde det.
+
+## Längd och språk
+
+Ingen notis är längre än 255 tecken, räknat som UTF-16-enheter så att en emoji är två. Telefonen visade exakt de första 255 tecknen av en längre text (2026-12-28). Siffran finns inte i någon leverantörsdokumentation vi hittat: APNs begränsar hela nyttolasten till 4096 byte och Telegram en text till 4096 tecken. Gränsen gäller brödtexten; titeln är ett eget fält. Telegramkopian får samma text. Konstanten är `.NOTIFY_MAX_CHARS` (R/notify_fit.R) och `NOTIFY_MAX_CHARS` (server/notify.py).
+
+En notis byggs av hela meningar med en prioritet och en eller flera lydelser, längst först. `.fit_notification()` tar meningarna i prioritetsordning, var och en i den längsta lydelse som ryms, och visar dem i sin vanliga ordning. Det som inte ryms utelämnas helt; ingenting klipps. En mening med lägre prioritet kan komma med när en längre med högre inte gör det.
+
+| Notistyp | Ordning, viktigast först |
+|---|---|
+| Kvällssummering | "Rättad summering.", dagens pass (kort form: antal och tid), dagsformen, varning för tre hårda pass, hårt alternativpass med återhämtningsråd, löppassets typ, belastningsmeningen, övrigt alternativpass, kvalitetspass under veckan, mellanzonsandelen, annan träning i timmar |
+| Passnotisen | passets typ, dagsformen, varning för tre hårda pass, återhämtning, belastningsmeningen, mellanzonsandelen, tidigare pass i dag, "andra kvalitetspasset" |
+| Morgonnotisen | dagsformen, "Drar ner:", gårdagens alkohol (kort form: glas och kcal), avvikelsen i dag, förra veckans träning, förra veckans alkohol, sviten eller veckobelastningen, "OK:" (kort form: bara namn), senaste dygnet, "inte sämre än vanligt" |
+| Uppdateringsnotisen | domen och förändringen, det nya underlaget |
+| Påminnelsen om saknade pass | dagen som ännu kan räddas, förlorade dagar. Mejlet har hela texten, och notisen hänvisar till det bara när ett mejl med de dagarna har gått iväg; annars bär den själv vad som ska göras |
+| Fel i tjänsterna | vad som stannade och var loggen finns, sista loggraden om den ryms |
+
+Vayus `get_form` läses på skärm och får hela texten (`max_chars = Inf`). Dashboarden visar raderna utan gräns.
+
+Språket kontrolleras maskinellt i `tests/testthat/test-notify-length.R` och `python/tests/test_notify_length.py`: notistyp gånger tillstånd, inga tankstreck, procenttecken med mellanrum, inga enumvärden eller dubbla blanksteg. Kontrollen ersätter inte läsning mot spraktvatt.
+
+Längd och språk mäts med `Rscript scripts/analysis/notify_stance/measure.R [logg] [från-datum]`. Samma mått på dagens kod fås genom att först spela upp de senaste dagarna mot en datakopia med `scripts/analysis/notify_stance/replay.R`.
 
 ## Dagar utan pass
 

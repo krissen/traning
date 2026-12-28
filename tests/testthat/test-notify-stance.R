@@ -3,7 +3,7 @@
 
 go_cue <- "bra läge|tävling|[Ff]orm på topp|skarpare"
 hold_cue <- paste0(
-  "Gul|Röd|[Vv]ila eller|överväg vila|lugnt imorgon|avvakta|",
+  "Gul|Röd|[Vv]ila eller|överväg vila|lugnt i morgon|avvakta|",
   "kan inte bedömas"
 )
 leak <- "\\bpartial\\b|\\bminimal\\b|\\bfull\\b|\\bNA\\b|CTL|TSB"
@@ -65,7 +65,7 @@ test_that("one rest day in a build-up still reads as building", {
       hr_max = 185, hr_rest = 50,
       rest_day = TRUE
     ),
-    "Produktiv bygg-fas."
+    "Träningen bygger upp formen."
   )
 })
 

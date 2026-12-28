@@ -196,6 +196,10 @@ my_options <- list(
     type = "character", default = NULL,
     help = "Reference date (YYYY-MM-DD) for --day-summary (default today)"
   ),
+  make_option("--correction",
+    type = "logical", action = "store_true", default = FALSE,
+    help = "Word --day-summary as a correction of one already sent"
+  ),
   # --- Sport filter ---
   make_option("--sport",
     type = "character", default = NULL,
@@ -973,7 +977,9 @@ if (do_day_summary) {
     file.path(td, "cache", "myruns.RData")
   )
   ref_date <- if (!is.null(do_date_ref)) as.Date(do_date_ref) else Sys.Date()
-  prosa <- day_summary_prose(tl[["summaries"]], date = ref_date)
+  prosa <- day_summary_prose(tl[["summaries"]],
+    date = ref_date, correction = options$correction
+  )
   if (options$`day-summary-json`) {
     cat(jsonlite::toJSON(list(
       prosa = prosa,
