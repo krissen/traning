@@ -322,23 +322,27 @@
 #' }
 #'
 #' @param samples List of sleep sample objects
-#' @return Tibble in long format with sleep_* metrics
+#' @return Tibble in long format with sleep_* metrics, one record per night
+#'   and source. \code{.one_sleep_night()} chooses between the sources.
 #' @keywords internal
 .parse_sleep <- function(samples) {
   if (length(samples) == 0) {
     return(.empty_health_long())
   }
 
-  # Detect format: aggregated has "totalSleep", raw has "value"
-  first <- samples[[1]]
-  if (!is.null(first$totalSleep)) {
-    return(.parse_sleep_aggregated(samples))
+  # Aggregated has "totalSleep", raw has "value". One file can hold both:
+  # the receiver merges the deliveries of a night whatever their format.
+  aggregated <- vapply(samples, function(s) !is.null(s$totalSleep), logical(1))
+  raw <- !aggregated &
+    vapply(samples, function(s) is.character(s$value), logical(1))
+  if (!any(aggregated | raw)) {
+    warning("Okänt sömnformat — varken aggregerat eller rått")
+    return(.empty_health_long())
   }
-  if (!is.null(first$value) && is.character(first$value)) {
-    return(.parse_sleep_raw(samples))
-  }
-  warning("Okänt sömnformat — varken aggregerat eller rått")
-  .empty_health_long()
+  .longest_sleep_records(list(
+    if (any(raw)) .parse_sleep_raw(samples[raw]),
+    if (any(aggregated)) .parse_sleep_aggregated(samples[aggregated])
+  ))
 }
 
 #' Parse aggregated sleep samples (HAE daily export format)
@@ -352,7 +356,7 @@
   )
   time_fields <- c("sleepStart", "sleepEnd", "inBedStart", "inBedEnd")
 
-  rows <- lapply(.best_sleep_records(samples), function(s) {
+  rows <- lapply(samples, function(s) {
     d <- as.Date(substr(s$date, 1, 10))
     src <- .coalesce_scalar(s$source, NA_character_)
 
@@ -390,19 +394,110 @@
   dplyr::bind_rows(rows)
 }
 
-# Several apps can report the same night, and one of them may have caught
-# only a nap or the end of it. One record describes the night: the best
-# source among those that saw at least half of the longest sleep. Averaging
-# them gave neither the hours nor the clock times of any night (23:18 and
-# 09:10 became 16:14).
-.best_sleep_records <- function(samples) {
-  night <- as.character(.sample_dates(samples))
-  hours <- .sample_numbers(samples, "totalSleep")
-  hours[is.na(hours)] <- 0
-  source <- gsub("\u00a0", " ", .sample_sources(samples))
-  fragment <- hours < stats::ave(hours, night, FUN = max) / 2
-  best <- order(fragment, match(source, .sleep_source_priority), -hours)
-  samples[sort(best[!duplicated(night[best])])]
+# The stages of a night. They come from one source, which need not be the one
+# that gives its length.
+.sleep_stages <- c("sleep_core", "sleep_deep", "sleep_rem")
+
+# Hours of each (record, metric) pair, NA where the record lacks the metric.
+.sleep_values <- function(df, record, metric) {
+  of <- df$metric == metric
+  df$value[of][match(record, df$record[of])]
+}
+
+# A source can have reported the same night several times: in two exports, in
+# two formats, or first while the night was going on. The longest version of
+# it is the most complete one. `versions` is a list of long tibbles, the
+# freshest first.
+.longest_sleep_records <- function(versions) {
+  df <- dplyr::bind_rows(versions, .id = "version")
+  if (nrow(df) == 0) {
+    return(.empty_health_long())
+  }
+  df$source <- gsub("\u00a0", " ", df$source)
+  df$record <- paste(df$version, df$date, df$source, sep = "|")
+  r <- dplyr::distinct(df, .data$record, .data$date, .data$source)
+  total <- .sleep_values(df, r$record, "sleep_totalSleep")
+  r <- r[order(is.na(total), -total), ]
+  keep <- r$record[!duplicated(r[c("date", "source")])]
+  df <- df[df$record %in% keep, c("date", "metric", "value", "source")]
+  dplyr::distinct(df, .data$date, .data$metric, .data$source, .keep_all = TRUE)
+}
+
+#' One record per night, from everything the sources said about it
+#'
+#' The night's length and clock times come from the first source in
+#' \code{.sleep_source_priority}. Averaging the sources gave neither the hours
+#' nor the times of any night (23:18 and 09:10 became 16:14). Passed over are
+#' a source that only saw time in bed, one that caught less than half of the
+#' longest sleep (a nap), and one whose sleep ended more than an hour before
+#' another's: an unfinished delivery, or a watch that stopped at the first
+#' awakening.
+#'
+#' The stages come from the first source in \code{.sleep_stage_priority} that
+#' has them for at least half of the night, unscaled. AutoSleep has none. So
+#' the stages need not add up to the night; their shares are taken of their
+#' own sum. A night without stages gets no stage rows.
+#'
+#' @param df Long tibble with sleep rows of any number of sources.
+#' @return The rows of the chosen records, one per date and metric.
+#' @keywords internal
+.one_sleep_night <- function(df) {
+  if (nrow(df) == 0) {
+    return(df)
+  }
+  df$record <- paste(df$date, df$source, sep = "|")
+  r <- dplyr::distinct(df, .data$record, .data$date, .data$source)
+  value <- function(metric) .sleep_values(df, r$record, metric)
+  or_zero <- function(x) ifelse(is.na(x), 0, x)
+  staged <- Reduce(`+`, lapply(.sleep_stages, function(m) or_zero(value(m))))
+  total <- value("sleep_totalSleep")
+  bed_only <- staged == 0 & or_zero(value("sleep_asleep")) == 0 &
+    or_zero(value("sleep_inBed")) > 0
+  # Hours from 18 belong to the evening before.
+  end <- value("sleep_sleepEnd")
+  end <- ifelse(end >= 18, end - 24, end)
+
+  night <- as.character(r$date)
+  highest <- function(x) {
+    x[is.na(x)] <- -Inf
+    stats::ave(x, night, FUN = max)
+  }
+  no_total <- is.na(total)
+  hours <- ifelse(no_total | bed_only, NA, total)
+  fragment <- or_zero(hours) < highest(hours) / 2
+  unfinished <- !fragment & !is.na(end) &
+    end < highest(ifelse(fragment, NA, end)) - 1
+  best <- order(
+    no_total, bed_only, fragment, unfinished,
+    match(r$source, .sleep_source_priority), -or_zero(total)
+  )
+  best <- best[!duplicated(night[best])]
+  chosen <- r$record[best]
+
+  has_stages <- staged > 0 &
+    staged >= or_zero(total[best][match(night, night[best])]) / 2
+  stage_best <- order(!has_stages, match(r$source, .sleep_stage_priority), -staged)
+  stage_best <- stage_best[!duplicated(night[stage_best])]
+  stage_best <- r$record[stage_best[has_stages[stage_best]]]
+
+  is_stage <- df$metric %in% c(.sleep_stages, "sleep_awake")
+  df[
+    (is_stage & df$record %in% stage_best) | (!is_stage & df$record %in% chosen),
+    setdiff(names(df), "record")
+  ]
+}
+
+# One record per night, chosen among all files (a list of long tibbles) and
+# the cache. `replace`: every file has been read, so for the nights they hold
+# the cache has nothing to add.
+.merge_sleep <- function(files, cache, replace = FALSE) {
+  is_sleep <- function(d) d[grepl("^sleep_", d$metric), ]
+  files <- lapply(files, is_sleep)
+  cache <- is_sleep(cache)
+  if (replace) {
+    cache <- cache[!cache$date %in% dplyr::bind_rows(files)$date, ]
+  }
+  .one_sleep_night(.longest_sleep_records(c(files, list(cache))))
 }
 
 # Map Swedish sleep stage names to metric suffixes
@@ -424,21 +519,70 @@
   "Health Sync", "Health Import", "Klocka", "anandavani", "Connect"
 )
 
-# Sleep: Apple Watch aggregated data is most reliable — Sleep Cycle
-# has known bugs (duplicate sessions 2013-2015 giving 22.9h, and
-# staging fragments assigned to wrong night giving 0.3h from 2025+).
-# SC average is ~0.5h lower than AW but AW is consistently correct.
-# AutoSleep comes last of the three: on nights the watch also recorded, its
-# wake-up time was off by 205 minutes in median, Sleep Cycle's by 9.
-.sleep_source_priority <- append(
-  setdiff(.source_priority, "AutoSleep"), "AutoSleep",
-  after = match("Sleep Cycle", setdiff(.source_priority, "AutoSleep"))
-)
+# Sleep: AutoSleep, then Sleep Cycle, then the watch's own app (decided
+# 2026-12-28, docs/dev/sleep-sources.md). An earlier version put the watch
+# first because AutoSleep's wake-up time was "off by 205 minutes in median".
+# That was measured against the watch, on 28 nights where the phone's
+# aggregated export held both, and there AutoSleep's record is mostly a nap or
+# a night delivered before it was over. On 215 nights of raw data the median
+# difference is 12 minutes, and in the minutes that only AutoSleep calls sleep
+# the pulse and the steps are those of sleep.
+.sleep_source_priority <- union(c("AutoSleep", "Sleep Cycle"), .source_priority)
+
+# The stages: the watch, as always, so that the series stays one measure.
+.sleep_stage_priority <- .source_priority
+
+# From the first time in bed to the last. When that is more than 12 hours it
+# is the longest single one: Health Sync (2015-2016) exported many nights
+# twice, eight hours apart.
+.time_in_bed <- function(from, to) {
+  ok <- !is.na(from) & !is.na(to)
+  if (!any(ok)) {
+    return(c(Inf, -Inf))
+  }
+  from <- from[ok]
+  to <- to[ok]
+  if (max(to) - min(from) <= 12 * 3600) {
+    return(c(min(from), max(to)))
+  }
+  longest <- which.max(to - from)
+  c(from[longest], to[longest])
+}
+
+# The segments of the night itself. Naps (begun between noon and 18) are left
+# out where the source also has the night, and so is sleep outside the
+# source's own time in bed: until 2024 Sleep Cycle also exported ghosts of a
+# night, moved some hours (15.9 hours asleep on 2014-03-23, 7.7 in bed).
+.segments_in_bed <- function(df) {
+  nap <- substr(df$start_ts, 12, 13) %in% 12:17
+  df |>
+    dplyr::mutate(nap = nap) |>
+    dplyr::mutate(
+      nap = .data$nap & !all(.data$nap), .by = c("date", "source")
+    ) |>
+    dplyr::filter(!.data$nap) |>
+    dplyr::mutate(
+      in_bed = .data$metric_suffix == "inBed",
+      bed_from = .time_in_bed(.data$from[.data$in_bed], .data$to[.data$in_bed])[1],
+      bed_to = .time_in_bed(.data$from[.data$in_bed], .data$to[.data$in_bed])[2],
+      outside = !.data$in_bed & is.finite(.data$bed_from) &
+        (.data$to <= .data$bed_from | .data$from >= .data$bed_to) %in% TRUE,
+      # Time in bed that has nothing to do with the sleep is no limit.
+      limited = is.finite(.data$bed_from) & !all(.data$outside | .data$in_bed),
+      .by = c("date", "source")
+    ) |>
+    dplyr::filter(!(.data$limited & .data$outside)) |>
+    dplyr::mutate(
+      from = ifelse(.data$limited, pmax(.data$from, .data$bed_from), .data$from),
+      to = ifelse(.data$limited, pmin(.data$to, .data$bed_to), .data$to)
+    )
+}
 
 #' Parse raw sleep segment samples into daily summaries
 #'
-#' Groups segments by night (using end-date), picks the best source per
-#' night (preferring Apple Watch staging), and sums hours per stage.
+#' Groups segments by night (using end-date) and source. The hours of a stage
+#' are the time its segments cover, so that duplicates and overlaps count once
+#' and a night asleep in several blocks counts them all.
 #'
 #' @param samples List of raw sleep segment objects with \code{value}
 #'   (stage name), \code{qty} (hours), \code{startDate}, \code{endDate}.
@@ -489,48 +633,28 @@
     .keep_all = TRUE
   )
 
-  # Normalize NBSP (U+00A0) before priority matching — HAE JSON writes
-  # "Apple\u00a0Watch" with NBSP but the priority list uses regular space.
   df$source <- gsub("\u00a0", " ", df$source)
 
-  # Source priority: rank each source
-  df$src_rank <- match(df$source, .sleep_source_priority)
-  df$src_rank[is.na(df$src_rank)] <- length(.sleep_source_priority) + 1L
+  df$from <- as.numeric(lubridate::ymd_hms(df$start_ts, quiet = TRUE))
+  df$to <- as.numeric(lubridate::ymd_hms(df$end_ts, quiet = TRUE))
+  df <- .segments_in_bed(df)
 
-  # Has staging = source provides Kärna/Djup/REM (not just inBed/asleep)
-  staging_suffixes <- c("core", "deep", "rem")
-
-  # Per night: pick source with best staging
-  best_source <- df |>
-    dplyr::group_by(date, source) |>
-    dplyr::summarise(
-      has_staging = any(metric_suffix %in% staging_suffixes),
-      src_rank = dplyr::first(src_rank),
-      .groups = "drop"
-    ) |>
-    dplyr::group_by(date) |>
-    dplyr::arrange(dplyr::desc(has_staging), src_rank) |>
-    dplyr::summarise(best_source = dplyr::first(source), .groups = "drop")
-
-  # Filter to best source per night
+  # The part of each segment that no earlier one of its stage has covered.
   df <- df |>
-    dplyr::inner_join(best_source, by = "date") |>
-    dplyr::filter(source == best_source)
-
-  # For stages with real data (core/deep/REM): sum durations.
-  # For "asleep"/"inBed" (pre-staging era): take max per night to avoid
-  # double-counting from overlapping Sleep Cycle segments.
-  overlap_suffixes <- c("asleep", "inBed")
+    dplyr::arrange(.data$from) |>
+    dplyr::mutate(
+      covered = dplyr::lag(cummax(dplyr::coalesce(.data$to, -Inf)), default = -Inf),
+      .by = c("date", "source", "metric_suffix")
+    ) |>
+    dplyr::mutate(hours = ifelse(
+      is.na(.data$from) | is.na(.data$to), .data$hours,
+      pmax(0, .data$to - pmax(.data$from, .data$covered)) / 3600
+    ))
 
   stage_totals <- df |>
-    dplyr::group_by(date, metric_suffix, source) |>
     dplyr::summarise(
-      hours = dplyr::if_else(
-        dplyr::first(metric_suffix) %in% overlap_suffixes,
-        max(hours, na.rm = TRUE),
-        sum(hours, na.rm = TRUE)
-      ),
-      .groups = "drop"
+      hours = sum(.data$hours, na.rm = TRUE),
+      .by = c("date", "metric_suffix", "source")
     )
 
   # Compute totalSleep = core + deep + rem (when staging available)
@@ -557,28 +681,22 @@
     )
 
   # Sleep times: earliest start, latest end per night, asleep and in bed
-  # apart. A kind with no segments gets no columns: min() of nothing warns.
-  in_bed <- df$metric_suffix == "inBed"
-  if (any(!in_bed)) {
-    sleep_times <- df[!in_bed, ] |>
-      dplyr::group_by(date) |>
-      dplyr::summarise(
-        sleepStart = min(start_ts),
-        sleepEnd = max(end_ts),
-        .groups = "drop"
-      )
-    daily <- dplyr::left_join(daily, sleep_times, by = "date")
+  # apart. Lying awake is neither. A kind with no segments gets no columns:
+  # min() of nothing warns.
+  times <- function(daily, segments, kind) {
+    segments <- segments[!is.na(segments$from) & !is.na(segments$to), ]
+    if (nrow(segments) == 0) {
+      return(daily)
+    }
+    ends <- dplyr::summarise(segments,
+      Start = min(.data$from, na.rm = TRUE), End = max(.data$to, na.rm = TRUE), .by = c("date", "source")
+    )
+    names(ends)[3:4] <- paste0(kind, c("Start", "End"))
+    dplyr::left_join(daily, ends, by = c("date", "source"))
   }
-  if (any(in_bed)) {
-    bed_times <- df[in_bed, ] |>
-      dplyr::group_by(date) |>
-      dplyr::summarise(
-        inBedStart = min(start_ts),
-        inBedEnd = max(end_ts),
-        .groups = "drop"
-      )
-    daily <- dplyr::left_join(daily, bed_times, by = "date")
-  }
+  daily <- daily |>
+    times(df[!df$metric_suffix %in% c("inBed", "awake"), ], "sleep") |>
+    times(df[df$metric_suffix == "inBed", ], "inBed")
 
   # Pivot back to long format matching .parse_sleep_aggregated output
   numeric_cols <- intersect(
@@ -607,7 +725,7 @@
         names_to = "field", values_to = "ts"
       ) |>
       dplyr::mutate(
-        parsed = lubridate::ymd_hms(ts, tz = "Europe/Stockholm", quiet = TRUE),
+        parsed = as.POSIXct(ts, tz = "Europe/Stockholm"),
         value = lubridate::hour(parsed) +
           lubridate::minute(parsed) / 60 +
           lubridate::second(parsed) / 3600,
@@ -901,6 +1019,14 @@ read_canonical_file <- function(path, verbose = FALSE) {
 #'   (character), \code{value} (numeric), \code{source} (character).
 #' @export
 read_health_export <- function(path, verbose = FALSE) {
+  rows <- .read_health_rows(path, verbose)
+  sleep <- grepl("^sleep_", rows$metric)
+  dplyr::bind_rows(rows[!sleep, ], .one_sleep_night(rows[sleep, ]))
+}
+
+# The same, with every source's record of each night, for the import to
+# choose from when it has seen all the files.
+.read_health_rows <- function(path, verbose = FALSE) {
   if (!file.exists(path)) {
     stop("Filen finns inte: ", path)
   }
@@ -937,6 +1063,9 @@ read_health_export <- function(path, verbose = FALSE) {
   result <- dplyr::bind_rows(parsed)
   result <- .clean_sources(result)
 
+  sleep <- result[grepl("^sleep_", result$metric), ]
+  result <- result[!grepl("^sleep_", result$metric), ]
+
   # Detect non-aggregated data: multiple samples per (date, metric)
   dup_count <- result |>
     dplyr::count(date, metric) |>
@@ -948,7 +1077,7 @@ read_health_export <- function(path, verbose = FALSE) {
     result <- .aggregate_daily(result)
   }
 
-  result
+  dplyr::bind_rows(result, sleep)
 }
 
 # --- Import pipeline ----------------------------------------------------------
@@ -1086,19 +1215,18 @@ import_health_export <- function(path = NULL, cache_path = NULL,
   from_canonical <- dplyr::bind_rows(
     lapply(files_to_parse[is_canonical], read_canonical_file, verbose = verbose)
   )
-  from_legacy <- dplyr::bind_rows(
-    lapply(files_to_parse[!is_canonical], function(f) {
-      # Same rule as in read_canonical_file(): one bad file costs its own
-      # rows, not the import.
-      tryCatch(read_health_export(f, verbose = verbose), error = function(e) {
-        warning("Kunde inte l\u00e4sa h\u00e4lsofil, hoppar \u00f6ver: ", f,
-          " (", conditionMessage(e), ")",
-          call. = FALSE
-        )
-        .empty_health_long()
-      })
+  legacy <- lapply(files_to_parse[!is_canonical], function(f) {
+    # Same rule as in read_canonical_file(): one bad file costs its own
+    # rows, not the import.
+    tryCatch(.read_health_rows(f, verbose = verbose), error = function(e) {
+      warning("Kunde inte l\u00e4sa h\u00e4lsofil, hoppar \u00f6ver: ", f,
+        " (", conditionMessage(e), ")",
+        call. = FALSE
+      )
+      .empty_health_long()
     })
-  )
+  })
+  from_legacy <- dplyr::bind_rows(legacy)
   new_data <- dplyr::bind_rows(from_canonical, from_legacy)
 
   if (nrow(new_data) == 0) {
@@ -1145,20 +1273,16 @@ import_health_export <- function(path = NULL, cache_path = NULL,
     )
   }
   combined <- .clean_sources(combined)
-  # Rank sources: Apple Watch preferred for both sleep and general metrics.
-  is_sleep <- grepl("^sleep_", combined$metric)
-  combined$.src_rank <- NA_integer_
-  combined$.src_rank[is_sleep] <- match(
-    combined$source[is_sleep], .sleep_source_priority
-  )
-  combined$.src_rank[!is_sleep] <- match(
-    combined$source[!is_sleep], .source_priority
-  )
+  sleep <- .merge_sleep(legacy, existing, replace = force && is.null(path))
+  combined <- combined[!grepl("^sleep_", combined$metric), ]
+  combined$.src_rank <- match(combined$source, .source_priority)
   combined$.src_rank[is.na(combined$.src_rank)] <- 99L
   health_daily <- combined |>
     dplyr::arrange(date, metric, .src_rank) |>
     dplyr::distinct(date, metric, .keep_all = TRUE) |>
-    dplyr::select(-".src_rank")
+    dplyr::select(-".src_rank") |>
+    dplyr::bind_rows(sleep) |>
+    dplyr::arrange(date, metric)
 
   # Filter to actively used metrics (legacy files may bring in extras)
   all_sleep <- grepl("^sleep_", health_daily$metric)

@@ -50,14 +50,17 @@
 #' @param total Numeric vector of total sleep hours.
 #' @param deep Numeric vector of deep sleep hours (NA if unavailable).
 #' @param rem Numeric vector of REM sleep hours (NA if unavailable).
+#' @param staged Hours the stages add up to. They can come from another
+#'   source than the total, so their shares are taken of their own sum.
 #' @return Numeric vector of scores.
 #' @keywords internal
-.score_sleep <- function(total, deep = NA_real_, rem = NA_real_) {
+.score_sleep <- function(total, deep = NA_real_, rem = NA_real_,
+                         staged = total) {
   base <- .piecewise_score(total, c("4" = 0, "6" = 50, "7" = 75, "8" = 100))
 
   # Staging bonus/penalty where data exists
-  has_staging <- !is.na(deep) & !is.na(rem) & !is.na(total) & total > 0
-  ratio <- ifelse(has_staging, (deep + rem) / total, NA_real_)
+  has_staging <- !is.na(deep) & !is.na(rem) & !is.na(staged) & staged > 0
+  ratio <- ifelse(has_staging, (deep + rem) / staged, NA_real_)
 
   bonus <- ifelse(has_staging & ratio >= 0.35, 10,
     ifelse(has_staging & ratio < 0.20, -10, 0)
@@ -206,7 +209,8 @@ compute_readiness <- function(health_daily, summaries,
 
   # Join health
   components <- c(
-    "resting_heart_rate", "sleep_totalSleep", "sleep_deep", "sleep_rem"
+    "resting_heart_rate", "sleep_totalSleep", "sleep_deep", "sleep_rem",
+    "sleep_core"
   )
   health_cols <- health |>
     dplyr::select(
@@ -272,9 +276,12 @@ compute_readiness <- function(health_daily, summaries,
   # 8. Component scores
   spine <- spine |>
     dplyr::mutate(
-      hrv_score   = .score_hrv(hrv_z),
-      sleep_score = .score_sleep(sleep_totalSleep, sleep_deep, sleep_rem),
-      rhr_score   = .score_rhr(rhr_deviation),
+      hrv_score = .score_hrv(hrv_z),
+      sleep_score = .score_sleep(
+        sleep_totalSleep, sleep_deep, sleep_rem,
+        dplyr::coalesce(sleep_deep + sleep_rem + .data$sleep_core, sleep_totalSleep)
+      ),
+      rhr_score = .score_rhr(rhr_deviation),
       trimp_score = .score_trimp(trimp_ratio)
     )
   if (has_wrist_temp) {

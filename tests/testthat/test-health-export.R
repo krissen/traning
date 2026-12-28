@@ -941,7 +941,7 @@ test_that("one record describes a night that several apps reported", {
     )
   }
   night <- function(...) {
-    d <- .parse_sleep(list(...))
+    d <- .one_sleep_night(.parse_sleep(list(...)))
     round(stats::setNames(d$value, sub("sleep_", "", d$metric)), 2)
   }
   watch <- rec(
@@ -957,8 +957,134 @@ test_that("one record describes a night that several apps reported", {
   phone <- rec("Sleep Cycle", "2026-05-12 22:15:00", "2026-05-13 07:57:00", 6.4)
   expect_identical(night(late, phone)[["totalSleep"]], 6.4)
 
-  auto <- rec("AutoSleep", "2026-05-12 18:00:00", "2026-05-13 07:30:00", 8.5)
-  expect_identical(night(auto, phone)[["totalSleep"]], 6.4)
+  # Both saw the whole night.
+  auto <- rec("AutoSleep", "2026-05-12 23:00:00", "2026-05-13 07:30:00", 8.0)
+  expect_identical(night(phone, auto)[["totalSleep"]], 8.0)
+  expect_identical(night(watch, phone)[["totalSleep"]], 6.4)
+
+  # Delivered before the night was over (2026-12-12): an hour's margin.
+  early <- rec("AutoSleep", "2026-05-12 22:58:00", "2026-05-13 05:00:00", 5.8)
+  expect_identical(night(early, phone)[["totalSleep"]], 6.4)
+  expect_identical(night(early, watch)[["totalSleep"]], 5.8)
+})
+
+# Raw segments of one source: list(stage, start, end) with clock times on the
+# night to 2026-12-28.
+sleep_segments <- function(source, ...) {
+  lapply(list(...), function(x) {
+    at <- function(t) {
+      paste0(if (t > "18") "2026-12-27 " else "2026-12-28 ", t, ":00 +0100")
+    }
+    hours <- as.numeric(difftime(
+      as.POSIXct(at(x[3])), as.POSIXct(at(x[2])),
+      units = "hours"
+    ))
+    list(
+      value = x[1], startDate = at(x[2]), endDate = at(x[3]), qty = hours,
+      source = source
+    )
+  })
+}
+one_night <- function(...) {
+  d <- .one_sleep_night(.parse_sleep(c(...)))
+  stats::setNames(d$value, sub("sleep_", "", d$metric))
+}
+auto_1228 <- sleep_segments(
+  "AutoSleep",
+  c("I sängen", "23:55", "09:46"), c("Sova", "01:15", "04:32"),
+  c("Sova", "05:30", "06:17")
+)
+watch_1228 <- sleep_segments(
+  "Apple\u00a0Watch för Kristian",
+  c("Kärna", "01:23", "03:23"), c("Djup", "03:23", "03:53"),
+  c("REM", "03:53", "04:23"), c("Vaken", "04:23", "07:12")
+)
+
+test_that("the night to 2026-12-28 is AutoSleep's, with the watch's stages", {
+  out <- one_night(watch_1228, auto_1228)
+  # Both blocks count, not the longest one.
+  expect_equal(out[["totalSleep"]], 197 / 60 + 47 / 60)
+  expect_equal(out[["sleepEnd"]], 6 + 17 / 60)
+  expect_equal(out[["inBedStart"]], 23 + 55 / 60)
+  expect_equal(out[c("core", "deep", "rem")], c(core = 2, deep = 0.5, rem = 0.5))
+  expect_false(anyDuplicated(names(out)) > 0)
+})
+
+test_that("a watch that stopped at the first awakening does not give the night", {
+  phone <- sleep_segments("Sleep Cycle", c("Kärna", "01:15", "06:00"))
+  expect_equal(one_night(watch_1228, phone)[["totalSleep"]], 4.75)
+  # Alone it does, and lying awake is not sleep.
+  alone <- one_night(watch_1228)
+  expect_equal(alone[["totalSleep"]], 3)
+  expect_equal(alone[["sleepEnd"]], 4 + 23 / 60)
+})
+
+test_that("a night without stages gets no stage rows", {
+  expect_false(any(c("core", "deep", "rem") %in% names(one_night(auto_1228))))
+})
+
+test_that("time in bed is not sleep when another source measured sleep", {
+  phone <- sleep_segments("Sleep Cycle", c("I sängen", "22:00", "09:30"))
+  expect_equal(one_night(phone, watch_1228)[["totalSleep"]], 3)
+  expect_equal(one_night(phone)[["totalSleep"]], 11.5)
+})
+
+test_that("overlapping and repeated segments count once", {
+  phone <- sleep_segments(
+    "Sleep Cycle",
+    c("Sova", "23:00", "05:00"), c("Sova", "23:00", "05:00"),
+    c("Sova", "23:30", "06:00")
+  )
+  expect_equal(one_night(phone)[["totalSleep"]], 7)
+})
+
+test_that("sleep outside the source's own time in bed is left out, and so are naps", {
+  bed <- sleep_segments("Sleep Cycle", c("I sängen", "19:25", "03:10"))
+  sleep <- sleep_segments("Sleep Cycle", c("Sova", "19:30", "03:00"))
+  ghosts <- sleep_segments(
+    "Sleep Cycle", c("Sova", "18:01", "19:40"), c("Sova", "15:00", "17:40")
+  )
+  out <- one_night(ghosts, bed, sleep)
+  expect_equal(out[["totalSleep"]], 7.5 + 5 / 60)
+  expect_equal(out[["sleepStart"]], 19 + 25 / 60)
+  expect_equal(out[["sleepEnd"]], 3)
+  # The night twice, with a time in bed for each.
+  twice <- sleep_segments(
+    "Health Sync",
+    c("I sängen", "22:38", "06:30"), c("Sova", "22:38", "06:11"),
+    c("I sängen", "06:36", "11:47"), c("Sova", "06:36", "11:40")
+  )
+  expect_equal(one_night(twice)[["totalSleep"]], 7.55)
+  # A nap is all there is, and a time in bed that is about something else.
+  expect_equal(one_night(ghosts[2])[["totalSleep"]], 2 + 40 / 60)
+  other <- sleep_segments("Sleep Cycle", c("I sängen", "05:00", "05:10"))
+  expect_equal(one_night(sleep, other)[["totalSleep"]], 7.5)
+})
+
+test_that("raw and aggregated sleep in one file are both read", {
+  aggregated <- list(list(
+    date = "2026-12-28 00:00:00 +0100", source = "AutoSleep", totalSleep = 3.3,
+    sleepStart = "2026-12-28 01:15:00 +0100", sleepEnd = "2026-12-28 04:30:00 +0100"
+  ))
+  expect_equal(one_night(aggregated, auto_1228)[["totalSleep"]], 244 / 60)
+  expect_equal(one_night(aggregated, watch_1228)[["totalSleep"]], 3.3)
+})
+
+test_that("the import keeps the finished night, whichever file it is in", {
+  early <- .parse_sleep(auto_1228[2])
+  late <- .parse_sleep(c(auto_1228, watch_1228))
+  total <- function(d) d$value[d$metric == "sleep_totalSleep"]
+  # The cache holds a night already put together from two sources.
+  cache <- .merge_sleep(list(early), .empty_health_long())
+  for (files in list(list(early, late), list(late, early), list(late))) {
+    out <- .merge_sleep(files, cache)
+    expect_equal(total(out), 244 / 60)
+    expect_false(anyDuplicated(out$metric) > 0)
+    expect_equal(.merge_sleep(list(early), out), out)
+  }
+  # A forced import trusts the files, not an old and longer cache.
+  cache$value[cache$metric == "sleep_totalSleep"] <- 9
+  expect_equal(total(.merge_sleep(list(late), cache, replace = TRUE)), 244 / 60)
 })
 
 test_that("raw sleep without in-bed segments parses without warnings", {

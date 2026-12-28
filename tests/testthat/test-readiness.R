@@ -56,6 +56,12 @@ test_that(".score_sleep applies staging penalty", {
   expect_equal(traning:::.score_sleep(7, deep = 0.2, rem = 0.3), 65)
 })
 
+test_that(".score_sleep takes the stages' shares of their own sum", {
+  # The watch staged 5 of the 8 hours AutoSleep saw: 2 of 5 is 40 percent.
+  expect_equal(.score_sleep(7, deep = 0.5, rem = 1.5, staged = 5), 85)
+  expect_equal(.score_sleep(7, deep = 0, rem = 0, staged = 0), 75)
+})
+
 test_that(".score_sleep without staging data (NA) gives base score", {
   expect_equal(traning:::.score_sleep(7, deep = NA, rem = NA), 75)
 })
