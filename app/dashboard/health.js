@@ -347,7 +347,8 @@ function layout(view) {
       card('hrv', 'HRV', [['Datum'], ['Värde', 1], ['Mått'], ['7d-snitt', 0], ['Normalzon'], ['Bedömning']], hrvNote()),
     ),
     pair(
-      card('sleep', 'Sömn', [['Datum'], ['Totalt', 2], ['Djup', 2], ['REM', 2], ['Kärnsömn', 2], ['Vaken', 2]]),
+      card('sleep', 'Sömn', [['Datum'], ['Totalt', 2], ['Djup', 2], ['REM', 2], ['Kärnsömn', 2], ['Vaken', 2]],
+        note('Total sömn och sömnfaser kan komma från olika källor och behöver därför inte gå jämnt ut.')),
       card('vo2', 'VO2max', [['Datum'], ['VO2max', 1], ['Källa']]),
     ),
   );

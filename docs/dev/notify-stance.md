@@ -125,16 +125,4 @@ Invarianterna testas i `tests/testthat/test-notify-stance.R`. Loggen kan mätas 
 
 ## Sömn som levereras innan natten är slut
 
-Inte åtgärdat, underlag för beslut. Telefonen kan leverera nattens sömn medan den pågår, och uppdateringsnotisen nämner inte att värdet sedan vuxit, eftersom den bara räknar upp komponenter som saknades. Den 19 november 2026 gav 2,9 timmar kl. 03:47 "Grön 87 ⇒ Gul 46"; natten blev 5,7 timmar.
-
-Mätt på 229 nätter 2026-04-07 till 2026-12-27 ur datarepots historik, med leveranser samma dag: 45 nätter ändrade värde efter första leveransen, 14 av dem växte minst en halvtimme och 7 minst två timmar.
-
-| Regel på första leveransen | Nätter som hålls inne | varav växte minst 0,5 h | Växte men missas |
-|---|---|---|---|
-| Före 05:00 | 4 | 4 | 10 |
-| Före 06:00 | 13 | 8 | 6 |
-| Före 07:00 | 50 | 12 | 2 |
-| Sömnens slut mindre än 30 min före leveransen | 49 | 6 | 8 |
-| Sömnens slut mindre än 60 min före leveransen | 78 | 9 | 5 |
-
-Sömnens sluttid skiljer inte ut de ofullständiga nätterna, eftersom telefonen ofta synkar precis vid uppvaknandet. Klockslaget gör det bättre. Alla 13 nätter med en första leverans före 06:00 fick en ny leverans senare samma dag. Mätningen körs med `Rscript scripts/analysis/notify_stance/sleep_delivery.R DATAREPO`.
+Telefonen kan leverera nattens sömn medan den pågår. Den 19 november 2026 gav 2,9 timmar kl. 03:47 "Grön 87 ⇒ Gul 46"; natten blev 5,7 timmar. Dagens sömn räknas därför som saknad före kl. 06:00. Mätningen, reglerna som jämfördes och valet av sömnkälla står i `sleep-sources.md`. En tidigare tabell här jämförde med lagrade värden som själva hade fastnat på nattens första leverans, och räknade därför för få ofullständiga nätter.

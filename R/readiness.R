@@ -50,14 +50,17 @@
 #' @param total Numeric vector of total sleep hours.
 #' @param deep Numeric vector of deep sleep hours (NA if unavailable).
 #' @param rem Numeric vector of REM sleep hours (NA if unavailable).
+#' @param staged Hours the stages add up to. They can come from another
+#'   source than the total, so their shares are taken of their own sum.
 #' @return Numeric vector of scores.
 #' @keywords internal
-.score_sleep <- function(total, deep = NA_real_, rem = NA_real_) {
+.score_sleep <- function(total, deep = NA_real_, rem = NA_real_,
+                         staged = total) {
   base <- .piecewise_score(total, c("4" = 0, "6" = 50, "7" = 75, "8" = 100))
 
   # Staging bonus/penalty where data exists
-  has_staging <- !is.na(deep) & !is.na(rem) & !is.na(total) & total > 0
-  ratio <- ifelse(has_staging, (deep + rem) / total, NA_real_)
+  has_staging <- !is.na(deep) & !is.na(rem) & !is.na(staged) & staged > 0
+  ratio <- ifelse(has_staging, (deep + rem) / staged, NA_real_)
 
   bonus <- ifelse(has_staging & ratio >= 0.35, 10,
     ifelse(has_staging & ratio < 0.20, -10, 0)
@@ -156,6 +159,15 @@
   low | (lowest & no_cause)
 }
 
+# Before this hour a delivered night is most often still going on: 11 of the
+# 13 nights first delivered before six grew afterwards
+# (docs/dev/sleep-sources.md).
+.NIGHT_OVER_HOUR <- 6L
+
+.night_over <- function(now = Sys.time()) {
+  as.integer(format(now, "%H", tz = .hrv_tz)) >= .NIGHT_OVER_HOUR
+}
+
 # --- Main function ------------------------------------------------------------
 
 #' Compute daily readiness score
@@ -177,6 +189,8 @@
 #'   Must contain at least \code{date}, \code{daily_trimp},
 #'   \code{atl}, \code{ctl}, \code{tsb}; \code{hr_max}/\code{hr_rest}
 #'   are ignored when this is non-NULL.
+#' @param now The time of the call. Before \code{.NIGHT_OVER_HOUR} today's
+#'   sleep counts as missing.
 #' @return Tibble with one row per day containing readiness score, component
 #'   scores, flags, and data quality. Score and status are NA when only one
 #'   component is present (data quality "minimal").
@@ -184,9 +198,13 @@
 compute_readiness <- function(health_daily, summaries,
                               hr_max = NULL, hr_rest = NULL,
                               after = NULL, before = NULL,
-                              pmc = NULL) {
+                              pmc = NULL, now = Sys.time()) {
   # 1. Health side: wide tibble with AW metrics
   health <- get_readiness(health_daily)
+  if (!.night_over(now)) {
+    tonight <- health$date == as.Date(now, tz = .hrv_tz)
+    health[tonight, startsWith(names(health), "sleep_")] <- NA_real_
+  }
 
   # 2. Training side: PMC with full date spine. Reuse caller's PMC when
   # provided so the same summaries aren't TRIMP-scanned twice for one
@@ -206,7 +224,8 @@ compute_readiness <- function(health_daily, summaries,
 
   # Join health
   components <- c(
-    "resting_heart_rate", "sleep_totalSleep", "sleep_deep", "sleep_rem"
+    "resting_heart_rate", "sleep_totalSleep", "sleep_deep", "sleep_rem",
+    "sleep_core"
   )
   health_cols <- health |>
     dplyr::select(
@@ -272,9 +291,12 @@ compute_readiness <- function(health_daily, summaries,
   # 8. Component scores
   spine <- spine |>
     dplyr::mutate(
-      hrv_score   = .score_hrv(hrv_z),
-      sleep_score = .score_sleep(sleep_totalSleep, sleep_deep, sleep_rem),
-      rhr_score   = .score_rhr(rhr_deviation),
+      hrv_score = .score_hrv(hrv_z),
+      sleep_score = .score_sleep(
+        sleep_totalSleep, sleep_deep, sleep_rem,
+        dplyr::coalesce(sleep_deep + sleep_rem + .data$sleep_core, sleep_totalSleep)
+      ),
+      rhr_score = .score_rhr(rhr_deviation),
       trimp_score = .score_trimp(trimp_ratio)
     )
   if (has_wrist_temp) {

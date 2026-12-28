@@ -3,6 +3,8 @@
 # (docs/dev/notify-stance.md). Computed from data, not from a mocked verdict.
 
 today <- Sys.Date()
+# Today's sleep counts at any hour, so that the suite can run at night.
+local_mocked_bindings(.NIGHT_OVER_HOUR = 0L)
 unjudged <- "Dagsformen kan inte bedömas än eftersom HRV/sömn/vilopuls saknas."
 verdict <- "Grön|Gul|Röd|\U0001F7E2|\U0001F7E1|\U0001F534"
 
@@ -219,4 +221,13 @@ test_that("the update names what arrived in the words of the morning", {
 test_that("a component without a score is not called OK", {
   comps <- list(wrist_temp = list(value = 35.8, delta = NA_real_, flag = FALSE, score = NA_real_))
   expect_length(.form_lines(comps), 0)
+})
+
+test_that("a night delivered before it is over is missing on every surface", {
+  local_mocked_bindings(.NIGHT_OVER_HOUR = 24L)
+  out <- local_surfaces(all_present, list(sleep_totalSleep = c(7.1, 3)))
+  for (name in names(out$text)) {
+    expect_match(out$text[[name]], "\\(sömn saknas än\\)", info = name)
+    expect_no_match(out$text[[name]], "3,0 h", info = name)
+  }
 })
