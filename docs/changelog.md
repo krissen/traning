@@ -1,5 +1,11 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Shiny-appen är borttagen
+
+- **Den nya sidan är den enda webbsidan.** Shiny-appen `tRanat`, dess tjänst på servern och kommandot `traning shiny` är borta, liksom de paket som bara appen använde.
+- **Adressen utan sökväg leder till `/app/`.**
+- **Importfliken finns inte kvar.** Import görs från kommandoraden som förut.
+
 ## 2026-12-28 — Shiny-appen är stängd
 
 - **Dashboarden är den enda webbsidan.** tRanat, kommandot `traning shiny`, importfliken och tjänsten `traning-shiny` är borttagna. `deploy.sh code` stänger tjänsten på servern.
