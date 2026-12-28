@@ -237,7 +237,7 @@ The whole build takes 15 s of CPU (user and system) and 22 s wall clock with war
 | Number or label | Also shown on | Same selection |
 |---|---|---|
 | Distance per period and sport | Utveckling (months, years), Översikt (weekly running km) | The same sessions, except that Sport-mix ends the day before the period's last day |
-| CTL, one line per sport | Träning (PMC) | Same for Löpning and Cykling and the other sports without background activity. Gång and Totalt count logged sessions only, while Träning adds everyday walking and reads higher; a note on the tab says so |
+| CTL, one line per sport | Träning (PMC) | The same number: both tabs take it from one PMC per sport, everyday walking included in Gång and Totalt |
 | TRIMP and duration per period | Nowhere else | The maximum heart rate is taken per sport group, as in Shiny |
 | Activity calendar | Nowhere else | All sports of the chosen group |
 | Tävling: CTL and TSB | Träning with Alla sporter | Same function and data, background activity included |
