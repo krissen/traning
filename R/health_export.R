@@ -1691,14 +1691,11 @@ health_insight_delta <- function(before, after) {
     return(NA_character_)
   }
 
-  # Sleep: the flag fires on absolute hours < 7 AND HRV trending down,
-  # but the prose label compares vs personal 7d normal. "kort s\u00f6mn"
-  # implies the night deviated downward, so demote to the neutral
-  # label whenever the delta-vs-normal signal isn't actually pointing
-  # down \u2014 i.e. delta >= 0 (positive OR exactly normal). The flag
-  # still keeps the line in "Drar ner".
+  # "kort sömn" needs a night that is short both against the personal
+  # normal and in itself: few deep and REM hours can lower the score of a
+  # long one.
   if (name == "sleep" && kind == "neg" &&
-    !is.na(c$delta) && c$delta >= 0) {
+    (c$value >= 7 || (!is.na(c$delta) && c$delta >= 0))) {
     kind <- "ok"
   }
 
@@ -1706,13 +1703,14 @@ health_insight_delta <- function(before, after) {
   unit_str <- if (nzchar(spec$unit)) paste0(" ", spec$unit) else ""
   val_str <- fmt_dec_sv(c$value, digits = spec$digits)
 
-  # Load, unflagged, is TSB (form); flagged is yesterday against ATL.
-  if (name == "load" && kind == "neg") {
-    return(paste0(
-      label, " (g\u00e5rdagens belastning ",
-      fmt_dec_sv(c$trimp_yesterday, digits = 0),
-      " mot dagssnittet ", fmt_dec_sv(c$atl, digits = 0), " senaste tiden)"
-    ))
+  # Load, unflagged, is TSB (form); flagged is yesterday against ATL, which
+  # is what the score measures.
+  if (name == "load" && (kind == "neg" || isTRUE(c$flag))) {
+    volume <- paste0(
+      "g\u00e5rdagens belastning ", fmt_dec_sv(c$trimp_yesterday, digits = 0),
+      " mot dagssnittet ", fmt_dec_sv(c$atl, digits = 0), " senaste tiden"
+    )
+    return(if (kind == "neg") paste0(label, " (", volume, ")") else volume)
   }
   if (name == "load") {
     sign_str <- if (!is.na(c$value) && c$value > 0) "+" else ""
@@ -1751,6 +1749,33 @@ health_insight_delta <- function(before, after) {
   } else {
     paste0(label, " (", val_str, unit_str, ")")
   }
+}
+
+# The words for a component: the negative label only for a low score, since
+# the cause of a Gul day can be a value inside the normal range.
+.component_kind <- function(c) {
+  if (isTRUE(c$flag)) {
+    if (isTRUE(c$score < .LOW_SCORE)) "neg" else "ok"
+  } else if (isTRUE(c$score >= 80)) {
+    "pos"
+  } else {
+    "ok"
+  }
+}
+
+# "Drar ner: ..." and "OK: ...", for the notification, get_form and the
+# dashboard. A component without a score has no part in the verdict and is
+# left out.
+.form_lines <- function(comps) {
+  shown <- Filter(function(c) isFALSE(is.na(c$value)) && isFALSE(is.na(c$score)), comps)
+  text <- vapply(names(shown), function(name) {
+    .render_component(name, shown[[name]], .component_kind(shown[[name]]))
+  }, character(1))
+  down <- vapply(shown, function(c) isTRUE(c$flag), logical(1))
+  line <- function(label, parts) {
+    if (length(parts) > 0) paste0(label, ": ", paste(parts, collapse = ", "), ".")
+  }
+  c(line("Drar ner", text[down]), line("OK", text[!down]))
 }
 
 # --- Sport activity helpers for notification prose --------------------------
@@ -2290,32 +2315,7 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
     header <- "Dagsform \u2014 otillr\u00e4ckligt underlag."
   }
 
-  # Drar ner: flagged components
-  drar_ner <- character()
-  for (name in names(comps)) {
-    c <- comps[[name]]
-    if (!is.null(c) && isTRUE(c$flag) && !is.na(c$value)) {
-      drar_ner <- c(drar_ner, .render_component(name, c, "neg"))
-    }
-  }
-
-  # OK: present, not-flagged components, ordered by importance
-  ok_parts <- character()
-  for (name in c("hrv", "sleep", "rhr", "load", "wrist_temp")) {
-    c <- comps[[name]]
-    if (!is.null(c) && !isTRUE(c$flag) && !is.na(c$value)) {
-      kind <- if (!is.na(c$score) && c$score >= 80) "pos" else "ok"
-      ok_parts <- c(ok_parts, .render_component(name, c, kind))
-    }
-  }
-
-  parts <- c(header)
-  if (length(drar_ner) > 0) {
-    parts <- c(parts, paste0("Drar ner: ", paste(drar_ner, collapse = ", "), "."))
-  }
-  if (length(ok_parts) > 0) {
-    parts <- c(parts, paste0("OK: ", paste(ok_parts, collapse = ", "), "."))
-  }
+  parts <- c(header, .form_lines(comps))
 
   # Sport-aware additions: last-24h activity + Monday weekly recap.
   # Both are silent when there's nothing useful to say, and opt-out
@@ -2393,8 +2393,9 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
   if (is.null(c) || is.na(c$value) || is.null(spec)) {
     return(NULL)
   }
-  if (k == "load") {
-    return(.render_component(k, c, "ok"))
+  # What pulls the form down is worded as in the morning.
+  if (k == "load" || isTRUE(c$flag)) {
+    return(.render_component(k, c, .component_kind(c)))
   }
   unit_str <- if (nzchar(spec$unit)) paste0(" ", spec$unit) else ""
   paste0(

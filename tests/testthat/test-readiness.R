@@ -99,25 +99,24 @@ test_that(".weighted_composite returns NA when all NA", {
   expect_equal(result$n_components, 0L)
 })
 
-# --- .consecutive_flag --------------------------------------------------------
+# --- .pulls_down --------------------------------------------------------------
 
-test_that(".consecutive_flag detects 3+ consecutive days", {
-  x <- c(0, 6, 6, 6, 0, 6, 0)
-  result <- traning:::.consecutive_flag(x, threshold = 5, min_run = 3)
-  expect_equal(result, c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE))
-})
-
-test_that(".consecutive_flag ignores runs shorter than min_run", {
-  x <- c(6, 6, 0, 6, 6)
-  result <- traning:::.consecutive_flag(x, threshold = 5, min_run = 3)
-  expect_equal(result, c(FALSE, FALSE, FALSE, FALSE, FALSE))
-})
-
-test_that(".consecutive_flag handles NA", {
-  x <- c(6, NA, 6, 6, 6)
-  result <- traning:::.consecutive_flag(x, threshold = 5, min_run = 3)
-  # NA breaks the run, so only the last 3 are consecutive
-  expect_equal(result, c(FALSE, FALSE, TRUE, TRUE, TRUE))
+test_that(".pulls_down goes by the score, and Gul and Röd always have a cause", {
+  scores <- data.frame(
+    hrv   = c(90, 49.9, 51, 55, 60, NA, 20),
+    sleep = c(0, 50, 60, 55, 60, 65, NA),
+    trimp = c(95, 80, 75, 90, 90, 80, NA)
+  )
+  status <- c("Gul", "Grön", "Gul", "Röd", "Grön", "Gul", NA)
+  expect_equal(unname(.pulls_down(scores, status)), rbind(
+    c(FALSE, TRUE, FALSE), # low score
+    c(TRUE, FALSE, FALSE), # also on a Grön day; 50 is not low
+    c(TRUE, FALSE, FALSE), # nothing is low: the lowest one
+    c(TRUE, TRUE, FALSE), # shared lowest
+    c(FALSE, FALSE, FALSE), # Grön needs no cause
+    c(FALSE, TRUE, FALSE), # missing score
+    c(TRUE, FALSE, FALSE) # no verdict: only the low ones
+  ))
 })
 
 # --- compute_readiness integration --------------------------------------------

@@ -21,34 +21,11 @@
   } else {
     "Dagsform — otillräckligt underlag."
   }
-  lines <- function(names, flagged) {
-    parts <- character()
-    for (name in names) {
-      c <- comps[[name]]
-      if (!is.null(c) && isTRUE(c$flag) == flagged && !is.na(c$value)) {
-        kind <- if (flagged) {
-          "neg"
-        } else if (!is.na(c$score) && c$score >= 80) {
-          "pos"
-        } else {
-          "ok"
-        }
-        parts <- c(parts, .render_component(name, c, kind))
-      }
-    }
-    if (length(parts) == 0L) {
-      return(NULL)
-    }
-    paste0(if (flagged) "Drar ner: " else "OK: ", paste(parts, collapse = ", "), ".")
-  }
   list(
     date = format(row$date),
     status = status,
     title = title,
-    lines = I(c(
-      lines(names(comps), TRUE),
-      lines(c("hrv", "sleep", "rhr", "load", "wrist_temp"), FALSE)
-    ))
+    lines = I(.form_lines(comps))
   )
 }
 

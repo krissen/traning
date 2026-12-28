@@ -31,6 +31,40 @@ Regeln finns på ett ställe var för tal och ord. `compute_readiness()` lämnar
 
 Testas i `tests/testthat/test-readiness-surfaces.R`, som räknar från hälsodata till varje yta för full, partial och minimal.
 
+## Drar ner och OK
+
+Texten delar in komponenterna efter samma poäng som vägs in i domen. En komponent drar ner när dess poäng är under 50. Har en Gul eller Röd dag ingen sådan komponent är det den lägsta poängen som drar ner, så att en nedsatt dom alltid har en uppgiven orsak. En sådan finns alltid, eftersom ett vägt medel under 70 kräver minst en poäng under 70. Utan dom gäller bara gränsen 50. En komponent utan poäng ingår inte i domen och nämns inte.
+
+Regeln finns på ett ställe, `.pulls_down()` (R/readiness.R), som sätter kolumnerna `*_flag` i `compute_readiness()`. Morgonnotisen, uppdateringsnotisen, `get_form` (prosan och `details.*.flag`), dagsformskortet och sömnstaplarnas färg läser dem. `.form_lines()` (R/health_export.R) skriver raderna. Kvällssummeringen och passnotisen nämner bara domen och de komponenter som saknas.
+
+Orden "kort sömn", "förhöjd vilopuls", "svag HRV" och "hög akut volym" används bara under 50. Är orsaken den lägsta av normala värden står det neutrala ordet, till exempel "Drar ner: vilopuls (57 bpm, +3 vs baseline)".
+
+Före ändringen avgjorde egna flaggor med andra villkor: sömn under 7 timmar och fallande HRV, vilopuls över +5 tre dagar i rad, handledstemperatur över +0,5 två dagar i rad. Mätt på 365 dagar till och med 2026-12-27:
+
+| Komponent | Dagar under "OK:" | varav poäng under 25 | under 40 | under 50 | under 60 |
+|---|---|---|---|---|---|
+| HRV | 294 | 0 | 0 | 0 | 33 |
+| Sömn | 236 | 7 | 21 | 44 | 80 |
+| Vilopuls | 340 | 52 | 76 | 91 | 110 |
+| Belastning | 347 | 0 | 0 | 24 | 81 |
+| Handledstemperatur | 281 | 11 | 28 | 37 | 51 |
+
+Åt andra hållet stod sömnen under "Drar ner:" 122 dagar, varav 80 med poäng 50 eller högre och 26 med 70 eller högre. De övriga flaggorna föll alltid på en låg poäng.
+
+| Regel | Gul eller Röd utan orsak (av 172) | Grön med något under "Drar ner:" (av 193) | Komponenter per dag |
+|---|---|---|---|
+| Flaggorna | 57 | 40 | 0,54 |
+| Poäng under 40 | 45 | 35 | 0,56 |
+| Poäng under 50 | 15 | 64 | 0,86 |
+| Poäng under 60 | 2 | 120 | 1,37 |
+| Poäng under 70 | 0 | 166 | 1,98 |
+| Under 50, och under 70 vid Gul eller Röd | 0 | 64 | 1,44 |
+| **Under 50, annars den lägsta** | **0** | **64** | **0,90** |
+
+Gränsen 50 är den undre kanten av HRV:s normalzon, så HRV-flaggan och poängen sade redan samma sak. Den motsvarar 6 timmars sömn, vilopuls 3 slag över baslinjen och en gårdag på 1,67 gånger dagssnittet. Med 60 eller 70 hamnar HRV inom den egna normalzonen och en vanlig träningsdag under "Drar ner:", även på de flesta gröna dagar. Med 40 saknar var fjärde nedsatt dom orsak.
+
+Mätningen körs med `Rscript --vanilla scripts/analysis/notify_stance/components.R`. Flaggans siffror före ändringen fås genom att köra skriptet vid den commit som införde det.
+
 ## Dagar utan pass
 
 Kvällssummeringen säger "Vilodag." bara när en workouts-leverans från telefonen har kommit in kl. 18:00 eller senare samma dag (`.EVENING_DELIVERY_HOUR`, R/day_summary.R). Annars säger den "Inga pass har kommit in ännu." och hållningen räknar inte dagen som vilodag, så att texten aldrig uppmanar till kvalitet eller tävling. Leveransen läses ur `data_freshness()`: mottagarens `last_workouts_import_ok` eller senaste skrivningen i inkorgen. En Garmin-import räknas inte som belägg, eftersom ett Garmin-pass från i dag hade gjort att dagen inte var tom. De äldre reglerna för kö, stoppad import och ovanligt hög aktiv energi prövas först och ger sin egen text.
@@ -61,8 +95,25 @@ Samma invarianter gäller hela prosan från `health_insight_readiness()` och `he
 
 | Rad | Regel |
 |---|---|
-| Belastningskomponent | Flaggad: gårdagens belastning mot dagssnittet. Annars träningsbalansen (TSB) med talet och i ord: lättare period (över +5), i balans, tyngre period (under -5) |
-| Veckan mot fyraveckorssnittet (ACWR) | Endast fakta. Under 80 % tiger raden när gårdagens volym är flaggad |
+| "Drar ner:" och "OK:" | Komponentens poäng avgör, se "Drar ner och OK" |
+| Belastningskomponent | Drar den ner: gårdagens belastning mot dagssnittet. Annars träningsbalansen (TSB) med talet och i ord: lättare period (över +5), i balans, tyngre period (under -5) |
+| Veckan mot fyraveckorssnittet (ACWR) | Endast fakta. Under 80 % tiger raden när gårdagens volym drar ner dagsformen |
 | Alkohol, "inte sämre än vanligt" | Utelämnas vid Gul eller Röd |
 
 Invarianterna testas i `tests/testthat/test-notify-stance.R`. Loggen kan mätas med `Rscript scripts/analysis/notify_stance/measure.R [notifications.jsonl]`.
+
+## Sömn som levereras innan natten är slut
+
+Inte åtgärdat, underlag för beslut. Telefonen kan leverera nattens sömn medan den pågår, och uppdateringsnotisen nämner inte att värdet sedan vuxit, eftersom den bara räknar upp komponenter som saknades. Den 19 november 2026 gav 2,9 timmar kl. 03:47 "Grön 87 ⇒ Gul 46"; natten blev 5,7 timmar.
+
+Mätt på 229 nätter 2026-04-07 till 2026-12-27 ur datarepots historik, med leveranser samma dag: 45 nätter ändrade värde efter första leveransen, 14 av dem växte minst en halvtimme och 7 minst två timmar.
+
+| Regel på första leveransen | Nätter som hålls inne | varav växte minst 0,5 h | Växte men missas |
+|---|---|---|---|
+| Före 05:00 | 4 | 4 | 10 |
+| Före 06:00 | 13 | 8 | 6 |
+| Före 07:00 | 50 | 12 | 2 |
+| Sömnens slut mindre än 30 min före leveransen | 49 | 6 | 8 |
+| Sömnens slut mindre än 60 min före leveransen | 78 | 9 | 5 |
+
+Sömnens sluttid skiljer inte ut de ofullständiga nätterna, eftersom telefonen ofta synkar precis vid uppvaknandet. Klockslaget gör det bättre. Alla 13 nätter med en första leverans före 06:00 fick en ny leverans senare samma dag. Mätningen körs med `Rscript scripts/analysis/notify_stance/sleep_delivery.R DATAREPO`.

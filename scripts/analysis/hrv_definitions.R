@@ -215,7 +215,7 @@ print(dplyr::bind_rows(lapply(definitions, function(d) {
   colour <- factor(r$readiness_status, c("Grön", "Gul", "Röd"))
   data.frame(
     definition = d, bedomda = sum(!is.na(r$hrv_z)),
-    hrv_flagga = sum(r$hrv_flag, na.rm = TRUE),
+    hrv_flagga = sum(r$hrv_score < 50, na.rm = TRUE),
     gron = sum(colour == "Grön", na.rm = TRUE),
     gul = sum(colour == "Gul", na.rm = TRUE),
     rod = sum(colour == "Röd", na.rm = TRUE),

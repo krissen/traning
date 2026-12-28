@@ -1126,13 +1126,11 @@ compute_alcohol_week <- function(alcohol, health_daily = NULL,
 .alcohol_deviation_z <- 1.5
 
 # Illness thresholds for BASELINE EXCLUSION. These are their own
-# numbers, deliberately more sensitive than the readiness illness flag,
-# which fires at 0.5 degC sustained over two consecutive days
-# (.consecutive_flag in R/readiness.R).
+# numbers, deliberately more sensitive than the readiness score, which is
+# low from about 0.43 degC above the baseline (.score_wrist_temp()).
 #
-# The two answer different questions. The readiness flag tells the reader
-# something is wrong, so it should be slow and sure: a single warm night
-# is not news. This rule only decides whether one night joins a reference
+# The two answer different questions. The readiness score tells the reader
+# what pulls the day's form down. This rule only decides whether one night joins a reference
 # set of ordinary nights, where the cost of wrongly excluding a night is
 # one fewer observation out of at least fourteen, and the cost of
 # wrongly including one is a reference contaminated by the very thing

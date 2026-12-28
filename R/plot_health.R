@@ -572,7 +572,7 @@ fetch.plot.readiness_score <- function(data, hr_max = NULL, hr_rest = NULL,
       colour = traning_palette$status[["blue"]], linewidth = 0.7, na.rm = TRUE
     ) +
     ggplot2::geom_point(
-      data = r_hrv |> dplyr::filter(hrv_flag),
+      data = r_hrv |> dplyr::filter(.data$hrv_z < -.hrv_zone_sd),
       ggplot2::aes(y = .data$hrv_7d), colour = traning_palette$status[["red"]],
       shape = 17, size = 2
     ) +

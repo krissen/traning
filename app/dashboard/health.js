@@ -341,7 +341,7 @@ function layout(view) {
     card('readiness', 'Beredskap', [
       ['Datum'], ['Beredskap', 0], ['Status'], ['HRV', 0], ['HRV 7d', 0], ['HRV z', 1], ['Vilopuls', 0],
       ['VP avvik', 1], ['Sömn', 1], ['TRIMP', 0], ['TSB', 1], ['Temp avvik', 2], ['Kvalitet'],
-    ], hrvNote(), note('Röda sömnstaplar: under 7 timmar och HRV under det egna medelvärdet.')),
+    ], hrvNote(), note('Röda sömnstaplar: nätter då sömnen drog ner dagsformen.')),
     pair(
       card('rhr', 'Vilopuls', [['Datum'], ['Vilopuls', 0], ['Källa']]),
       card('hrv', 'HRV', [['Datum'], ['Värde', 1], ['Mått'], ['7d-snitt', 0], ['Normalzon'], ['Bedömning']], hrvNote()),
