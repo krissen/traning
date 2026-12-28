@@ -43,29 +43,18 @@ night_values <- function(d) {
 old <- night_values(load_sleep(args[2]))
 new <- night_values(load_sleep(args[3]))
 
-records <- suppressMessages(lapply(files, function(f) {
-  r <- .read_health_rows(f)
-  r[grepl("^sleep_", r$metric), ]
-}))
-per_source <- as.data.frame(.longest_sleep_records(records))
+# The records and segments of all files together, as the import makes them.
+parts <- suppressWarnings(suppressMessages(.update_sleep_candidates(
+  tempfile(), list(), files,
+  rebuild = TRUE, save = FALSE
+)))
+per_source <- as.data.frame(suppressMessages(.sleep_nights(parts, parts$raw)))
 per_source <- per_source[per_source$metric == "sleep_totalSleep", ]
 
 # The asleep segments the parser counts, merged to blocks per night and source.
-segments <- suppressMessages(do.call(rbind, lapply(files, function(f) {
-  raw <- jsonlite::read_json(f)
-  metrics <- raw$data$metrics %||% raw$metrics
-  samples <- unlist(lapply(metrics, function(m) {
-    if (identical(m$name, "sleep_analysis")) m$data
-  }), recursive = FALSE)
-  is_raw <- vapply(samples, function(s) is.null(s$totalSleep) && is.character(s$value), TRUE)
-  if (!any(is_raw)) {
-    return(NULL)
-  }
-  s <- as.data.frame(.segments_in_bed(.sleep_segments(samples[is_raw])))
-  s <- s[s$metric_suffix %in% c("core", "deep", "rem", "asleep") & !is.na(s$from) & !is.na(s$to), ]
-  s[c("date", "source", "from", "to")]
-})))
-segments <- unique(segments)
+segments <- as.data.frame(.counted_segments(parts$segments))
+segments <- segments[segments$metric_suffix %in% c("core", "deep", "rem", "asleep") & !is.na(segments$from) & !is.na(segments$to), ]
+segments <- unique(segments[c("date", "source", "from", "to")])
 blocks <- do.call(rbind, lapply(split(segments, paste(segments$date, segments$source)), function(x) {
   x <- x[order(x$from), ]
   id <- cumsum(c(TRUE, x$from[-1] - utils::head(cummax(x$to), -1) > 1800))

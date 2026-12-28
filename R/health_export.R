@@ -601,7 +601,7 @@
     )
   }
   if (is.null(old)) {
-    unread <- files[!basename(files) %in% basename(names(parsed))]
+    unread <- files[!basename(files) %in% basename(as.character(names(parsed)))]
     parsed <- c(parsed, sapply(unread, .read_sleep_rows, simplify = FALSE))
   }
   parsed <- parsed[!vapply(parsed, is.null, logical(1))]
@@ -865,16 +865,20 @@
   .sleep_from_segments(.sleep_segments(samples))
 }
 
-# `df`: rows of .sleep_segments(), of any number of files.
-.sleep_from_segments <- function(df) {
-  # In one order whatever the files' was, and each segment once.
-  df <- df |>
+# `df`: rows of .sleep_segments(), of any number of files. Those that count,
+# in one order whatever the files' was, and each segment once.
+.counted_segments <- function(df) {
+  df |>
     dplyr::arrange(.data$date, .data$source, .data$from, .data$to, .data$metric_suffix, .data$start_ts) |>
     dplyr::distinct(
       .data$date, .data$source, .data$metric_suffix, .data$hours, .data$start_ts, .data$end_ts,
       .keep_all = TRUE
-    )
-  df <- .segments_in_bed(df)
+    ) |>
+    .segments_in_bed()
+}
+
+.sleep_from_segments <- function(df) {
+  df <- .counted_segments(df)
 
   # The part of each segment that no earlier one of its stage has covered.
   df <- df |>
