@@ -203,20 +203,10 @@ build_call_args <- function(func_name, func_args, bundle) {
     a$n <- as.integer(func_args$n)
   }
   # Date args can arrive as ISO strings (YYYY, YYYY-MM, YYYY-MM-DD) or
-  # relative expressions like "-2w" / "-1y" — Python's _build_args
-  # passes them through verbatim, except for absolute ISO `before`
-  # values where +1 day is already added so the user-facing
-  # "inclusive" boundary becomes our exclusive `to`. parse_date_expr()
-  # handles both forms; for relative `to` we apply the same +1 day
-  # shift here so a "-2w" boundary day still gets included.
-  .is_relative_date <- function(x) {
-    is.character(x) && length(x) == 1 && grepl("^-\\d+[dwmy]$", x)
-  }
+  # relative expressions like "-2w" / "-1y". Python passes them through
+  # verbatim; `to` is the last day of the period and is part of it.
   if (!is.null(func_args$from)) a$from <- parse_date_expr(func_args$from)
-  if (!is.null(func_args$to)) {
-    a$to <- parse_date_expr(func_args$to)
-    if (.is_relative_date(func_args$to)) a$to <- a$to + 1L
-  }
+  if (!is.null(func_args$to)) a$to <- parse_date_expr(func_args$to, end = TRUE)
   if (!is.null(func_args$hr_max)) a$hr_max <- as.numeric(func_args$hr_max)
   if (!is.null(func_args$hr_rest)) a$hr_rest <- as.numeric(func_args$hr_rest)
   if (!is.null(func_args$metric)) a$metric <- func_args$metric
@@ -289,9 +279,9 @@ build_call_args <- function(func_name, func_args, bundle) {
       as.Date("1970-01-01")
     }
     dr_to <- if (!is.null(func_args$to)) {
-      parse_date_expr(func_args$to)
+      parse_date_expr(func_args$to, end = TRUE)
     } else {
-      Sys.Date() + 1
+      Sys.Date()
     }
     # report_datesum/plot_datesum take do_datesum_from/do_datesum_to, not
     # the generic from/to that the date handler above stashed into `a` —
@@ -305,16 +295,13 @@ build_call_args <- function(func_name, func_args, bundle) {
   }
 
   # report_alcohol / report_alcohol_weekly take `after`/`before` instead
-  # of the house `from`/`to`, and treat the upper bound as INCLUSIVE
-  # (filter_by_daterange(..., closed_upper = TRUE)). So the generic
-  # from/to values stashed above are dropped and re-bound by name, with
-  # no +1 day shift — Python's get_alcohol() deliberately sends the
-  # boundary unshifted for the same reason.
+  # of the house `from`/`to`, so the generic values stashed above are
+  # dropped and re-bound by name.
   if (func_name %in% c("report_alcohol", "report_alcohol_weekly")) {
     a$from <- NULL
     a$to <- NULL
     if (!is.null(func_args$from)) a$after <- parse_date_expr(func_args$from)
-    if (!is.null(func_args$to)) a$before <- parse_date_expr(func_args$to)
+    if (!is.null(func_args$to)) a$before <- parse_date_expr(func_args$to, end = TRUE)
   }
 
   if (func_name == "recent_data_dump" && !is.null(func_args$hours)) {
@@ -427,6 +414,18 @@ build_call_args <- function(func_name, func_args, bundle) {
   envelope
 }
 
+# toJSON() writes a missing number in a list as the text "NA"; a day without
+# a score must reach the client as null.
+.na_to_null <- function(x) {
+  if (is.list(x) && !is.data.frame(x)) {
+    lapply(x, .na_to_null)
+  } else if (is.atomic(x) && length(x) == 1L && is.na(x)) {
+    NULL
+  } else {
+    x
+  }
+}
+
 # --- Execute + shape the response envelope ---
 # Runs func_name(call_args...) and returns a response envelope list
 # (never emits JSON, never quits) — same three shapes mcp_bridge.R has
@@ -462,7 +461,7 @@ run_dispatch <- function(func_name, call_args, do_plot, plot_path) {
         envelope <- list(type = "data", rows = nrow(result), data = result)
         .attach_device_changes(envelope, func_name, call_args, result)
       } else {
-        envelope <- list(type = "data", data = result)
+        envelope <- list(type = "data", data = .na_to_null(result))
         .attach_device_changes(envelope, func_name, call_args, result)
       }
     },

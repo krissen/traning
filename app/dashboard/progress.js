@@ -2,6 +2,7 @@
 import {
   chartCard, dataTable, draw, drawInTurn, element, MONTHS, swedish,
 } from './chart.js';
+import { inRange } from './training.js';
 
 // "Km/dag" on Träning is that day's distance, and "med" reads as median.
 const HEADINGS = { 'Km/dag': 'Km/dag, snitt', 'Km, med': 'Km, medel' };
@@ -161,9 +162,9 @@ export const isoWeek = (day) => {
   return `${year}-V${String(week).padStart(2, '0')}`;
 };
 
-// report_datesum() and plot_datesum(): the end of the range is excluded.
+// report_datesum() and plot_datesum().
 export function datesum({ date, km, pace, hr }, from, to) {
-  const shown = [...date.keys()].filter((i) => date[i] >= from && date[i] < to);
+  const shown = [...date.keys()].filter((i) => inRange(date[i], { from, to }));
   const days = (Date.parse(to) - Date.parse(from)) / 86400000;
   let period = (day) => day.slice(0, 7);
   if (days < 60) period = (day) => day;
@@ -201,7 +202,7 @@ const daysAgo = (n) => {
 };
 
 // The card has its own range; it outlives a change of sport.
-const period = { from: daysAgo(180), to: daysAgo(0) };
+const period = { from: daysAgo(179), to: daysAgo(0) };
 let sessions;
 let accent;
 
@@ -219,7 +220,7 @@ function drawPeriod() {
   document.getElementById('datesum-to').value = period.to;
   for (const button of document.querySelectorAll('#datesum-buttons button')) {
     const days = Number(button.dataset.days);
-    const from = Number.isFinite(days) ? daysAgo(days) : sessions.date[0];
+    const from = Number.isFinite(days) ? daysAgo(days - 1) : sessions.date[0];
     button.ariaPressed = String(period.from === from && period.to === daysAgo(0));
   }
 }
@@ -230,7 +231,7 @@ function periodCard() {
     button.dataset.days = days;
     button.onclick = () => {
       period.to = daysAgo(0);
-      period.from = Number.isFinite(days) ? daysAgo(days) : sessions.date[0] ?? daysAgo(180);
+      period.from = Number.isFinite(days) ? daysAgo(days - 1) : sessions.date[0] ?? daysAgo(179);
       drawPeriod();
     };
     return button;

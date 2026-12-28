@@ -89,3 +89,6 @@ if r.returncode == 0 and r.stdout.strip():
     sent = notify(title, msg)
     log_notification('garmin_timer_insight', title, msg, sent)
 " || true
+
+# A session imported after the 21:30 summary leads to one corrected summary.
+"$VENV/traning" insight day --correct || true

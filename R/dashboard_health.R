@@ -11,10 +11,12 @@
   row <- ctx$row
   comps <- .readiness_component_summary(ctx)
   status <- row$readiness_status
-  title <- if (!is.na(status) && is.finite(row$readiness_score)) {
+  quality <- .readiness_quality_note(row$data_quality, comps)
+  title <- if (!is.null(quality$unjudged)) {
+    quality$unjudged
+  } else if (!is.na(status) && is.finite(row$readiness_score)) {
     paste0(
-      "Dagsform ", status, " ", round(row$readiness_score),
-      .readiness_quality_note(row$data_quality, comps)$suffix, "."
+      "Dagsform ", status, " ", round(row$readiness_score), quality$suffix, "."
     )
   } else {
     "Dagsform — otillräckligt underlag."

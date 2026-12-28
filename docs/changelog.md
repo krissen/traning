@@ -2,14 +2,22 @@
 
 ## 2026-12-28 — Shiny-appen är borttagen
 
-- **Den nya sidan är den enda webbsidan.** Shiny-appen `tRanat`, dess tjänst på servern och kommandot `traning shiny` är borta, liksom de paket som bara appen använde.
-- **Adressen utan sökväg leder till `/app/`.**
-- **Importfliken finns inte kvar.** Import görs från kommandoraden som förut.
+- **Dashboarden är den enda webbsidan.** Shiny-appen `tRanat`, tjänsten `traning-shiny`, kommandot `traning shiny`, importfliken och de paket som bara appen använde är borta. `deploy.sh code` stänger tjänsten på servern. Import görs från kommandoraden som förut.
+- **Adressen utan sökväg leder till `/app/`.** Caddy ska peka om till mottagarens port, se pipeline-guiden.
 
-## 2026-12-28 — Shiny-appen är stängd
+## 2026-12-28 — Notiserna säger inte mer än underlaget bär
 
-- **Dashboarden är den enda webbsidan.** tRanat, kommandot `traning shiny`, importfliken och tjänsten `traning-shiny` är borttagna. `deploy.sh code` stänger tjänsten på servern.
-- **Adressen utan sökväg leder till dashboarden.** Caddy ska peka om till mottagarens port, se pipeline-guiden.
+- **Tunt underlag ger ingen dagsform.** När bara en komponent finns, oftast träningsbalansen innan telefonen har synkat, säger morgonnotisen, Vayu, dashboarden och kvällssummeringen samma sak: "Dagsformen kan inte bedömas än — HRV/sömn/vilopuls saknas." Ingen färg, ingen poäng och inga råd. Dagar med en enda komponent visas inte längre som bedömda i beredskapsgraferna.
+- **"Vilodag." sägs bara när passen har haft chansen att komma in.** Har telefonen inte levererat pass efter kl. 18 säger kvällssummeringen "Inga pass har kommit in ännu." Under 90 kvällar sade den "Vilodag." 20 gånger, och alla 20 dagarna hade pass.
+- **Rättad summering.** Kommer dagens pass in efter kvällssummeringen skickas en rättad summering, högst en per dag och inte efter midnatt.
+- **Passnotisen tiger om dagsformen** när dagens hälsodata saknas.
+- **Vayu ger `null` i stället för texten "NA"** för tal som saknas.
+
+## 2026-12-28 — Periodens sista dag ingår
+
+- **En period innehåller sin sista dag överallt**, i dashboarden, kommandoraden och Vayu. En period "till i dag" tar med dagens pass.
+- **`--before 2025` och `--before 2026-03` går till årets och månadens sista dag.** `--span` räknar in startdagen, så `--after 2023-01 --span 3m` slutar 31 mars.
+- **Förvalen i dashboarden har lika många dagar som de heter.** "7 dagar" är sju kalenderdagar, i dag inräknad, liksom datumperiodens knappar.
 
 ## 2026-12-28 — Dashboarden putsad
 

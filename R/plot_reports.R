@@ -263,10 +263,7 @@ plot_datesum <- function(data, do_datesum_from, do_datesum_to,
   }
 
   plot_data <- .filter_sport(summaries, sport) %>%
-    dplyr::filter(
-      sessionStart >= from,
-      sessionStart < to
-    ) %>%
+    filter_by_daterange(list(from = from, to = to)) %>%
     dplyr::mutate(period = format(sessionStart, period_fmt)) %>%
     dplyr::group_by(period) %>%
     dplyr::summarise(

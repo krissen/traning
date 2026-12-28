@@ -2,20 +2,28 @@
 
 ## Regeln
 
-Periodvalet i dashboarden (`dateRange()` i `app/dashboard/app.js`) ger `{from, to}`; null är en öppen ände. `from` är alltid inklusiv. Tolkningen av `to` beror på vad raden är:
+Periodvalet i dashboarden (`dateRange()` i `app/dashboard/app.js`) ger `{from, to}`; null är en öppen ände.
 
-| Rad | Övre gräns | Används av |
-|-----|------------|------------|
-| Ett dagligt eller månatligt aggregat (`Date`) | `<= to` | Översikt, Träning (PMC, ACWR, monotoni), Hälsa |
-| Ett pass (`sessionStart`) | `< to` | Träning (tempoförändring per vecka), Utveckling (Datumperiod), Prestation, Sport-mix |
+### Båda ändarna ingår
 
-Ett dagsaggregat är en avslutad rad per kalenderdag, och kurvans sista punkt ska vara samma värde som nyckeltalskortet visar. Ett pågående dygns pass är ofta inte färdigt, så passfiltren stannar före periodens sista dag. För pass på Prestation och Sport-mix är det en öppen fråga till produktägaren.
+`from` och `to` är kalenderdagar och båda ingår i perioden, på alla ytor: rapporter, grafer, dashboarden, kommandoraden och Vayu. En period "till i dag" innehåller dagens pass (beslutat 2026-12-28).
 
-I R gäller samma princip:
+För sessionStart (POSIXct) gäller dagen i sessionens egen tidszon, inte UTC.
 
-- `filter_by_daterange(summaries, date_range, date_col = "sessionStart", closed_upper = FALSE)` i `R/daterange.R`. `closed_upper = TRUE` för dagsaggregat (ACWR, MS, PMC, readiness, pulszoner, PI).
-- `.filter_or_tail()` i samma fil, för `report_*()`: samma gränser, annars de `n` senaste raderna, nyast först.
-- `.filter_running_range()` i `R/load_data.R`: halvöppet på `sessionStart`.
+Ett förval på n dagar i dashboarden börjar därför n-1 dagar före i dag: "7 dagar" är sju kalenderdagar. Relativa uttryck i CLI och Vayu (`-7d`, `-3w`) betyder fortfarande n dagar före referensdagen.
+
+### Implementation
+
+All tillämpning av ett slutdatum går genom `.in_period()` i `R/daterange.R`:
+
+- **`filter_by_daterange(data, list(from =, to =), date_col = "sessionStart")`** (exporterad) för datum- och tidskolumner.
+- **`.filter_or_tail(data, n, from, to, date_col)`** (intern), samma urval med fallback till de sista `n` raderna, nyast först.
+- **`.filter_running_range()`** i `R/load_data.R`, för passurval i paritetsreferensen.
+- I dashboardens JS är motsvarigheten `inRange()` i `app/dashboard/training.js`.
+
+`build_date_range()` och MCP-bryggan tolkar ett slutår eller en slutmånad (`--before 2025`, `before="2026-03"`) som periodens sista dag, och `--span` räknar in startdagen (`--after 2023-01 --span 3m` slutar 2023-03-31). Ingen anropare lägger till eller drar ifrån en dag.
+
+Testet `tests/testthat/test-period-end.R` kör varje yta med ett pass på periodens sista dag.
 
 ## Avvikelser
 

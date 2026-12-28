@@ -134,8 +134,8 @@ All report and plot commands accept date range flags.
 | Flag | Description |
 |------|-------------|
 | `--after EXPR` | Start of range (inclusive) |
-| `--before EXPR` | End of range (exclusive) |
-| `--span DURATION` | Length from `--after` point (alternative to `--before`) |
+| `--before EXPR` | Last day of the range (inclusive). A year or month means its last day |
+| `--span DURATION` | Length from `--after` point, the start day counted (alternative to `--before`) |
 
 `--before` and `--span` are mutually exclusive. `--span` requires `--after`.
 

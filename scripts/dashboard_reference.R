@@ -12,7 +12,7 @@ cases <- jsonlite::fromJSON(args[1], simplifyVector = FALSE)
 td <- load_session_data()
 summaries <- td@summaries
 
-# The windows of the date presets in app/dashboard/app.js.
+# The windows of app/dashboard/app.js: n days, today included.
 window_of <- function(case) {
   today <- Sys.Date()
   days <- c(
@@ -22,7 +22,7 @@ window_of <- function(case) {
   if (case$name == "all") {
     list(from = NULL, to = NULL)
   } else if (case$name %in% names(days)) {
-    list(from = today - days[[case$name]], to = today)
+    list(from = today - days[[case$name]] + 1, to = today)
   } else if (case$name == "ytd") {
     list(from = as.Date(format(today, "%Y-01-01")), to = today)
   } else {
@@ -41,7 +41,7 @@ windows <- lapply(cases, function(case) {
   # The weekly volume of mod_overview.R; no report_*() gives weekly sums.
   running <- summaries[which(stringr::str_detect(summaries$sport, "running")), ]
   running <- .filter_running_range(running, w$from, w$to)
-  week <- lubridate::floor_date(as.Date(running$sessionStart), "week",
+  week <- lubridate::floor_date(.calendar_day(running$sessionStart), "week",
     week_start = 1
   )
   km <- tapply(
@@ -71,7 +71,11 @@ latest <- function(data, column) {
 }
 tsb <- round(latest(pmc, "tsb"))
 kpi <- c(
-  as.character(round(latest(ready, "readiness_score"))),
+  local({
+    # The latest day, also when it has no score.
+    score <- ready$readiness_score[which.max(ready$date)]
+    if (is.na(score)) "—" else as.character(round(score))
+  }),
   paste0(fmt_dec_sv(latest(volume, "weekly_km"), trim_zero = TRUE), " km"),
   as.character(round(latest(pmc, "ctl"))),
   paste0(
@@ -146,7 +150,7 @@ plot_data <- function(expr, pick = function(p) p$data) {
 }
 today <- Sys.Date()
 periods <- c(
-  lapply(c(7, 30, 90, 180, 365), function(n) c(today - n, today)),
+  lapply(c(7, 30, 90, 180, 365), function(n) c(today - n + 1, today)),
   list(c(as.Date(min(summaries$sessionStart, na.rm = TRUE)), today)),
   lapply(cases[!vapply(cases, function(c) is.null(c$from), logical(1))], function(c) {
     as.Date(c(c$from, c$to))
@@ -158,7 +162,7 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
   km <- as.numeric(s$distance) / 1000
   month_start <- as.Date(format(today, "%Y-%m-01"))
   recent <- report_runs_year_month(td,
-    from = month_start, to = seq(month_start, by = "month", length.out = 2)[2],
+    from = month_start, to = seq(month_start, by = "month", length.out = 2)[2] - 1,
     sport = sport, recent = TRUE
   )
   since <- format(s$sessionStart, "%G") >= "2005"
@@ -175,7 +179,7 @@ profile <- lapply(stats::setNames(nm = sports), function(sport) {
     periods = lapply(periods, function(p) {
       from <- p[1]
       to <- p[2]
-      shown <- which(s$sessionStart >= from & s$sessionStart < to)
+      shown <- which(.in_period(s$sessionStart, from, to))
       days <- as.numeric(to - from)
       bars <- if (length(shown) == 0) {
         NULL
@@ -251,7 +255,7 @@ curve <- function(date, value, span) {
 health <- lapply(cases, function(case) {
   w <- window_of(case)
   open <- is.null(w$from) && is.null(w$to)
-  days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+  days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from) + 1
   span <- function(long) if (days <= 30) 0.75 else if (days <= 90) 0.3 else long
   readiness <- suppressMessages(report_readiness(td,
     n = if (open) 14 else Inf, from = w$from, to = w$to
@@ -343,9 +347,9 @@ performance <- lapply(stats::setNames(nm = sports), function(sport) {
   lapply(cases, function(case) {
     w <- window_of(case)
     open <- is.null(w$from) && is.null(w$to)
-    days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+    days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from) + 1
     inside <- function(x) {
-      (is.null(w$from) | x >= (w$from %||% x)) & (is.null(w$to) | x < (w$to %||% x))
+      .in_period(x, w$from, w$to)
     }
     panel <- function(name, value, rolling) {
       all <- whole[[name]]

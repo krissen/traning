@@ -68,7 +68,7 @@ Global controls: date preset (all, 7d, 4w, 6w, 3m, 6m, ytd, 12m, 2y, 5y, or a cu
 
 Outside the tabs: a click on a KPI card opens the matching chart, and a notice offers a reload when new data has been imported.
 
-Which rows a date range includes depends on the column: daily rows include the end date, sessions exclude it. The rule is in [filter-consistency.md](filter-consistency.md) and must be carried over exactly.
+Both ends of a date range are part of it, for daily rows and sessions alike. The rule is in [filter-consistency.md](filter-consistency.md) and must be carried over exactly.
 
 ### Panels that fail today
 
@@ -236,7 +236,7 @@ The whole build takes 15 s of CPU (user and system) and 22 s wall clock with war
 
 | Number or label | Also shown on | Same selection |
 |---|---|---|
-| Distance per period and sport | Utveckling (months, years), Översikt (weekly running km) | The same sessions, except that Sport-mix ends the day before the period's last day |
+| Distance per period and sport | Utveckling (months, years), Översikt (weekly running km) | The same sessions |
 | CTL, one line per sport | Träning (PMC) | The same number: both tabs take it from one PMC per sport, everyday walking included in Gång and Totalt |
 | TRIMP and duration per period | Nowhere else | The maximum heart rate is taken per sport group, as in Shiny |
 | Activity calendar | Nowhere else | All sports of the chosen group |
@@ -262,9 +262,9 @@ The whole build takes 15 s of CPU (user and system) and 22 s wall clock with war
 - HRV is drawn as two series, SDNN and RMSSD, each with its own zone, never joined; nights without a zone of their own are shaded and called "bedöms inte", also in the readiness and HRV tables.
 - All tables on Hälsa follow the chosen period; in Shiny only the readiness and sleep tables do. The VO2max table includes Garmin and names the source, and the sleep table leaves out days without sleep.
 - Prestation has its own file per sport, not series in the sport file, so that Träning does not fetch them. Each sport has its own decoupling cache, `cache/decoupling_<sport>.RData`, so a build only computes new sessions; Shiny recomputes a sport other than running for each session of the app.
-- As the Prestation tables of Shiny, a period ends before its last day, while Hälsa and Träning include it: a session run today is shown with "Allt" but not with "7 dagar". The recovery chart draws average heart rate on a right axis of its own instead of rescaled onto the left one.
+- A period includes its last day on every tab. Shiny ended Prestation and Sport-mix the day before. The recovery chart draws average heart rate on a right axis of its own instead of rescaled onto the left one.
 - The trend lines are R's loess with `surface = "direct"`, the fit itself; ggplot2 draws an interpolation of it, which can differ by some units where the span is small.
-- Sport-mix and Tävling use the functions of the Shiny tabs. A plain sport choice shows all sports on Sport-mix, and the page says so. The period ends before its last day, as in Shiny.
+- Sport-mix and Tävling use the functions of the Shiny tabs. A plain sport choice shows all sports on Sport-mix, and the page says so.
 - On Sport-mix the rest days of the calendar are named "Vila" and the sports have one colour in all three charts.
 - Tävling takes the race day, 1 to 200 km and 1 to 4 taper weeks; the receiver refuses anything else in Swedish and accepts a decimal comma. The race day may be at most two years ahead.
 

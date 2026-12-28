@@ -157,7 +157,7 @@ my_options <- list(
   ),
   make_option("--before",
     type = "character", default = NULL,
-    help = "End of date range (exclusive). Same formats as --after"
+    help = "Last day of the range, included. A year or month means its last day"
   ),
   make_option("--span",
     type = "character", default = NULL,
@@ -187,6 +187,10 @@ my_options <- list(
   make_option("--day-summary",
     type = "logical", action = "store_true", default = FALSE,
     help = "Print qualitative end-of-day summary (Garmin + HAE)"
+  ),
+  make_option("--day-summary-json",
+    type = "logical", action = "store_true", default = FALSE,
+    help = "The --day-summary text and its number of sessions, as JSON"
   ),
   make_option("--date",
     type = "character", default = NULL,
@@ -293,7 +297,7 @@ do_limit <- options$limit
 # "running" default. PMC and ACWR pick "all" / mode-aware defaults
 # at their call sites below by reading options$sport directly.
 do_sport <- options$sport %||% "running"
-do_day_summary <- options$`day-summary`
+do_day_summary <- options$`day-summary` || options$`day-summary-json`
 do_date_ref <- options$date
 
 # --- Build date range ---
@@ -302,8 +306,7 @@ if (!is.null(options$datesum)) {
   dates <- strsplit(options$datesum, "--")[[1]]
   if (is.null(options$after)) options$after <- dates[1]
   if (length(dates) == 2 && is.null(options$before)) {
-    # Legacy format used exclusive end +1 day; new format is already exclusive
-    options$before <- as.character(as.Date(dates[2]) + 1)
+    options$before <- dates[2]
   }
 }
 
@@ -827,7 +830,7 @@ if (!is.null(options$datesum) || (has_daterange && !any_report)) {
   dr_to <- date_range$to
   # Default boundaries when only one end is specified
   if (is.null(dr_from)) dr_from <- as.Date("1970-01-01")
-  if (is.null(dr_to)) dr_to <- Sys.Date() + 1
+  if (is.null(dr_to)) dr_to <- Sys.Date()
 
   if (do_plot) {
     emit_plot(plot_datesum(summaries, dr_from, dr_to,
@@ -970,7 +973,15 @@ if (do_day_summary) {
     file.path(td, "cache", "myruns.RData")
   )
   ref_date <- if (!is.null(do_date_ref)) as.Date(do_date_ref) else Sys.Date()
-  cat(day_summary_prose(tl[["summaries"]], date = ref_date), "\n", sep = "")
+  prosa <- day_summary_prose(tl[["summaries"]], date = ref_date)
+  if (options$`day-summary-json`) {
+    cat(jsonlite::toJSON(list(
+      prosa = prosa,
+      sessions = .day_session_count(tl[["summaries"]], ref_date)
+    ), auto_unbox = TRUE), "\n", sep = "")
+  } else {
+    cat(prosa, "\n", sep = "")
+  }
   return_code <- 0L
 }
 

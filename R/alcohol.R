@@ -1807,7 +1807,7 @@ report_alcohol <- function(data, after = NULL, before = NULL,
       from = .alcohol_as_date(after),
       to = .alcohol_as_date(before)
     ),
-    date_col = "date", closed_upper = TRUE
+    date_col = "date"
   )
   if (nrow(a) == 0) {
     return(empty)
@@ -1899,7 +1899,7 @@ report_alcohol_weekly <- function(data, after = NULL, before = NULL,
       from = .alcohol_as_date(after),
       to = .alcohol_as_date(before)
     ),
-    date_col = "week_start", closed_upper = TRUE
+    date_col = "week_start"
   )
   if (nrow(w) == 0) {
     return(empty)

@@ -38,7 +38,7 @@ const TABS = [
   },
 ];
 
-// [value, label, days back]. The same windows as mod_date_preset.R.
+// [value, label, days in the window, today included].
 const PRESETS = [
   ['all', 'Allt'], ['7d', '7 dagar', 7], ['4w', '4 veckor', 28], ['6w', '6 v', 42],
   ['3m', '3 månader', 90], ['6m', '6 månader', 182], ['ytd', 'I år'],
@@ -78,7 +78,8 @@ export function dateRange() {
   if (preset === 'custom') return { from: state.from || null, to: state.to || null };
   const today = daysAgo(0);
   if (preset === 'ytd') return { from: `${today.slice(0, 4)}-01-01`, to: today };
-  return { from: daysAgo(PRESETS.find(([value]) => value === preset)[2]), to: today };
+  // Both ends count, so a preset of n days starts n - 1 days ago.
+  return { from: daysAgo(PRESETS.find(([value]) => value === preset)[2] - 1), to: today };
 }
 
 async function load(file) {
@@ -153,7 +154,7 @@ function change(key, value) {
   state[key] = value;
   // A first custom range starts as the default window.
   if (key === 'preset' && value === 'custom' && !state.from && !state.to) {
-    state.from = daysAgo(42);
+    state.from = daysAgo(41);
     state.to = daysAgo(0);
   }
   location.hash = new URLSearchParams(state).toString();

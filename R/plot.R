@@ -88,17 +88,7 @@
 }
 
 # Date-window filtering is centralised in filter_by_daterange()
-# (R/daterange.R). closed_upper = TRUE  → use <= to (inclusive upper
-# bound). Use for date-columns (daily aggregates: ACWR, PMC, MS,
-# readiness, RHR, HRV …). A date-row represents a finalised calendar
-# day; the upper bound should be inclusive so that KPI boxes
-# (slice_max(date)) and mini-charts agree on today's value. See
-# docs/dev/filter-consistency.md.
-# closed_upper = FALSE → use <  to (half-open, default). Use for
-# sessionStart / POSIXct columns (session-level data: EF, HRE,
-# decoupling, run-mix). A datetime represents a momentary event that
-# may still be in progress; today's in-progress session is excluded
-# until done.
+# (R/daterange.R); both ends are included.
 
 # -------------------------------------------------------------------------
 
@@ -400,7 +390,7 @@ fetch.plot.acwr <- function(data, from = NULL, to = NULL,
   )
   resolved_mode <- attr(acwr_data, "mode") %||% "km"
 
-  acwr_window <- filter_by_daterange(acwr_data, list(from = from, to = to), date_col = "date", closed_upper = TRUE) %>%
+  acwr_window <- filter_by_daterange(acwr_data, list(from = from, to = to), date_col = "date") %>%
     dplyr::filter(!is.na(acwr))
   if (nrow(acwr_window) == 0) {
     return(.empty_plot("Ingen ACWR-data i intervallet"))
@@ -553,7 +543,7 @@ fetch.plot.monotony <- function(data, from = NULL, to = NULL,
   summaries <- td@summaries
   ms_data <- compute_monotony_strain(summaries, sport = sport)
 
-  ms_window <- filter_by_daterange(ms_data, list(from = from, to = to), date_col = "date", closed_upper = TRUE)
+  ms_window <- filter_by_daterange(ms_data, list(from = from, to = to), date_col = "date")
   if (all(is.na(ms_window$monotony) & is.na(ms_window$strain))) {
     return(.empty_plot("Ingen data om monotoni i intervallet"))
   }
@@ -645,7 +635,7 @@ fetch.plot.pmc <- function(data, hr_max = NULL, hr_rest = NULL,
       ggplot2::ggtitle("Ingen TRIMP-data tillgänglig"))
   }
 
-  pmc_window <- filter_by_daterange(pmc_data, list(from = from, to = to), date_col = "date", closed_upper = TRUE)
+  pmc_window <- filter_by_daterange(pmc_data, list(from = from, to = to), date_col = "date")
   if (nrow(pmc_window) == 0) {
     return(.empty_plot("Ingen TRIMP-data i intervallet"))
   }
@@ -1101,9 +1091,7 @@ fetch.plot.decoupling <- function(data, from = NULL, to = NULL,
 
 # Apply a from/to date filter on the derived `date` column. NULL => no-op.
 .run_profile_filter_range <- function(runs, from, to) {
-  if (!is.null(from)) runs <- dplyr::filter(runs, date >= as.Date(from))
-  if (!is.null(to)) runs <- dplyr::filter(runs, date < as.Date(to))
-  runs
+  filter_by_daterange(runs, list(from = from, to = to), date_col = "date")
 }
 
 # Vector-input variant of .year_breaks() (which is a closure in plot_reports.R

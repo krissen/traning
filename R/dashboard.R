@@ -199,7 +199,9 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
     c(list(id = id, title = title), shown)
   }
 
-  readiness <- latest(metrics$readiness, "readiness_score")
+  # The latest day even when it cannot be judged: the day before's score
+  # would contradict the form card on Hälsa.
+  readiness <- latest(metrics$readiness, "date")
   volume <- latest(metrics$volume_running, "date")
   pmc_ctl <- latest(metrics$pmc, "ctl")
   pmc_tsb <- latest(metrics$pmc, "tsb")
@@ -207,6 +209,9 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
 
   list(
     card("readiness", "Beredskap", readiness, function(r) {
+      if (is.na(r$readiness_score)) {
+        return(list(value = "—", status = "neutral"))
+      }
       colours <- c("Grön" = "green", "Gul" = "yellow", "Röd" = "red")
       colour <- unname(colours[r$readiness_status])
       list(

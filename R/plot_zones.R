@@ -63,8 +63,7 @@ fetch.plot.hr_zones <- function(data, from = NULL, to = NULL,
     nrow(zone_data$per_activity) > 0) {
     # Use per-activity data, aggregate by week
     pa <- zone_data$per_activity
-    if (!is.null(from)) pa <- pa %>% dplyr::filter(sessionStart >= as.Date(from))
-    if (!is.null(to)) pa <- pa %>% dplyr::filter(sessionStart < as.Date(to))
+    pa <- filter_by_daterange(pa, list(from = from, to = to))
 
     if (nrow(pa) == 0) {
       return(ggplot2::ggplot() +
@@ -86,8 +85,7 @@ fetch.plot.hr_zones <- function(data, from = NULL, to = NULL,
     nrow(zone_data$per_activity) > 0) {
     # Weekly aggregation for medium spans
     pa <- zone_data$per_activity
-    if (!is.null(from)) pa <- pa %>% dplyr::filter(sessionStart >= as.Date(from))
-    if (!is.null(to)) pa <- pa %>% dplyr::filter(sessionStart < as.Date(to))
+    pa <- filter_by_daterange(pa, list(from = from, to = to))
 
     if (nrow(pa) == 0) {
       return(ggplot2::ggplot() +
@@ -108,17 +106,9 @@ fetch.plot.hr_zones <- function(data, from = NULL, to = NULL,
   } else {
     # Monthly aggregation (original behaviour)
     # sprintf(), as paste0() turns no months into the date "-01".
-    monthly <- zone_data$monthly
-    if (!is.null(from)) {
-      monthly <- monthly %>%
-        dplyr::filter(as.Date(sprintf("%s-01", year_month)) >= as.Date(from))
-    }
-    if (!is.null(to)) {
-      monthly <- monthly %>%
-        dplyr::filter(as.Date(sprintf("%s-01", year_month)) <= as.Date(to))
-    }
-    agg <- monthly %>%
-      dplyr::mutate(period = as.Date(sprintf("%s-01", year_month)))
+    agg <- zone_data$monthly %>%
+      dplyr::mutate(period = as.Date(sprintf("%s-01", year_month))) %>%
+      filter_by_daterange(list(from = from, to = to), date_col = "period")
     bar_width <- 25
     x_title <- "Zonf\u00f6rdelning per m\u00e5nad (Seiler 3-zon)"
   }
@@ -220,12 +210,7 @@ fetch.plot.polarization <- function(summaries, from = NULL, to = NULL,
     dplyr::mutate(year_month = as.Date(sprintf("%s-01", year_month))) %>%
     dplyr::filter(!is.na(pi))
 
-  if (!is.null(from)) {
-    pi_data <- pi_data %>% dplyr::filter(year_month >= as.Date(from))
-  }
-  if (!is.null(to)) {
-    pi_data <- pi_data %>% dplyr::filter(year_month <= as.Date(to))
-  }
+  pi_data <- filter_by_daterange(pi_data, list(from = from, to = to), date_col = "year_month")
 
   if (nrow(pi_data) == 0) {
     return(.empty_plot("Inget polariseringsindex i intervallet"))
@@ -311,12 +296,7 @@ fetch.plot.zone_comparison <- function(summaries, myruns,
                                        from = NULL, to = NULL) {
   cv_data <- cross_validate_zones(summaries, myruns)
 
-  if (!is.null(from)) {
-    cv_data <- cv_data %>% dplyr::filter(as.Date(sessionStart) >= as.Date(from))
-  }
-  if (!is.null(to)) {
-    cv_data <- cv_data %>% dplyr::filter(as.Date(sessionStart) < as.Date(to))
-  }
+  cv_data <- filter_by_daterange(cv_data, list(from = from, to = to))
 
   # Pivot to long format — one row per activity × zone
   long <- cv_data %>%

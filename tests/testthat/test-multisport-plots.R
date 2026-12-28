@@ -190,21 +190,14 @@ test_that("plot_sport_calendar builds without error over a multi-year span", {
   expect_silent(ggplot2::ggplot_build(p))
 })
 
-test_that("plot_sport_calendar treats 'to' as exclusive upper bound", {
-  # The MCP bridge already converts a user-facing inclusive `before`
-  # into an exclusive `to = before + 1 day` via _build_args. Adding
-  # another +1 day here would overshoot the requested window — reject
-  # that regression by asserting that `to_d` equals the passed `to`
-  # less one day in the title.
+test_that("plot_sport_calendar runs through the 'to' day", {
   df <- .fixture_multisport_plots()
-  to_excl <- as.Date("2026-04-08")
   p <- plot_sport_calendar(df,
     from = as.Date("2026-01-01"),
-    to = to_excl
+    to = as.Date("2026-04-07")
   )
   expect_s3_class(p, "ggplot")
   expect_true(grepl("2026-04-07", p$labels$title))
-  expect_false(grepl("2026-04-08", p$labels$title))
 })
 
 test_that(".relabel_sport handles NA without crashing", {

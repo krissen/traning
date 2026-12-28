@@ -243,7 +243,7 @@ load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA"),
 }
 
 # Filtrera summaries (löppass) till ett datumspann via sessionStart.
-# Halvöppet intervall [from, to), se docs/dev/filter-consistency.md. NA i
+# Båda ändarna ingår (`.in_period()`, R/daterange.R). NA i
 # `sessionStart` droppas alltid, även när inga bounds är satta.
 .filter_running_range <- function(summaries, from = NULL, to = NULL) {
   if (is.null(summaries) || nrow(summaries) == 0) {
@@ -251,9 +251,5 @@ load_myruns <- function(data_dir = Sys.getenv("TRANING_DATA"),
   }
   from <- .normalize_range_bound(from)
   to <- .normalize_range_bound(to)
-  d <- as.Date(summaries$sessionStart)
-  keep <- !is.na(d)
-  if (!is.null(from)) keep <- keep & d >= from
-  if (!is.null(to)) keep <- keep & d < to
-  summaries[keep, , drop = FALSE]
+  summaries[.in_period(summaries$sessionStart, from, to), , drop = FALSE]
 }

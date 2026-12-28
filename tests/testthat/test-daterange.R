@@ -48,19 +48,19 @@ test_that("build_date_range handles after only", {
 test_that("build_date_range handles before only", {
   result <- build_date_range(before = "2024-06")
   expect_null(result$from)
-  expect_equal(result$to, as.Date("2024-06-01"))
+  expect_equal(result$to, as.Date("2024-06-30"))
 })
 
 test_that("build_date_range handles after + before", {
   result <- build_date_range(after = "2023", before = "2024")
   expect_equal(result$from, as.Date("2023-01-01"))
-  expect_equal(result$to, as.Date("2024-01-01"))
+  expect_equal(result$to, as.Date("2024-12-31"))
 })
 
 test_that("build_date_range handles after + span", {
   result <- build_date_range(after = "2023-01", span = "3m")
   expect_equal(result$from, as.Date("2023-01-01"))
-  expect_equal(result$to, as.Date("2023-04-01"))
+  expect_equal(result$to, as.Date("2023-03-31"))
 })
 
 test_that("build_date_range rejects span + before", {
@@ -83,10 +83,10 @@ test_that("filter_by_daterange filters by from date", {
   expect_equal(nrow(result), 2)
 })
 
-test_that("filter_by_daterange filters by to date (exclusive)", {
+test_that("filter_by_daterange includes the 'to' day", {
   df <- tibble::tibble(sessionStart = as.POSIXct(c("2023-01-01", "2024-01-01", "2025-01-01")))
   result <- filter_by_daterange(df, list(from = NULL, to = as.Date("2025-01-01")))
-  expect_equal(nrow(result), 2)
+  expect_equal(nrow(result), 3)
 })
 
 test_that("filter_by_daterange filters by both from and to", {
@@ -95,15 +95,13 @@ test_that("filter_by_daterange filters by both from and to", {
   expect_equal(nrow(result), 1)
 })
 
-test_that("filter_by_daterange closed_upper=TRUE makes 'to' inclusive", {
-  df <- tibble::tibble(sessionStart = as.POSIXct(c("2023-01-01", "2024-01-01", "2025-01-01")))
-  # Default (exclusive) drops the row exactly at 'to'; closed_upper keeps it.
-  excl <- filter_by_daterange(df, list(from = NULL, to = as.Date("2025-01-01")))
-  incl <- filter_by_daterange(df, list(from = NULL, to = as.Date("2025-01-01")),
-    closed_upper = TRUE
-  )
-  expect_equal(nrow(excl), 2)
-  expect_equal(nrow(incl), 3)
+test_that("filter_by_daterange takes the day of a session in its own zone", {
+  df <- tibble::tibble(sessionStart = as.POSIXct(
+    c("2025-03-31 00:30", "2025-03-31 23:30", "2025-04-01 00:30"),
+    tz = "Europe/Stockholm"
+  ))
+  day <- as.Date("2025-03-31")
+  expect_equal(nrow(filter_by_daterange(df, list(from = day, to = day))), 2)
 })
 
 test_that("filter_by_daterange filters on a non-default date_col", {

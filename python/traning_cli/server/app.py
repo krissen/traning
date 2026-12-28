@@ -22,6 +22,7 @@ from ..settings import get_settings
 from .auth import require_api_key
 from .coverage import days_covered_by_push, find_gaps, load_ledger, mark_covered
 from .dashboard import mount_dashboard
+from .day_summary import correct_day_summary
 from .models import CoveredDaysPayload, HealthPayload, WorkoutsPayload
 from .notify import log_notification, notify
 from .state import (
@@ -349,7 +350,8 @@ def _schedule_health_import(files: list[str]) -> None:
 #
 # Silent by design: per-pass notifications remain Garmin-exclusive. The
 # 21:30 day-summary picks the HAE rows up as usual; here we only ensure
-# they reach summaries.RData in time.
+# they reach summaries.RData in time. Sessions that arrive after it was sent
+# lead to one corrected summary (day_summary.py).
 
 _DEBOUNCE_WORKOUTS_SECS = get_settings().workouts_debounce_secs
 _pending_workouts_count: int = 0
@@ -402,7 +404,8 @@ def _flush_pending_workouts() -> None:
 
     Shares the global ``_import_lock`` with the Garmin-trigger path so the
     two cannot race. Failure is logged to journal; no notification is
-    sent — HAE pushes are dags-kontext, not per-pass events.
+    sent — HAE pushes are dags-kontext, not per-pass events — except one
+    corrected day summary when the day's own has already gone out.
 
     The pending counter is only decremented after a successful import.
     On failure the counter is left intact and surfaced via /v1/status's
@@ -501,6 +504,8 @@ def _flush_pending_workouts() -> None:
             _pending_workouts_count = _decrement_after_flush(_pending_workouts_count, n, ok)
             _workouts_flushing = False
         _persist_pending_state()
+    if ok:
+        correct_day_summary()
 
 
 def _schedule_workouts_import(n_new: int) -> None:
@@ -888,6 +893,7 @@ def create_app() -> FastAPI:
             msg = _compose_garmin_message(import_summary, insight)
             if msg:
                 _notify_garmin(msg)
+            correct_day_summary()
 
         background_tasks.add_task(_run_fetch)
         return {"status": "ok", "message": "Garmin fetch triggered"}
