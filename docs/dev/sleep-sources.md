@@ -38,7 +38,7 @@ night,source,reason
 2022-10-31,kankad,"Sleep Cycle har en dagpost 13:40-23:26; klockan gäller"
 ```
 
-`night` is the date of waking, `source` the name as the export has it (surrounding spaces do not matter), `reason` free text. Every reader of sleep goes through it. A night already in the cache changes at the next `traning import health --force`. Without the file, or for a source the night does not have, nothing changes.
+`night` is the date of waking, `source` the name as the export has it (surrounding spaces do not matter), `reason` free text. Every reader of sleep goes through it. A night already in the cache changes at the next import that reads a changed file, or at `traning import health --force`. Without the file, or for a source the night does not have, nothing changes.
 
 ## What the measurements say
 
@@ -72,7 +72,7 @@ The order matters on nights without AutoSleep, 101 of 249 since 2026-04-24. They
 
 The daily push sends one aggregate per source. In the 100 nights of January to April 2026 that exist both raw and aggregated, AutoSleep is in 29 raw and in none aggregated. From 2026-05-06 to 2026-12-27 it is in 41 aggregated nights, and in 148 of the raw ones from 2026-04-24. The new order alone therefore changes little until the phone sends sleep unaggregated, with the automation in [pipeline-setup](../user/pipeline-setup.md#sleep-raw-segments-to-be-set-up). The receiver keeps one file per night, raw segments and aggregates together. Segments are only ever added. That was safe for the one night fetched twice (2026-12-28, 11:20 and 12:00): every segment of the first fetch was in the second, unchanged.
 
-Until 2026-12-28 the receiver also kept the first aggregate of a night and threw away later ones, since they have the same date and source. Compared with raw sleep fetched afterwards, 37 of 41 AutoSleep nights, 27 of 186 watch nights and 12 of 67 Sleep Cycle nights were at least half an hour too short, and none too long. The receiver now keeps the longer.
+Until 2026-12-28 the receiver also kept the first aggregate of a night and threw away later ones, since they have the same date and source. Compared with raw sleep fetched afterwards, 37 of 41 AutoSleep nights, 27 of 186 watch nights and 12 of 67 Sleep Cycle nights were at least half an hour too short, and none too long. The receiver now keeps the longer, one with measured sleep before one with only time in bed, and of two equally long aggregates the one that ends first.
 
 The earlier note that AutoSleep and the watch end 205 minutes apart was measured on such aggregates, most of them naps and unfinished nights. On raw segments the median is 12 minutes.
 
@@ -109,6 +109,8 @@ One known doubt: 2018-03-15 becomes 2.1 hours (4.9 before). Its longer block ove
 Rscript scripts/analysis/sleep_sources.R METRICS_DIR 2026-04-08 nights.csv RAW_FILES...
 Rscript scripts/analysis/notify_stance/sleep_delivery.R DATA_REPO nights.csv
 Rscript scripts/analysis/sleep_changes.R METRICS_DIR before.RData after.RData 2025-12-27
+Rscript scripts/analysis/sleep_bed_only.R CACHE_DIR
+PYTHON=python/.venv/bin/python Rscript scripts/analysis/sleep_filing.R FILE...
 ```
 
 ## Time in bed counted as sleep (open)
