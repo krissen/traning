@@ -164,6 +164,10 @@
 # (docs/dev/sleep-sources.md).
 .NIGHT_OVER_HOUR <- 6L
 
+.night_over <- function(now = Sys.time()) {
+  as.integer(format(now, "%H", tz = .hrv_tz)) >= .NIGHT_OVER_HOUR
+}
+
 # --- Main function ------------------------------------------------------------
 
 #' Compute daily readiness score
@@ -197,7 +201,7 @@ compute_readiness <- function(health_daily, summaries,
                               pmc = NULL, now = Sys.time()) {
   # 1. Health side: wide tibble with AW metrics
   health <- get_readiness(health_daily)
-  if (as.integer(format(now, "%H", tz = .hrv_tz)) < .NIGHT_OVER_HOUR) {
+  if (!.night_over(now)) {
     tonight <- health$date == as.Date(now, tz = .hrv_tz)
     health[tonight, startsWith(names(health), "sleep_")] <- NA_real_
   }

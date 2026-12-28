@@ -401,3 +401,24 @@ test_that("notify_helper refreshes the overview and answers with JSON only", {
     expect_true(.overview_is_fresh())
   }
 })
+
+test_that("a cache built while the night was going on is not read after it", {
+  env <- setup_ov_cache_dir()
+  on.exit(env$restore())
+  today <- tibble::tibble(
+    date = Sys.Date(), metric = "sleep_totalSleep", value = 7, source = "test"
+  )
+  health <- dplyr::bind_rows(test_health_ov, today)
+  sleep_today <- function() {
+    r <- suppressMessages(load_overview_metrics(test_summaries_ov, health,
+      cache_path = env$cache_path
+    ))$readiness
+    r$sleep_total[r$date == Sys.Date()]
+  }
+  # The hour is moved by moving the limit, which must not read as new code.
+  testthat::local_mocked_bindings(.code_fingerprint = function() "same")
+  testthat::local_mocked_bindings(.NIGHT_OVER_HOUR = 24L)
+  expect_true(is.na(sleep_today()))
+  testthat::local_mocked_bindings(.NIGHT_OVER_HOUR = 0L)
+  expect_identical(sleep_today(), 7)
+})

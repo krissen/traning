@@ -1,8 +1,10 @@
 [Unit]
-Description=Rebuild the dashboard after midnight, when the day-dependent values change
+Description=Rebuild the dashboard after midnight and when the night counts as over
 
 [Timer]
 OnCalendar=*-*-* 00:05:00
+# Today's sleep is left out until 06 (.NIGHT_OVER_HOUR in R/readiness.R).
+OnCalendar=*-*-* 06:05:00
 Persistent=true
 
 [Install]

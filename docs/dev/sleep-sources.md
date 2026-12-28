@@ -93,7 +93,7 @@ AutoSleep writes during the night, not only after waking: when it was in the fir
 | Less than 5 hours | 14 | 7 | 21 |
 | Without AutoSleep | 184 | 7 | 21 |
 
-Today's sleep therefore counts as missing before 06:00 (`.NIGHT_OVER_HOUR` in `R/readiness.R`). It holds back two finished nights in 215, for a few hours at most. The 17 it misses are corrected by a later delivery, now that the receiver keeps the longer one.
+Today's sleep therefore counts as missing before 06:00 (`.NIGHT_OVER_HOUR` in `R/readiness.R`). The overview cache built before that hour is not read after it, and the dashboard is rebuilt at 06:05. It holds back two finished nights in 215, for a few hours at most. The 17 it misses are corrected by a later delivery, now that the receiver keeps the longer one.
 
 ## Blocks in the daytime
 

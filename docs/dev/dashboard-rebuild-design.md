@@ -174,7 +174,7 @@ The build writes `theme.css` from the existing `traning_css_root()` and puts the
 | From the receiver after import | Notifications go first | Misses the Garmin timer and manual imports |
 | systemd path unit on `summaries.RData` and `health_daily.RData` | Covers every import path without touching import code. Runs apart from notifications. | Two unit files. Only on the server; on the laptop the command is run by hand. |
 
-The path unit is recommended, plus a timer at 00:05, since CTL, ATL, TSB and "this month" change with the date even without new data. The build notes the caches' modification times before loading and starts over if they have changed when it is done, at most three times, so an import during a build is not lost. That the unit reacts to the rename in `save_atomic()` must be confirmed on the server in slice 1.
+The path unit is recommended, plus a timer at 00:05, since CTL, ATL, TSB and "this month" change with the date even without new data, and at 06:05, when today's sleep starts to count. The build notes the caches' modification times before loading and starts over if they have changed when it is done, at most three times, so an import during a build is not lost. That the unit reacts to the rename in `save_atomic()` must be confirmed on the server in slice 1.
 
 This also closes a gap in today's app: a health push does not renew `overview.RData`, so the next visitor waits for the recalculation (1.8 s on the laptop). The build renews it.
 
