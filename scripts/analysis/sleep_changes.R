@@ -210,13 +210,32 @@ for (i in seq_len(nrow(top))) {
   ))
   if (r$source_old != r$source_new) cat("   gamla källan:", night_blocks(r$date, r$source_old), "\n")
 }
+changed <- both[abs(both$delta) > 0.05, ]
+cat("\n== Ändrade nätter (över 3 min):", nrow(changed), "\n")
+if (nrow(changed) < 50) {
+  for (i in seq_len(nrow(changed))) {
+    r <- changed[i, ]
+    cat(sprintf(
+      "%s %.1f %s -> %.1f %s | ny: %s\n", r$date, r$hours_old, r$source_old, r$hours_new,
+      r$source_new, night_blocks(r$date, r$source_new)
+    ))
+  }
+}
+
+# What a night that lost an hour was made of, for judging the new value.
+in_bed <- load_sleep(args[3])
+in_bed <- in_bed[in_bed$metric == "sleep_inBed", ]
 cat("\n== Alla nätter mer än 1 h kortare\n")
 short <- both[both$delta < -1, ]
 for (i in seq_len(nrow(short))) {
   r <- short[i, ]
+  others <- per_source[per_source$date == r$date, ]
   cat(sprintf(
-    "%s %.1f %s -> %.1f %s | ny: %s\n", r$date, r$hours_old, r$source_old, r$hours_new,
-    r$source_new, night_blocks(r$date, r$source_new)
+    "%s %.1f %s -> %.1f %s | %s | i sängen %.1f | alla källor: %s\n   ny: %s\n",
+    r$date, r$hours_old, r$source_old, r$hours_new, r$source_new, r$cause,
+    in_bed$value[match(r$date, in_bed$date)],
+    paste(sprintf("%s %.1f", others$source, others$value), collapse = ", "),
+    night_blocks(r$date, r$source_new)
   ))
 }
 cat("\n== Nätter över 12 h nu\n")
@@ -227,6 +246,63 @@ for (i in which(both$hours_new > 12)) {
     night_blocks(r$date, r$source_new)
   ))
 }
+
+# Several nights on one date: sleep of a source outside its own time in bed,
+# before the parser drops any of it. A block that overlaps other sleep of the
+# source is a moved copy.
+samples <- unlist(lapply(files, function(f) {
+  raw <- jsonlite::read_json(f)
+  unlist(lapply(raw$data$metrics %||% raw$metrics, function(m) {
+    if (identical(m$name, "sleep_analysis")) m$data
+  }), recursive = FALSE)
+}), recursive = FALSE)
+samples <- samples[vapply(samples, function(s) is.null(s$totalSleep) && is.character(s$value), TRUE)]
+field <- function(name) vapply(samples, function(s) as.character(s[[name]] %||% s$date), "")
+starts <- field("startDate")
+ends <- field("endDate")
+seg <- data.frame(
+  date = as.Date(substr(ends, 1, 10)), source = gsub("\u00a0", " ", field("source")),
+  stage = unname(.sleep_stage_map[field("value")]),
+  from = as.numeric(lubridate::ymd_hms(starts, quiet = TRUE)),
+  to = as.numeric(lubridate::ymd_hms(ends, quiet = TRUE))
+)
+evening <- as.integer(substr(starts, 12, 13)) >= 18
+seg$date[evening] <- as.Date(substr(starts[evening], 1, 10)) + 1
+seg <- unique(seg[!is.na(seg$stage) & seg$stage != "awake" & !is.na(seg$from) & !is.na(seg$to), ])
+sleep <- seg[seg$stage != "inBed", ]
+found <- list()
+for (x in split(seg, paste(seg$date, seg$source))) {
+  bed <- .time_in_bed(x$from[x$stage == "inBed"], x$to[x$stage == "inBed"])
+  y <- x[x$stage != "inBed", ]
+  out <- is.finite(bed[1]) & (y$to <= bed[1] | y$from >= bed[2])
+  if (!any(out) || all(out)) next
+  inside <- .covered(y$from[!out], y$to[!out]) / 3600
+  o <- y[out, ]
+  o <- o[order(o$from), ]
+  id <- cumsum(c(TRUE, o$from[-1] - utils::head(cummax(o$to), -1) > 1800))
+  for (b in split(o, id)) {
+    hours <- .covered(b$from, b$to) / 3600
+    if (hours < 1) next
+    rest <- sleep[sleep$source == b$source[1] &
+      !paste(sleep$from, sleep$to) %in% paste(b$from, b$to), ]
+    over <- rest$from < max(b$to) & rest$to > min(b$from)
+    found[[length(found) + 1]] <- data.frame(
+      date = b$date[1], source = b$source[1], hours = hours, inside = inside,
+      overlap = .covered(pmax(rest$from[over], min(b$from)), pmin(rest$to[over], max(b$to))) / 3600 * any(over),
+      starts = as.integer(substr(at(min(b$from)), 1, 2))
+    )
+  }
+}
+found <- do.call(rbind, found)
+found$kind <- with(found, ifelse(overlap > 0, "kopia (överlappar annan sömn)",
+  ifelse(hours > inside, "enda posten, längre än i sängen", "enda posten, kortare")
+))
+cat("\n== Block om minst 1 h utanför källans tid i sängen:", nrow(found), "\n")
+print(table(found$source, format(found$date, "%Y")))
+print(table(found$source, found$kind))
+print(stats::aggregate(cbind(hours, inside, overlap, starts) ~ kind, found, stats::median))
+cat("\n")
+print(format(found[found$kind == "enda posten, längre än i sängen", ], digits = 2), row.names = FALSE)
 
 # The stage share of the score, taken of the stages' own sum or of the total.
 cat("\n== Sömnpoäng som ändras av att stadiernas andel tas på deras egen summa\n")
@@ -268,6 +344,29 @@ cat("Byten (gammal -> ny):\n")
 changed <- colour(readiness[[1]]) != colour(readiness[[2]])
 print(table(paste(colour(readiness[[1]]), "->", colour(readiness[[2]]))[changed]))
 cat("Totalt", sum(changed), "av", length(day), "dagar\n")
+
+# The last year: the source, the hours and the HRV that sleep's window gives.
+year <- n[n$date > last - 365 & !is.na(n$delta), ]
+cat("Byter källa:", sum(year$source_old != year$source_new), "av", nrow(year), "nätter\n")
+cat(
+  "Ändring i timmar, median [5 %, 95 %]:",
+  sprintf("%+.2f [%+.2f, %+.2f]", stats::median(year$delta), stats::quantile(year$delta, .05), stats::quantile(year$delta, .95)), "\n"
+)
+hrv <- lapply(args[2:3], function(path) {
+  h <- new.env()
+  load(path, envir = h)
+  as.data.frame(get(ls(h)[1], h))
+})
+for (metric in c("heart_rate_variability", "heart_rate_variability_rmssd")) {
+  a <- hrv[[1]][hrv[[1]]$metric == metric & hrv[[1]]$date %in% day, ]
+  b <- hrv[[2]][hrv[[2]]$metric == metric, ]
+  ratio <- b$value[match(a$date, b$date)] / a$value
+  moved <- ratio[which(abs(ratio - 1) > 1e-9)]
+  cat(sprintf(
+    "%s: %d av %d nätter ändras, %d mer än 10 %%, mediankvot %.3f\n",
+    metric, length(moved), length(ratio), sum(abs(moved - 1) > .1), stats::median(moved)
+  ))
+}
 short <- c("Apple Watch för Kristian" = "ur", "Sleep Cycle" = "SC", AutoSleep = "AS")
 night <- function(h, src) ifelse(is.na(h), "saknas", sprintf("%.1f %s", h, short[src]))
 m <- n[match(utils::tail(day, 30), n$date), ]
