@@ -105,3 +105,40 @@ def test_workout_start_cannot_leave_the_data_dir(tmp_path):
 
     (saved,) = [p for p in tmp_path.rglob("*") if p.is_file()]
     assert saved.parent == tmp_path / "kristian/health_export/workouts"
+
+
+def _push_sleep(tmp_path, *samples):
+    payload = {"data": {"metrics": [{"name": "sleep_analysis", "data": list(samples)}]}}
+    storage.save_health_push(payload, tmp_path)
+    (path,) = (tmp_path / "kristian/health_export/metrics").iterdir()
+    return json.loads(path.read_text())["data"]["metrics"][0]["data"]
+
+
+def test_finished_night_replaces_the_one_delivered_while_it_was_going_on(tmp_path):
+    def night(hours, end, source="AutoSleep"):
+        return {
+            "date": "2026-12-12 00:00:00 +0100",
+            "source": source,
+            "totalSleep": hours,
+            "sleepEnd": f"2026-12-12 {end}:00 +0100",
+        }
+
+    early, late, watch = night(5.8, "05:00"), night(9.2, "08:52"), night(6.4, "08:36", "Watch")
+    assert _push_sleep(tmp_path, early) == [early]
+    assert _push_sleep(tmp_path, late, watch) == [late, watch]
+    # A shorter delivery afterwards (a nap, a cut window) does not undo it.
+    assert _push_sleep(tmp_path, early) == [late, watch]
+
+
+def test_a_sleep_segment_that_grew_is_replaced(tmp_path):
+    def segment(hours):
+        return {
+            "startDate": "2026-12-12 04:00:00 +0100",
+            "date": "2026-12-12 04:00:00 +0100",
+            "value": "REM",
+            "qty": hours,
+            "source": "Watch",
+        }
+
+    _push_sleep(tmp_path, segment(0.2))
+    assert _push_sleep(tmp_path, segment(0.5)) == [segment(0.5)]

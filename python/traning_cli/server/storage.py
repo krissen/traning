@@ -324,6 +324,12 @@ def _parse_legacy_filename(path: Path, metric_name: str) -> tuple[str, str] | No
     return first, last
 
 
+def _sleep_hours(sample: dict) -> float:
+    """Length of a sleep sample: a night's total, or one segment's."""
+    hours = sample.get("totalSleep", sample.get("qty"))
+    return hours if isinstance(hours, (int, float)) else 0.0
+
+
 def _save_legacy_metric(
     metric_name: str,
     units: str,
@@ -339,7 +345,9 @@ def _save_legacy_metric(
     1. Computes the new push's date range.
     2. Reads samples from any existing legacy files whose filename-encoded
        range overlaps the new push range.
-    3. Dedupes existing + new samples via ``_sample_key``.
+    3. Dedupes existing + new samples via ``_sample_key``. Of two with the
+       same key the longer is kept: a night delivered while it is going on
+       has the same key as the finished one.
     4. Writes the merged set to a single file named after the merged range.
     5. Removes the now-superseded overlapping files.
 
@@ -373,15 +381,14 @@ def _save_legacy_metric(
             log.warning("Kunde inte läsa befintlig %s: %s", f, e)
             unreadable.add(f)
 
-    seen = {_sample_key(s) for s in existing_samples}
-    merged = list(existing_samples)
+    by_key: dict[str, dict] = {}
     n_added = 0
-    for s in samples:
+    for i, s in enumerate(existing_samples + samples):
         key = _sample_key(s)
-        if key not in seen:
-            seen.add(key)
-            merged.append(s)
-            n_added += 1
+        if key not in by_key or _sleep_hours(s) > _sleep_hours(by_key[key]):
+            by_key[key] = s
+            n_added += i >= len(existing_samples)
+    merged = list(by_key.values())
 
     if not merged:
         return []
