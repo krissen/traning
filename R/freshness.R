@@ -361,7 +361,7 @@
     sprintf(
       paste(
         "%s har inte kommit in sedan %s, medan hälsodata",
-        "fortsätter komma in — troligen en trasig automation."
+        "fortsätter komma in, troligen på grund av en trasig automation."
       ),
       label, date_sv
     )

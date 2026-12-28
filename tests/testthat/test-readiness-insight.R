@@ -418,8 +418,8 @@ test_that(".format_weekly_summary_line km delta tracks displayed totals", {
   )
   out <- traning:::.format_weekly_summary_line(cur, prev)
   expect_match(out, "^Förra veckan: 20 km ")
-  expect_match(out, " Som v\\.16\\.")
-  expect_false(grepl("km mot v\\.16", out))
+  expect_match(out, " Lika långt som vecka 16\\.")
+  expect_false(grepl("km (mer|mindre) än", out))
 })
 
 test_that(".format_weekly_summary_line uses TRIMP delta when available", {
@@ -439,7 +439,7 @@ test_that(".format_weekly_summary_line uses TRIMP delta when available", {
   )
   out <- traning:::.format_weekly_summary_line(cur, prev)
   # 360 vs 300 → +20%
-  expect_match(out, "\\+20 % belastning mot v\\.16\\.")
+  expect_match(out, "Belastningen var 20 % högre än vecka 16\\.")
   # No km-delta phrasing when TRIMP is the comparator
   expect_false(grepl("km mot", out))
 })
@@ -460,10 +460,10 @@ test_that(".format_weekly_summary_line falls back to km delta without TRIMP", {
     )
   )
   out <- traning:::.format_weekly_summary_line(cur, prev)
-  # Phrasing: "mot v.16" — never "mot förra veckan" (avoids double use
+  # Phrasing: "mot v.16" — never "än förra veckan" (avoids double use
   # in the morning push).
-  expect_match(out, "\\+13 km mot v\\.16")
-  expect_false(grepl("mot förra veckan", out))
+  expect_match(out, "13 km mer än")
+  expect_false(grepl("än förra veckan", out))
 })
 
 test_that(".weekly_line_for_date doesn't crash on unusable summaries", {
@@ -485,7 +485,7 @@ test_that(".weekly_line_for_date doesn't crash on unusable summaries", {
   expect_no_error(out <- traning:::.weekly_line_for_date(s_stub, monday))
   # No TRIMP available, so the line falls through to km wording rather
   # than a "% belastning" delta.
-  if (!is.null(out)) expect_false(grepl("belastning", out))
+  if (!is.null(out)) expect_false(grepl("Belastningen", out))
   # Frame with rows but missing one of the aggregator's required
   # columns (sessionStart/sport/distance). Must return NULL instead of
   # crashing on $-indexing.
@@ -537,8 +537,8 @@ test_that(".weekly_line_for_date threads hr_max/hr_rest into the TRIMP compariso
   out_low <- traning:::.weekly_line_for_date(s, as.Date("2026-04-27"),
     hr_max = 160
   )
-  expect_match(out_high, "^Förra veckan: .* belastning mot v\\.\\d+\\.$")
-  expect_match(out_low, "^Förra veckan: .* belastning mot v\\.\\d+\\.$")
+  expect_match(out_high, "^Förra veckan: .* Belastningen var \\d+ % (högre|lägre) än vecka \\d+\\.$")
+  expect_match(out_low, "^Förra veckan: .* Belastningen var \\d+ % (högre|lägre) än vecka \\d+\\.$")
   # The anchor must actually influence the output — otherwise it's not
   # being threaded through.
   expect_false(identical(out_high, out_low))
@@ -589,7 +589,7 @@ test_that(".render_component sleep: 'kort sömn' only when delta is negative", {
   out_over <- traning:::.render_component("sleep", comp_over, kind = "neg")
   expect_false(grepl("^kort sömn", out_over))
   expect_match(out_over, "^sömn ")
-  expect_match(out_over, "\\+1,0 vs normalt")
+  expect_match(out_over, "\\+1,0 mot veckosnittet")
 })
 
 test_that("TRANING_NOTIFY_SPORT=false suppresses the new lines", {
@@ -656,8 +656,8 @@ test_that(".render_component load: flagged day names acute volume, not TSB", {
 
   out <- traning:::.render_component("load", comp, kind = "neg")
 
-  expect_match(out, "^h\u00f6g akut volym")
-  expect_match(out, "g\u00e5rdagens belastning 250")
+  expect_match(out, "^mycket tr\u00e4ning i g\u00e5r")
+  expect_match(out, "\\(belastning 250")
   expect_match(out, "dagssnittet 100")
   expect_false(grepl("TSB", out, fixed = TRUE))
 })
@@ -691,7 +691,7 @@ test_that(".render_component hrv: shows the week against the normal zone", {
     value = 40, delta = -9, flag = TRUE, score = 30,
     week = 45.2, low = 47.1, high = 61.8
   )
-  zone <- "\\(40 ms i natt, 7d-snitt 45, normalt 47\u201362\\)"
+  zone <- "\\(40 ms i natt, veckosnitt 45, normalt 47\u201362\\)"
   out <- traning:::.render_component("hrv", comp, kind = "neg")
   expect_match(out, paste0("^svag HRV ", zone))
 
@@ -710,4 +710,9 @@ test_that("the form text names the training balance with the notification's band
       fixed = TRUE
     )
   }
+})
+
+test_that("a resting HR delta that rounds to zero is left out", {
+  comp <- list(value = 56, delta = 0.5, flag = FALSE, score = 60)
+  expect_identical(.render_component("rhr", comp, kind = "ok"), "vilopuls (56 bpm)")
 })

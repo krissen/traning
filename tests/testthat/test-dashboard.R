@@ -230,7 +230,7 @@ test_that("Hälsa states the verdict in the words of the notification", {
   )
   data <- traning_data(summaries = summaries, health_daily = health_daily)
   form <- suppressMessages(.dashboard_form(health_daily, summaries))
-  prosa <- suppressMessages(health_insight_readiness(data))$prosa
+  prosa <- suppressMessages(health_insight_readiness(data, max_chars = Inf))$prosa
 
   expect_match(form$title, "^Dagsform (Grön|Gul|Röd) [0-9]+")
   expect_true(any(grepl("^Drar ner: ", form$lines)))

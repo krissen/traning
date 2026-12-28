@@ -19,13 +19,13 @@
       "Dagsform ", status, " ", round(row$readiness_score), quality$suffix, "."
     )
   } else {
-    "Dagsform — otillräckligt underlag."
+    "Dagsformen kan inte bedömas, underlaget är för tunt."
   }
   list(
     date = format(row$date),
     status = status,
     title = title,
-    lines = I(.form_lines(comps))
+    lines = I(unname(.form_lines(comps)))
   )
 }
 

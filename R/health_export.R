@@ -1564,20 +1564,21 @@ health_insight_delta <- function(before, after) {
   ),
   sleep = list(
     label_neg = "kort s\u00f6mn", label_pos = "bra s\u00f6mn", label_ok = "s\u00f6mn",
-    unit = "h", digits = 1, baseline_label = "vs normalt"
+    unit = "h", digits = 1, baseline_label = "mot veckosnittet"
   ),
   rhr = list(
     label_neg = "f\u00f6rh\u00f6jd vilopuls", label_pos = "l\u00e5g vilopuls", label_ok = "vilopuls",
-    unit = "bpm", digits = 0, baseline_label = "vs baseline"
+    unit = "bpm", digits = 0, baseline_label = "mot normalt"
   ),
   load = list(
-    label_neg = "h\u00f6g akut volym",
+    label_neg = "mycket tr\u00e4ning i g\u00e5r",
     unit = "", digits = 1
   ),
   wrist_temp = list(
-    label_neg = "f\u00f6rh\u00f6jd handledstemp", label_pos = "l\u00e5g handledstemp",
-    label_ok = "handledstemp",
-    unit = "\u00b0C", digits = 1, baseline_label = "vs 14d"
+    label_neg = "f\u00f6rh\u00f6jd handledstemperatur",
+    label_pos = "l\u00e5g handledstemperatur",
+    label_ok = "handledstemperatur",
+    unit = "\u00b0C", digits = 1, baseline_label = "mot normalt"
   )
 )
 
@@ -1684,7 +1685,8 @@ health_insight_delta <- function(before, after) {
 #' Render one component as Swedish prose with optional delta
 #'
 #' @keywords internal
-.render_component <- function(name, c, kind = c("neg", "pos", "ok")) {
+.render_component <- function(name, c, kind = c("neg", "pos", "ok"),
+                              brief = FALSE) {
   kind <- match.arg(kind)
   spec <- .readiness_components[[name]]
   if (is.null(spec) || is.null(c) || is.na(c$value)) {
@@ -1703,14 +1705,31 @@ health_insight_delta <- function(before, after) {
   unit_str <- if (nzchar(spec$unit)) paste0(" ", spec$unit) else ""
   val_str <- fmt_dec_sv(c$value, digits = spec$digits)
 
+  # The short wording, for a notification that does not fit otherwise.
+  if (brief) {
+    if (name == "load") {
+      if (isTRUE(c$flag)) {
+        return(label %||% "mycket tr\u00e4ning i g\u00e5r")
+      }
+      sign_str <- if (c$value > 0) "+" else ""
+      return(paste0("tr\u00e4ningsbalans ", sign_str, val_str))
+    }
+    return(paste0(label, " ", val_str, unit_str))
+  }
+
   # Load, unflagged, is TSB (form); flagged is yesterday against ATL, which
   # is what the score measures.
   if (name == "load" && (kind == "neg" || isTRUE(c$flag))) {
     volume <- paste0(
-      "g\u00e5rdagens belastning ", fmt_dec_sv(c$trimp_yesterday, digits = 0),
+      "belastning ", fmt_dec_sv(c$trimp_yesterday, digits = 0),
       " mot dagssnittet ", fmt_dec_sv(c$atl, digits = 0), " senaste tiden"
     )
-    return(if (kind == "neg") paste0(label, " (", volume, ")") else volume)
+    # The label already says which day.
+    return(if (kind == "neg") {
+      paste0(label, " (", volume, ")")
+    } else {
+      paste0("g\u00e5rdagens ", volume)
+    })
   }
   if (name == "load") {
     sign_str <- if (!is.na(c$value) && c$value > 0) "+" else ""
@@ -1726,7 +1745,7 @@ health_insight_delta <- function(before, after) {
     if (kind == "pos" && round(c$week) <= round(c$high)) label <- spec$label_ok
     ms <- function(x) fmt_dec_sv(x, digits = 0)
     return(paste0(
-      label, " (", val_str, " ms i natt, 7d-snitt ", ms(c$week),
+      label, " (", val_str, " ms i natt, veckosnitt ", ms(c$week),
       ", normalt ", ms(c$low), "\u2013", ms(c$high), ")"
     ))
   }
@@ -1739,7 +1758,8 @@ health_insight_delta <- function(before, after) {
       wrist_temp = 0.05,
       0
     )
-  if (delta_meaningful) {
+  # A delta that prints as zero says nothing either.
+  if (delta_meaningful && round(abs(c$delta), spec$digits) > 0) {
     sign_str <- if (c$delta > 0) "+" else ""
     paste0(
       label, " (", val_str, unit_str, ", ", sign_str,
@@ -1766,16 +1786,34 @@ health_insight_delta <- function(before, after) {
 # "Drar ner: ..." and "OK: ...", for the notification, get_form and the
 # dashboard. A component without a score has no part in the verdict and is
 # left out.
-.form_lines <- function(comps) {
-  shown <- Filter(function(c) isFALSE(is.na(c$value)) && isFALSE(is.na(c$score)), comps)
+.shown_components <- function(comps) {
+  Filter(
+    function(c) isFALSE(is.na(c$value)) && isFALSE(is.na(c$score)), comps
+  )
+}
+
+.form_lines <- function(comps, brief = FALSE) {
+  shown <- .shown_components(comps)
   text <- vapply(names(shown), function(name) {
-    .render_component(name, shown[[name]], .component_kind(shown[[name]]))
+    .render_component(name, shown[[name]], .component_kind(shown[[name]]),
+      brief = brief
+    )
   }, character(1))
   down <- vapply(shown, function(c) isTRUE(c$flag), logical(1))
   line <- function(label, parts) {
     if (length(parts) > 0) paste0(label, ": ", paste(parts, collapse = ", "), ".")
   }
-  c(line("Drar ner", text[down]), line("OK", text[!down]))
+  c(down = line("Drar ner", text[down]), ok = line("OK", text[!down]))
+}
+
+# The last resort for the "OK:" line: the names without their values.
+.ok_names_line <- function(comps) {
+  ok <- Filter(function(c) !isTRUE(c$flag), .shown_components(comps))
+  names_sv <- c(
+    hrv = "HRV", sleep = "s\u00f6mn", rhr = "vilopuls",
+    load = "tr\u00e4ningsbalans", wrist_temp = "handledstemperatur"
+  )
+  if (length(ok) > 0) paste0("OK: ", paste(names_sv[names(ok)], collapse = ", "), ".")
 }
 
 # --- Sport activity helpers for notification prose --------------------------
@@ -2074,7 +2112,7 @@ health_insight_delta <- function(before, after) {
     prev_label <- if (is.null(prev_week_num)) {
       "veckan innan"
     } else {
-      paste0("v.", prev_week_num)
+      paste("vecka", prev_week_num)
     }
 
     prev_trimp <- previous$total_trimp
@@ -2086,16 +2124,12 @@ health_insight_delta <- function(before, after) {
     if (have_trimp) {
       pct <- (cur_trimp - prev_trimp) / prev_trimp * 100
       if (abs(pct) >= 5) {
-        sign_str <- if (pct > 0) "+" else "-"
-        delta_part <- paste0(
-          " ", sign_str, round(abs(pct)),
-          " % belastning mot ", prev_label, "."
+        delta_part <- sprintf(
+          " Belastningen var %d %% %s \u00e4n %s.",
+          round(abs(pct)), if (pct > 0) "h\u00f6gre" else "l\u00e4gre", prev_label
         )
       } else {
-        delta_part <- paste0(
-          " Som ", prev_label,
-          " belastningsmässigt."
-        )
+        delta_part <- paste0(" Samma belastning som ", prev_label, ".")
       }
     } else if (!is.null(previous$total_km) &&
       is.finite(previous$total_km)) {
@@ -2109,18 +2143,26 @@ health_insight_delta <- function(before, after) {
       prev_disp <- .weekly_recap_display(previous)
       diff_km <- round(disp$total_num - prev_disp$total_num, 1)
       if (abs(diff_km) >= 0.5) {
-        sign_str <- if (diff_km > 0) "+" else "-"
-        delta_part <- paste0(
-          " ", sign_str, .fmt_km(abs(diff_km)),
-          " km mot ", prev_label, "."
+        delta_part <- sprintf(
+          " Det var %s km %s \u00e4n %s.", .fmt_km(abs(diff_km)),
+          if (diff_km > 0) "mer" else "mindre", prev_label
         )
       } else {
-        delta_part <- paste0(" Som ", prev_label, ".")
+        delta_part <- paste0(" Lika l\u00e5ngt som ", prev_label, ".")
       }
     }
   }
 
   paste0(prefix, ": ", body, ".", delta_part)
+}
+
+# The weekly recap, then without the split by sport, then the total alone.
+.weekly_wordings <- function(line) {
+  if (is.null(line)) {
+    return(NULL)
+  }
+  total <- sub("( över [0-9]+ sporter)? \\([^)]*\\)", "", line)
+  unique(c(line, total, sub("(km[^.]*\\.).*$", "\\1", total)))
 }
 
 # Monday morning gets the weekly recap of the week that just ended.
@@ -2218,11 +2260,11 @@ health_insight_delta <- function(before, after) {
   unjudged <- if (isTRUE(kvalitet == "minimal")) {
     if (length(missing) > 0) {
       sprintf(
-        "Dagsformen kan inte bedömas än — %s saknas.",
+        "Dagsformen kan inte bedömas än eftersom %s saknas.",
         paste(missing, collapse = "/")
       )
     } else {
-      "Dagsformen kan inte bedömas än — underlaget är för tunt."
+      "Dagsformen kan inte bedömas än, underlaget är för tunt."
     }
   }
 
@@ -2243,6 +2285,8 @@ health_insight_delta <- function(before, after) {
 #'   summaries data.frame with \code{health_daily = ...} folded in).
 #' @param hr_max,hr_rest Optional overrides for HRmax / HRrest.
 #' @param on_date Date to render (default = latest in health_daily).
+#' @param max_chars Length limit of \code{prosa}. Sentences are left out by
+#'   priority to keep it (docs/dev/notify-stance.md); \code{Inf} keeps all.
 #' @return A list with elements: \code{prosa} (character, possibly ""),
 #'   \code{datum} (Date), \code{status} (character), \code{score} (numeric),
 #'   \code{kvalitet} (character), \code{components} (named list of per-metric
@@ -2250,7 +2294,8 @@ health_insight_delta <- function(before, after) {
 #'   notify-state tracking).
 #' @export
 health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
-                                     on_date = NULL) {
+                                     on_date = NULL,
+                                     max_chars = .NOTIFY_MAX_CHARS) {
   td <- .as_traning_data(data)
   summaries <- td@summaries
   health_daily <- td@health_daily
@@ -2279,7 +2324,9 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
       character()
     }
     return(list(
-      prosa = paste(alcohol_only, collapse = " "),
+      prosa = .fit_notification(
+        .alcohol_parts(alcohol_only), max_chars
+      ),
       datum = if (length(alcohol_only) > 0) fallback_date else NA,
       status = NA_character_,
       score = NA_real_, kvalitet = NA_character_,
@@ -2312,36 +2359,42 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
     )
   } else {
     # No score computable; degrade gracefully
-    header <- "Dagsform \u2014 otillr\u00e4ckligt underlag."
+    header <- "Dagsformen kan inte bed\u00f6mas, underlaget \u00e4r f\u00f6r tunt."
   }
 
-  parts <- c(header, .form_lines(comps))
+  full <- .form_lines(comps)
+  brief <- .form_lines(comps, brief = TRUE)
+  # Priority order: docs/dev/notify-stance.md, "Längd".
+  parts <- list(
+    .part(1, header),
+    .part(2, unname(full["down"]), unname(brief["down"])),
+    .part(7, unname(full["ok"]), unname(brief["ok"]), .ok_names_line(comps))
+  )
 
   # Sport-aware additions: last-24h activity + Monday weekly recap.
   # Both are silent when there's nothing useful to say, and opt-out
   # with TRANING_NOTIFY_SPORT=false.
   if (.notify_sport_enabled()) {
-    activity_line <- .format_recent_activity_line(
-      .recent_sport_activity(summaries, row$date)
-    )
-    if (!is.null(activity_line)) parts <- c(parts, activity_line)
-
-    weekly_line <- .weekly_line_for_date(summaries, row$date,
-      notify_sport = TRUE,
-      hr_max = hr_max,
-      hr_rest = hr_rest,
-      health_daily = health_daily
-    )
-    if (!is.null(weekly_line)) parts <- c(parts, weekly_line)
+    parts <- c(parts, list(
+      .part(8, .format_recent_activity_line(
+        .recent_sport_activity(summaries, row$date)
+      )),
+      .part(4, .weekly_wordings(.weekly_line_for_date(summaries, row$date,
+        notify_sport = TRUE,
+        hr_max = hr_max,
+        hr_rest = hr_rest,
+        health_daily = health_daily
+      )))
+    ))
   }
 
   # Smart insight: at most one prioritized trend line (streak / ACWR).
   # Opt-out: TRANING_NOTIFY_CONTEXT=false.
   if (.notify_context_enabled()) {
-    ctx_line <- .insight_context_line(summaries, health_daily, row$date,
+    parts <- c(parts, list(.part(6, .insight_context_line(
+      summaries, health_daily, row$date,
       load_flag = isTRUE(comps$load$flag)
-    )
-    if (!is.null(ctx_line)) parts <- c(parts, ctx_line)
+    ))))
   }
 
   # Alcohol lines are ADDITIVE, not candidates for the single slot above:
@@ -2351,13 +2404,13 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
   # carry their own, since silencing the streak and ACWR lines is a
   # different decision from silencing the energy account. Both are
   # silent on a dry night, so this cannot turn into a daily fixture.
-  parts <- c(parts, .alcohol_notification_lines(
+  parts <- c(parts, .alcohol_parts(.alcohol_notification_lines(
     health_daily, summaries,
     row$date,
     status = status
-  ))
+  )))
 
-  prosa <- paste(parts, collapse = " ")
+  prosa <- .fit_notification(parts, max_chars)
 
   components_present <- list(
     hrv        = !is.na(comps$hrv$value),
@@ -2388,14 +2441,14 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
 )
 
 # "label value unit" for a component that arrived late, or NULL.
-.rerender_part <- function(k, c) {
+.rerender_part <- function(k, c, brief = FALSE) {
   spec <- .readiness_components[[k]]
   if (is.null(c) || is.na(c$value) || is.null(spec)) {
     return(NULL)
   }
   # What pulls the form down is worded as in the morning.
   if (k == "load" || isTRUE(c$flag)) {
-    return(.render_component(k, c, .component_kind(c)))
+    return(.render_component(k, c, .component_kind(c), brief = brief))
   }
   unit_str <- if (nzchar(spec$unit)) paste0(" ", spec$unit) else ""
   paste0(
@@ -2417,33 +2470,38 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
     return(NULL)
   }
 
-  added_parts <- unlist(lapply(new_keys, function(k) {
-    .rerender_part(k, current$components[[k]])
-  }))
+  added <- function(brief) {
+    text <- unlist(lapply(new_keys, function(k) {
+      .rerender_part(k, current$components[[k]], brief = brief)
+    }))
+    if (length(text) > 0) {
+      paste0("Nytt sedan i morse: ", paste(text, collapse = ", "), ".")
+    }
+  }
 
-  transition <- ""
+  verdict <- "Dagsform uppdaterad."
   prev_status <- prev_state$morning_status
   prev_score <- prev_state$morning_score
   if (!is.na(current$status)) {
-    if (length(prev_status) != 1 || is.na(prev_status)) {
-      # The morning could not be judged; this is the day's first verdict.
-      transition <- paste0(" ", current$status, " ", current$score, ".")
-    } else if (prev_status != current$status ||
-      (!is.null(prev_score) && length(prev_score) == 1 &&
-        !is.na(prev_score) && abs(prev_score - current$score) >= 5)) {
-      transition <- paste0(
-        " ", prev_status, " ", prev_score,
-        " ⇒ ", current$status, " ", current$score, "."
+    now <- paste(current$status, current$score)
+    changed <- length(prev_status) == 1 && !is.na(prev_status) &&
+      (prev_status != current$status ||
+        (length(prev_score) == 1 && !is.na(prev_score) &&
+          abs(prev_score - current$score) >= 5))
+    verdict <- if (changed) {
+      sprintf(
+        "Dagsform uppdaterad från %s %s till %s.",
+        prev_status, prev_score, now
       )
     } else {
-      transition <- paste0(" ", current$status, " ", current$score, ".")
+      # Also the day's first verdict, after a morning that could not be judged.
+      sprintf("Dagsform uppdaterad: %s.", now)
     }
   }
-  paste0(
-    "Dagsform uppdaterad: ",
-    paste(added_parts, collapse = ", "), ".",
-    transition
-  )
+  .fit_notification(list(
+    .part(1, verdict),
+    .part(2, added(FALSE), added(TRUE))
+  ))
 }
 
 # Trigger 2 for health_insight_update(): an unreported tier-1 metric with
@@ -2475,7 +2533,8 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
       prosa = paste0(
         toupper(substr(label, 1, 1)), substr(label, 2, nchar(label)),
         " ", fmt_dec_sv(val, trim_zero = TRUE), unit_str,
-        " (", sign_str, fmt_dec_sv(delta, trim_zero = TRUE), " vs 7d)."
+        ", ", sign_str, fmt_dec_sv(delta, trim_zero = TRUE),
+        " mot veckosnittet."
       ),
       metric = m
     ))

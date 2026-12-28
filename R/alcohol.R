@@ -1495,6 +1495,31 @@ compute_alcohol_deviation <- function(health_daily, alcohol, on_date = NULL,
   out
 }
 
+# The alcohol lines as parts of a notification. The energy figure of the
+# evening outranks everything but the form; the all-clear comes last
+# (docs/dev/notify-stance.md, "Längd"). The long wording adds the share of
+# the energy expenditure.
+.alcohol_parts <- function(lines) {
+  unlist(lapply(lines, function(line) {
+    if (startsWith(line, "Alkohol förra veckan")) {
+      short <- sub(" Det motsvarar.*$", "", line)
+      return(list(.part(5, line, short)))
+    }
+    at <- regexpr(" I dag: ", line, fixed = TRUE)
+    intake <- if (at > 0) substr(line, 1, at - 1) else line
+    today <- if (at > 0) substring(line, at + 1)
+    all_clear <- isTRUE(grepl("inte sämre", today))
+    list(
+      .part(
+        3, intake, sub(" Det motsvarar.*$", "", intake),
+        # Drinks and energy alone.
+        sub("^(.*? glas) \\([^)]*\\)(.*? kcal).*$", "\\1\\2.", intake)
+      ),
+      .part(if (all_clear) 9 else 3.5, today)
+    )
+  }), recursive = FALSE)
+}
+
 #' Format a kcal figure for Swedish prose
 #'
 #' Whole kilocalories with a space as thousands separator. False
