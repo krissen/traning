@@ -12,6 +12,7 @@
 
 - **En period innehåller sin sista dag överallt**, i dashboarden, kommandoraden och Vayu. En period "till i dag" tar med dagens pass.
 - **`--before 2025` och `--before 2026-03` går till årets och månadens sista dag.** `--span` räknar in startdagen, så `--after 2023-01 --span 3m` slutar 31 mars.
+- **Förvalen i dashboarden har lika många dagar som de heter.** "7 dagar" är sju kalenderdagar, i dag inräknad, liksom datumperiodens knappar.
 
 ## 2026-12-28 — Dashboarden putsad
 

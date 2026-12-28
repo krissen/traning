@@ -22,6 +22,8 @@ to = dr_to()`). NULL/NULL ("Allt") motsvarar ingen filtrering.
 
 För sessionStart (POSIXct) gäller dagen i sessionens egen tidszon, inte UTC.
 
+Ett förval på n dagar i dashboarden börjar därför n-1 dagar före i dag: "7 dagar" är sju kalenderdagar. Relativa uttryck i CLI och Vayu (`-7d`, `-3w`) betyder fortfarande n dagar före referensdagen.
+
 ### Implementation
 
 All tillämpning av ett slutdatum går genom `.in_period()` i `R/daterange.R`:

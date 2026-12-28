@@ -6,7 +6,7 @@ export const at = (date) => Date.parse(`${date}T00:00:00`);
 
 // The window in days, as .compute_span_days(): a year when an end is open.
 // Rounded, since a daylight saving change makes a day 23 or 25 hours.
-export const spanDays = ({ from, to }) => (from && to ? Math.round((at(to) - at(from)) / DAY) : 365);
+export const spanDays = ({ from, to }) => (from && to ? Math.round((at(to) - at(from)) / DAY) + 1 : 365);
 
 // Objects of the columns at the rows that `keep` accepts, in file order.
 export function records(columns, keep) {

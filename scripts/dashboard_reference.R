@@ -12,7 +12,7 @@ cases <- jsonlite::fromJSON(args[1], simplifyVector = FALSE)
 td <- load_session_data()
 summaries <- td@summaries
 
-# Same windows as app/tRanat/modules/mod_date_preset.R.
+# The windows of app/dashboard/app.js: n days, today included.
 window_of <- function(case) {
   today <- Sys.Date()
   days <- c(
@@ -22,7 +22,7 @@ window_of <- function(case) {
   if (case$name == "all") {
     list(from = NULL, to = NULL)
   } else if (case$name %in% names(days)) {
-    list(from = today - days[[case$name]], to = today)
+    list(from = today - days[[case$name]] + 1, to = today)
   } else if (case$name == "ytd") {
     list(from = as.Date(format(today, "%Y-01-01")), to = today)
   } else {
@@ -150,7 +150,7 @@ plot_data <- function(expr, pick = function(p) p$data) {
 }
 today <- Sys.Date()
 periods <- c(
-  lapply(c(7, 30, 90, 180, 365), function(n) c(today - n, today)),
+  lapply(c(7, 30, 90, 180, 365), function(n) c(today - n + 1, today)),
   list(c(as.Date(min(summaries$sessionStart, na.rm = TRUE)), today)),
   lapply(cases[!vapply(cases, function(c) is.null(c$from), logical(1))], function(c) {
     as.Date(c(c$from, c$to))
@@ -255,7 +255,7 @@ curve <- function(date, value, span) {
 health <- lapply(cases, function(case) {
   w <- window_of(case)
   open <- is.null(w$from) && is.null(w$to)
-  days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+  days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from) + 1
   span <- function(long) if (days <= 30) 0.75 else if (days <= 90) 0.3 else long
   readiness <- suppressMessages(report_readiness(td,
     n = if (open) 14 else Inf, from = w$from, to = w$to
@@ -347,7 +347,7 @@ performance <- lapply(stats::setNames(nm = sports), function(sport) {
   lapply(cases, function(case) {
     w <- window_of(case)
     open <- is.null(w$from) && is.null(w$to)
-    days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from)
+    days <- if (is.null(w$from) || is.null(w$to)) 365 else as.numeric(w$to - w$from) + 1
     inside <- function(x) {
       .in_period(x, w$from, w$to)
     }

@@ -34,6 +34,18 @@ CUSTOM = [
     ("2001-01-01", "2001-02-01"),
     ("2026-05-01", "2026-04-01"),
 ]
+PRESET_DAYS = {
+    "7d": 7,
+    "4w": 28,
+    "6w": 42,
+    "3m": 90,
+    "6m": 182,
+    "12m": 365,
+    "2y": 730,
+    "5y": 1826,
+}
+# The buttons of the date period card on Utveckling, without "Allt".
+BUTTON_DAYS = [7, 30, 90, 180, 365]
 CELLS = ["kpi", "readiness", "volume", "runs", "facts"]
 
 READ_PAGE = """() => {
@@ -558,16 +570,16 @@ def show(page, tab="overview", **state):
 
 
 def window_of(case):
-    """The ISO dates of a case, as mod_date_preset.R computes them."""
-    days = {"7d": 7, "4w": 28, "6w": 42, "3m": 90, "6m": 182, "12m": 365, "2y": 730, "5y": 1826}
+    """The ISO dates of a case: a preset of n days, today included."""
     today = date.today()
     name = case["name"]
     if name == "all":
         return None, None
     if name == "ytd":
         return f"{today.year}-01-01", today.isoformat()
-    if name in days:
-        return (today - timedelta(days=days[name])).isoformat(), today.isoformat()
+    if name in PRESET_DAYS:
+        first = today - timedelta(days=PRESET_DAYS[name] - 1)
+        return first.isoformat(), today.isoformat()
     return case["from"], case["to"]
 
 
@@ -1064,6 +1076,33 @@ def check_numbers(page, sports):
     return len(bad)
 
 
+def check_presets(page):
+    """Every preset and period button covers as many days as its name says."""
+
+    def length(first, last):
+        return (date.fromisoformat(last) - date.fromisoformat(first)).days + 1
+
+    got = {}
+    for name, days in PRESET_DAYS.items():
+        show(page, preset=name, sport="running")
+        window = page.evaluate("async () => (await import('./app.js')).dateRange()")
+        got[f"preset {name}"] = (length(window["from"], window["to"]), days)
+    show(page, "progress", preset="all", sport="running")
+    buttons = page.locator("#datesum-buttons button")
+    for index, days in enumerate(BUTTON_DAYS):
+        buttons.nth(index).click()
+        first, last = (page.input_value(f"#datesum-{end}") for end in ("from", "to"))
+        got[f"button {days}"] = (length(first, last), days)
+    # A daily series draws one point per day of the window.
+    show(page, "training", preset="7d", sport="running")
+    got["PMC days, 7 dagar"] = (len(page.evaluate(READ_TRAINING)["pmc_chart"]["Fitness (CTL)"]), 7)
+    wrong = {k: v for k, v in got.items() if v[0] != v[1]}
+    for name, (shown, days) in wrong.items():
+        print(f"{name}: {shown} days, not {days}")
+    print(f"{len(got) - len(wrong)} of {len(got)} windows have the named number of days")
+    return len(wrong), len(got)
+
+
 def compare(url, cases, ref):
     failed = 0
     with sync_playwright() as p:
@@ -1117,6 +1156,9 @@ def compare(url, cases, ref):
         failed += compare_race(page, ref)
         differ, tabs = compare_tabs(page, sports, list(ref["mix"]))
         failed += differ
+        short, windows = check_presets(page)
+        failed += short
+        tabs += windows
         total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
         total += len(cases) * (len(HEALTH) + len(sports) * len(PERFORMANCE))
         total += len(cases) * len(ref["mix"]) * len(MIX) + len(ref["race"]) + tabs

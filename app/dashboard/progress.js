@@ -202,7 +202,7 @@ const daysAgo = (n) => {
 };
 
 // The card has its own range; it outlives a change of sport.
-const period = { from: daysAgo(180), to: daysAgo(0) };
+const period = { from: daysAgo(179), to: daysAgo(0) };
 let sessions;
 let accent;
 
@@ -220,7 +220,7 @@ function drawPeriod() {
   document.getElementById('datesum-to').value = period.to;
   for (const button of document.querySelectorAll('#datesum-buttons button')) {
     const days = Number(button.dataset.days);
-    const from = Number.isFinite(days) ? daysAgo(days) : sessions.date[0];
+    const from = Number.isFinite(days) ? daysAgo(days - 1) : sessions.date[0];
     button.ariaPressed = String(period.from === from && period.to === daysAgo(0));
   }
 }
@@ -231,7 +231,7 @@ function periodCard() {
     button.dataset.days = days;
     button.onclick = () => {
       period.to = daysAgo(0);
-      period.from = Number.isFinite(days) ? daysAgo(days) : sessions.date[0] ?? daysAgo(180);
+      period.from = Number.isFinite(days) ? daysAgo(days - 1) : sessions.date[0] ?? daysAgo(179);
       drawPeriod();
     };
     return button;
