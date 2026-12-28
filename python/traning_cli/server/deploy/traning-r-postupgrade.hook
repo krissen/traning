@@ -4,7 +4,7 @@
 # Background: 2026-05-14 the r 4.5.3 -> 4.6.0 upgrade left every package
 # in ~/R/library/ unloadable (ABI break: SETLENGTH, Rf_findVarInFrame
 # removed). The HAE pipeline failed silently because nothing detected
-# the stale builds until the user noticed broken Shiny graphics.
+# the stale builds until the user noticed broken graphics.
 #
 # This hook is intentionally light: it only touches a marker file, it
 # does NOT auto-rebuild. Auto-rebuild inside a pacman transaction would
