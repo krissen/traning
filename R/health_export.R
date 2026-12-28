@@ -578,17 +578,9 @@
     )
 }
 
-#' Parse raw sleep segment samples into daily summaries
-#'
-#' Groups segments by night (using end-date) and source. The hours of a stage
-#' are the time its segments cover, so that duplicates and overlaps count once
-#' and a night asleep in several blocks counts them all.
-#'
-#' @param samples List of raw sleep segment objects with \code{value}
-#'   (stage name), \code{qty} (hours), \code{startDate}, \code{endDate}.
-#' @return Tibble in long format with sleep_* metrics per day.
-#' @keywords internal
-.parse_sleep_raw <- function(samples) {
+# The segments a raw export counts, one row each, with the night they belong
+# to and their clock times in seconds.
+.sleep_segments <- function(samples) {
   # Vectorised extraction for performance (96K+ rows)
   n <- length(samples)
   end_dates <- character(n)
@@ -637,7 +629,21 @@
 
   df$from <- as.numeric(lubridate::ymd_hms(df$start_ts, quiet = TRUE))
   df$to <- as.numeric(lubridate::ymd_hms(df$end_ts, quiet = TRUE))
-  df <- .segments_in_bed(df)
+  .segments_in_bed(df)
+}
+
+#' Parse raw sleep segment samples into daily summaries
+#'
+#' Groups segments by night (using end-date) and source. The hours of a stage
+#' are the time its segments cover, so that duplicates and overlaps count once
+#' and a night asleep in several blocks counts them all.
+#'
+#' @param samples List of raw sleep segment objects with \code{value}
+#'   (stage name), \code{qty} (hours), \code{startDate}, \code{endDate}.
+#' @return Tibble in long format with sleep_* metrics per day.
+#' @keywords internal
+.parse_sleep_raw <- function(samples) {
+  df <- .sleep_segments(samples)
 
   # The part of each segment that no earlier one of its stage has covered.
   df <- df |>
@@ -661,7 +667,7 @@
   # or inBed (when only Sleep Cycle-era data exists)
   daily <- stage_totals |>
     tidyr::pivot_wider(
-      names_from = metric_suffix, values_from = hours,
+      names_from = "metric_suffix", values_from = "hours",
       values_fill = 0
     )
 
