@@ -95,7 +95,7 @@ def session(browser, url, res, group, opts):
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     responses = []
-    page.on("response", responses.append)
+    page.on("response", lambda r: responses.append(r))
 
     page.goto(url, wait_until="commit")
     page.wait_for_selector(READY, timeout=TIMEOUT_MS)
