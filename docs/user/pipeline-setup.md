@@ -230,6 +230,53 @@ The receiver is intended to be Tailscale-only on kailash. If you later move
 the HAE client off tailnet, change `TRANING_RECEIVER_HOST` in
 `/etc/traning/env` and redeploy the units from the repo.
 
+### Sleep, raw segments (to be set up)
+
+The automations above send sleep as one total per source and night. That
+export leaves out AutoSleep
+([which source describes a night](../dev/sleep-sources.md)). A separate
+automation sends the segments themselves. Keep "Exportera metrics" as it
+is.
+
+New automation, type REST API, format JSON:
+
+| Field | Value |
+|-------|-------|
+| Name | Sömn rå |
+| URL | `http://100.93.126.68:8421/v1/health` (no parameter) |
+| HTTP header | `X-API-Key` with the key from `traning-env.local` |
+| Request timeout | 300 s |
+| Data type | Health Metrics, only Sleep Analysis (Sömnanalys) |
+| Export version | 2 |
+| Period | Default (yesterday and today) |
+| Summarize Data (Sammanfatta data) | off |
+| Batch requests | off |
+| Sync frequency | every hour |
+
+"Default" starts at midnight yesterday, so it sends only part of the
+night before last. That is harmless: the receiver adds to what it has and
+never removes.
+
+Tap "Run Now", then look at the receiver log:
+
+```bash
+ssh kailash 'sudo journalctl -u traning-receiver --since "10 min ago" | grep sleep_analysis'
+```
+
+Each night is one line:
+
+```text
+sleep_analysis 2026-12-28: 113 inkomna, 115 totalt (113 råa segment, 2 aggregat; källor: Apple Watch för Kristian, AutoSleep, Sleep Cycle)
+```
+
+"råa segment" above zero means it works. If a night only gets aggregates,
+the app has kept `aggregateSleep: true` although Summarize Data is off,
+which has happened before
+([Lybron/health-auto-export#51](https://github.com/Lybron/health-auto-export/issues/51)).
+There is no switch for it: export the automation's configuration, change
+`"aggregateSleep": true` to `"aggregateSleep": false`, import the file and
+run again. Check this after every change to the automation in the app.
+
 ### Recordings on the wrong session
 
 `traning doctor run --check recordings` compares the first time stamp of every per-second recording with the session it is stored on. A recording on the wrong session gives that session another one's heart-rate zones and decoupling, without any error. R corrects this in memory each time it reads the cache; `Rscript scripts/myruns_pairing.R [CACHE_DIR] --apply` corrects the files (without `--apply` it only reports). Run `Rscript inst/cli.R --repair` afterwards to read in recordings that are missing altogether.
@@ -357,8 +404,8 @@ ssh kailash 'curl -s -H "X-API-Key: <key>" http://100.93.126.68:8421/v1/status'
 
 Files land **during the push**, not after a delay: workouts in
 `health_export/workouts/`, metrics in
-`health_export/canonical/<metric>/<date>.json` (sleep stays in
-`health_export/metrics/`). The 10-minute debounce delays only the R import
+`health_export/canonical/<metric>/<date>.json` (sleep is in
+`health_export/metrics/`, one file per night). The 10-minute debounce delays only the R import
 that folds the data into the caches — `TRANING_HEALTH_DEBOUNCE` for metrics,
 `TRANING_WORKOUTS_DEBOUNCE` for workouts (which falls back to the health
 value when unset). A manual export backfills the whole gap in one push, so
@@ -396,7 +443,7 @@ the Overview note.)
 
 ## Dashboard
 
-The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`: `overview.json`, `health.json`, one `sport/<sport>.json`, `profile/<sport>.json` and `perf/<sport>.json` per sport choice, one `mix/<bucket>.json` per sport group, `theme.css` and `meta.json`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration. The first build computes decoupling for every sport from the recordings into `cache/decoupling_<sport>.RData` and takes much longer than the ones after it.
+The receiver serves a dashboard at `/app/` (design: [dashboard-rebuild-design.md](../dev/dashboard-rebuild-design.md)). `Rscript inst/cli.R --dashboard` writes its data files to `$TRANING_DATA/cache/dashboard/`: `overview.json`, `health.json`, one `sport/<sport>.json`, `profile/<sport>.json` and `perf/<sport>.json` per sport choice, one `mix/<bucket>.json` per sport group, `theme.css` and `meta.json`. On kailash `traning-dashboard.path` runs that after an import and `traning-dashboard.timer` at 00:05 and at 06:05, when today's sleep starts to count; on kedar run it by hand. `journalctl -u traning-dashboard` shows each build and its duration. The first build computes decoupling for every sport from the recordings into `cache/decoupling_<sport>.RData` and takes much longer than the ones after it.
 
 The address without a path redirects to `/app/`. `/app` has no API key.
 

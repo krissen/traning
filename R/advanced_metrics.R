@@ -1723,6 +1723,8 @@ load_decoupling <- function(summaries, myruns,
 #'   \item its stored \code{health_mtime} matches the current mtime of
 #'     \code{TRANING_DATA/cache/health_daily.RData},
 #'   \item its stored \code{built_date} equals \code{Sys.Date()},
+#'   \item it was built on the same side of \code{.NIGHT_OVER_HOUR}, before
+#'     which today's sleep is left out of \code{compute_readiness()},
 #'   \item it was built by the same code (\code{.code_fingerprint()}).
 #' }
 #' The \code{built_date} check exists because \code{compute_pmc()} /
@@ -1762,6 +1764,7 @@ load_overview_metrics <- function(summaries, health_daily = NULL,
           identical(overview_cache$summaries_mtime, summaries_mtime) &&
           identical(overview_cache$health_mtime, health_mtime) &&
           identical(overview_cache$built_date, Sys.Date()) &&
+          identical(overview_cache$night_over, .night_over()) &&
           identical(overview_cache$code, .code_fingerprint())
       },
       error = function(e) FALSE
@@ -1797,6 +1800,7 @@ load_overview_metrics <- function(summaries, health_daily = NULL,
     summaries_mtime = summaries_mtime,
     health_mtime    = health_mtime,
     built_date      = Sys.Date(),
+    night_over      = .night_over(),
     code            = .code_fingerprint()
   )
 

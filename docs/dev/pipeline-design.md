@@ -420,8 +420,11 @@ the whole-day push then carries a revised aggregate that the
 append-only merge would sum with the first. A window that may start
 mid-day ("Previous 7 Days", not verified) must not carry it: the
 replacement would wipe the earlier samples of its oldest day. See
-`docs/user/pipeline-setup.md`. Legacy metrics (`sleep_analysis`) ignore it as well: their files span
-midnight and are merged by date range rather than per day.
+`docs/user/pipeline-setup.md`. Sleep (`sleep_analysis`) ignores it as well: a night spans midnight and
+has a file of its own, `metrics/sleep_analysis_<night>_<night>.json`,
+which holds raw segments and aggregates alike. Samples are added to it,
+and of two with the same start, stage and source the longer is kept.
+Files covering several days, from earlier exports, are left as they are.
 
 ### Commit deduplication
 

@@ -941,7 +941,7 @@ test_that("one record describes a night that several apps reported", {
     )
   }
   night <- function(...) {
-    d <- .parse_sleep(list(...))
+    d <- .one_sleep_night(.parse_sleep(list(...)))
     round(stats::setNames(d$value, sub("sleep_", "", d$metric)), 2)
   }
   watch <- rec(
@@ -957,8 +957,135 @@ test_that("one record describes a night that several apps reported", {
   phone <- rec("Sleep Cycle", "2026-05-12 22:15:00", "2026-05-13 07:57:00", 6.4)
   expect_identical(night(late, phone)[["totalSleep"]], 6.4)
 
-  auto <- rec("AutoSleep", "2026-05-12 18:00:00", "2026-05-13 07:30:00", 8.5)
-  expect_identical(night(auto, phone)[["totalSleep"]], 6.4)
+  # Both saw the whole night.
+  auto <- rec("AutoSleep", "2026-05-12 23:00:00", "2026-05-13 07:30:00", 8.0)
+  expect_identical(night(phone, auto)[["totalSleep"]], 8.0)
+  expect_identical(night(watch, phone)[["totalSleep"]], 6.4)
+
+  # Delivered before the night was over (2026-12-12): an hour's margin.
+  early <- rec("AutoSleep", "2026-05-12 22:58:00", "2026-05-13 05:00:00", 5.8)
+  expect_identical(night(early, phone)[["totalSleep"]], 6.4)
+  expect_identical(night(early, watch)[["totalSleep"]], 5.8)
+
+  # Without AutoSleep the watch goes before Sleep Cycle.
+  full <- rec(watch$source, "2026-05-12 23:18:00", "2026-05-13 07:40:00", 7.5)
+  expect_identical(night(phone, full)[["totalSleep"]], 7.5)
+})
+
+# Raw segments of one source: list(stage, start, end) with clock times on the
+# night to 2026-12-28.
+sleep_segments <- function(source, ...) {
+  lapply(list(...), function(x) {
+    at <- function(t) {
+      paste0(if (t > "18") "2026-12-27 " else "2026-12-28 ", t, ":00 +0100")
+    }
+    hours <- as.numeric(difftime(
+      as.POSIXct(at(x[3])), as.POSIXct(at(x[2])),
+      units = "hours"
+    ))
+    list(
+      value = x[1], startDate = at(x[2]), endDate = at(x[3]), qty = hours,
+      source = source
+    )
+  })
+}
+one_night <- function(...) {
+  d <- .one_sleep_night(.parse_sleep(c(...)))
+  stats::setNames(d$value, sub("sleep_", "", d$metric))
+}
+auto_1228 <- sleep_segments(
+  "AutoSleep",
+  c("I sängen", "23:55", "09:46"), c("Sova", "01:15", "04:32"),
+  c("Sova", "05:30", "06:17")
+)
+watch_1228 <- sleep_segments(
+  "Apple\u00a0Watch för Kristian",
+  c("Kärna", "01:23", "03:23"), c("Djup", "03:23", "03:53"),
+  c("REM", "03:53", "04:23"), c("Vaken", "04:23", "07:12")
+)
+
+test_that("the night to 2026-12-28 is AutoSleep's, with the watch's stages", {
+  out <- one_night(watch_1228, auto_1228)
+  # Both blocks count, not the longest one.
+  expect_equal(out[["totalSleep"]], 197 / 60 + 47 / 60)
+  expect_equal(out[["sleepEnd"]], 6 + 17 / 60)
+  expect_equal(out[["inBedStart"]], 23 + 55 / 60)
+  expect_equal(out[c("core", "deep", "rem")], c(core = 2, deep = 0.5, rem = 0.5))
+  expect_false(anyDuplicated(names(out)) > 0)
+})
+
+test_that("a watch that stopped at the first awakening does not give the night", {
+  phone <- sleep_segments("Sleep Cycle", c("Kärna", "01:15", "06:00"))
+  expect_equal(one_night(watch_1228, phone)[["totalSleep"]], 4.75)
+  # Alone it does, and lying awake is not sleep.
+  alone <- one_night(watch_1228)
+  expect_equal(alone[["totalSleep"]], 3)
+  expect_equal(alone[["sleepEnd"]], 4 + 23 / 60)
+})
+
+test_that("a night without stages gets no stage rows", {
+  expect_false(any(c("core", "deep", "rem") %in% names(one_night(auto_1228))))
+})
+
+test_that("time in bed is not sleep when another source measured sleep", {
+  phone <- sleep_segments("Sleep Cycle", c("I sängen", "22:00", "09:30"))
+  expect_equal(one_night(phone, watch_1228)[["totalSleep"]], 3)
+  expect_equal(one_night(phone)[["totalSleep"]], 11.5)
+})
+
+test_that("overlapping and repeated segments count once", {
+  phone <- sleep_segments(
+    "Sleep Cycle",
+    c("Sova", "23:00", "05:00"), c("Sova", "23:00", "05:00"),
+    c("Sova", "23:30", "06:00")
+  )
+  expect_equal(one_night(phone)[["totalSleep"]], 7)
+})
+
+test_that("sleep outside the source's own time in bed is left out, and so are naps", {
+  bed <- sleep_segments("Sleep Cycle", c("I sängen", "19:25", "03:10"))
+  sleep <- sleep_segments("Sleep Cycle", c("Sova", "19:30", "03:00"))
+  ghosts <- sleep_segments(
+    "Sleep Cycle", c("Sova", "18:01", "19:40"), c("Sova", "15:00", "17:40")
+  )
+  out <- one_night(ghosts, bed, sleep)
+  expect_equal(out[["totalSleep"]], 7.5 + 5 / 60)
+  expect_equal(out[["sleepStart"]], 19 + 25 / 60)
+  expect_equal(out[["sleepEnd"]], 3)
+  # The night twice, with a time in bed for each.
+  twice <- sleep_segments(
+    "Health Sync",
+    c("I sängen", "22:38", "06:30"), c("Sova", "22:38", "06:11"),
+    c("I sängen", "06:36", "11:47"), c("Sova", "06:36", "11:40")
+  )
+  expect_equal(one_night(twice)[["totalSleep"]], 7.55)
+  # A nap is all there is, and a time in bed that is about something else.
+  expect_equal(one_night(ghosts[2])[["totalSleep"]], 2 + 40 / 60)
+  other <- sleep_segments("Sleep Cycle", c("I sängen", "05:00", "05:10"))
+  expect_equal(one_night(sleep, other)[["totalSleep"]], 7.5)
+})
+
+test_that("raw and aggregated sleep in one file are both read", {
+  aggregated <- list(list(
+    date = "2026-12-28 00:00:00 +0100", source = "AutoSleep", totalSleep = 3.3,
+    sleepStart = "2026-12-28 01:15:00 +0100", sleepEnd = "2026-12-28 04:30:00 +0100"
+  ))
+  expect_equal(one_night(aggregated, auto_1228)[["totalSleep"]], 244 / 60)
+  expect_equal(one_night(aggregated, watch_1228)[["totalSleep"]], 3.3)
+})
+
+test_that("the import keeps the finished night, whichever file it is in", {
+  early <- .parse_sleep(auto_1228[2])
+  late <- .parse_sleep(c(auto_1228, watch_1228))
+  total <- function(d) d$value[d$metric == "sleep_totalSleep"]
+  # The cache holds a night already put together from two sources.
+  cache <- .merge_sleep(list(early), .empty_health_long())
+  for (files in list(list(early, late), list(late, early), list(late))) {
+    out <- .merge_sleep(files, cache)
+    expect_equal(total(out), 244 / 60)
+    expect_false(anyDuplicated(out$metric) > 0)
+    expect_equal(.merge_sleep(list(early), out), out)
+  }
 })
 
 test_that("raw sleep without in-bed segments parses without warnings", {
@@ -973,4 +1100,314 @@ test_that("raw sleep without in-bed segments parses without warnings", {
     expect_no_warning(out <- .parse_sleep_raw(list(segment(stage))))
     expect_gt(nrow(out), 0)
   }
+})
+
+# Sleep Cycle abroad: sleep stamped hours from its own time in bed, so that it
+# is dated a day apart. Days of March 2018.
+test_that("sleep outside the time in bed counts only when no other sleep overlaps it", {
+  seg <- function(value, from, to) {
+    at <- function(t) paste0("2018-03-", t, ":00 +0100")
+    list(
+      value = value, startDate = at(from), endDate = at(to), source = "Sleep Cycle",
+      qty = as.numeric(difftime(
+        as.POSIXct(at(to)), as.POSIXct(at(from)),
+        units = "hours"
+      ))
+    )
+  }
+  hours <- function(...) {
+    d <- .parse_sleep(list(...))
+    d <- d[d$metric == "sleep_totalSleep", ]
+    round(stats::setNames(d$value, format(d$date, "%d")), 1)
+  }
+  bed <- seg("I sängen", "07 16:00", "08 02:30")
+  night <- seg("Sova", "07 22:00", "07 23:00")
+  other <- seg("Sova", "08 14:30", "08 22:30")
+  next_bed <- seg("I sängen", "08 17:30", "09 02:00")
+
+  # The only record of its hours: it is the night, not one more on top.
+  expect_equal(hours(bed, night, other, next_bed)[["08"]], 8)
+  # A ghost: a copy of the next night, moved, and so overlapping it.
+  next_night <- seg("Sova", "08 19:00", "09 01:00")
+  expect_equal(hours(bed, night, other, next_bed, next_night)[["08"]], 1)
+  # Overlapping only partly is a ghost too.
+  expect_equal(hours(bed, night, other, seg("Sova", "08 22:00", "09 01:00"))[["08"]], 1)
+  # A duplicate of it counts once.
+  expect_equal(hours(bed, night, other, other)[["08"]], 8)
+  # Shorter than the night in bed: left out as before.
+  long <- seg("Sova", "07 17:00", "08 02:00")
+  expect_equal(hours(bed, long, other)[["08"]], 9)
+})
+
+test_that("an exception file picks the source of a single night", {
+  data <- withr::local_tempdir()
+  dir.create(file.path(data, "kristian"))
+  withr::local_envvar(TRANING_DATA = data)
+  rows <- function(source, hours, date = "2022-10-31") {
+    tibble::tibble(
+      date = as.Date(date), metric = "sleep_totalSleep", value = hours, source = source
+    )
+  }
+  df <- dplyr::bind_rows(
+    rows("kankad ", 2.9), rows("Sleep Cycle", 9.8),
+    rows("kankad ", 2.9, "2022-11-01"), rows("Sleep Cycle", 9.8, "2022-11-01")
+  )
+  chosen <- function() .one_sleep_night(df)$source
+
+  expect_identical(chosen(), c("Sleep Cycle", "Sleep Cycle"))
+  file <- file.path(data, "kristian", "sleep_exceptions.csv")
+  writeLines(c("night,source,reason", "2022-10-31,kankad,daytime record"), file)
+  expect_setequal(chosen(), c("kankad ", "Sleep Cycle"))
+  expect_identical(.one_sleep_night(df)$value[.one_sleep_night(df)$date == "2022-10-31"], 2.9)
+  # A source the night does not have changes nothing.
+  writeLines(c("night,source,reason", "2022-10-31,Oura,x"), file)
+  expect_identical(chosen(), c("Sleep Cycle", "Sleep Cycle"))
+  # A broken file is said aloud and ignored.
+  writeLines("natt;kalla", file)
+  expect_warning(out <- chosen(), "sleep_exceptions")
+  expect_identical(out, c("Sleep Cycle", "Sleep Cycle"))
+})
+
+# The choice for a night is made among all candidates: the same files give the
+# same night whether they are imported at once, one by one or in another order.
+.night_sample <- function(source, hours, end, date = "2026-12-12") {
+  list(
+    date = paste(date, "00:00:00 +0100"), source = source, totalSleep = hours,
+    sleepStart = paste(date, "00:00:00 +0100"), sleepEnd = paste(date, end, "+0100")
+  )
+}
+.night_segment <- function(source, from, to, date = "2026-12-12") {
+  at <- paste0(date, " ", c(from, to), ":00 +0100")
+  list(
+    value = "Sova", source = source, startDate = at[1], endDate = at[2],
+    qty = as.numeric(difftime(as.POSIXct(at[2]), as.POSIXct(at[1]), units = "hours"))
+  )
+}
+# Import `files` (name -> samples) batch by batch into an empty data dir, and
+# return the night's sleep. `force`: read everything at the end.
+.imported_sleep <- function(files, batches, force = FALSE) {
+  data <- withr::local_tempdir()
+  metrics <- file.path(data, "kristian", "health_export", "metrics")
+  dir.create(metrics, recursive = TRUE)
+  dir.create(file.path(data, "cache"))
+  withr::local_envvar(TRANING_DATA = data)
+  for (batch in batches) {
+    for (name in batch) {
+      jsonlite::write_json(
+        list(data = list(metrics = list(list(
+          name = "sleep_analysis", units = "hr", data = files[[name]]
+        )))),
+        file.path(metrics, paste0(name, ".json")),
+        auto_unbox = TRUE, digits = NA
+      )
+    }
+    out <- suppressMessages(import_health_export(verbose = FALSE))
+  }
+  if (force) {
+    out <- suppressMessages(import_health_export(force = TRUE, verbose = FALSE))
+  }
+  out <- out[grepl("^sleep_", out$metric), c("date", "metric", "value", "source")]
+  as.data.frame(out[order(out$date, out$metric), ])
+}
+.sleep_total <- function(x) x$value[x$metric == "sleep_totalSleep"]
+
+test_that("the longest of several aggregates in one file is the night", {
+  grown <- list(a = list(
+    .night_sample("AutoSleep", 5, "05:00:00"), .night_sample("AutoSleep", 8, "08:00:00")
+  ))
+  expect_identical(.sleep_total(.imported_sleep(grown, list("a"))), 8)
+  grown$a <- rev(grown$a)
+  expect_identical(.sleep_total(.imported_sleep(grown, list("a"))), 8)
+})
+
+# Sleep Cycle's aggregate can end with its time in bed, its segments with sleep.
+test_that("of two equally long records the one that ends first counts", {
+  both <- list(a = list(
+    .night_sample("Sleep Cycle", 6, "08:15:00"),
+    .night_segment("Sleep Cycle", "01:00", "07:00")
+  ))
+  end <- function(x) x$value[x$metric == "sleep_sleepEnd"]
+  expect_identical(end(.imported_sleep(both, list("a"))), 7)
+  both$a <- rev(both$a)
+  expect_identical(end(.imported_sleep(both, list("a"))), 7)
+})
+
+test_that("the night does not depend on how or in which order files arrive", {
+  three <- list(
+    a = list(.night_sample("AutoSleep", 5, "05:00:00")),
+    b = list(.night_sample("kankad", 7, "07:00:00")),
+    c = list(.night_sample("Sleep Cycle", 8, "08:00:00")),
+    d = list(.night_sample("AutoSleep", 6, "06:00:00"))
+  )
+  mixed <- list(
+    a = list(.night_sample("AutoSleep", 3, "03:00:00"), .night_sample("kankad", 6.5, "07:00:00")),
+    b = list(
+      .night_segment("AutoSleep", "00:00", "04:00"), .night_segment("AutoSleep", "05:00", "07:00")
+    ),
+    c = list(.night_sample("AutoSleep", 5, "05:30:00"), .night_sample("AutoSleep", 4, "04:30:00")),
+    d = list(.night_sample("Sleep Cycle", 8, "08:00:00"))
+  )
+  # A file delivered again with more in it replaces its earlier self.
+  orders <- list(
+    at_once = list(c("a", "b", "c", "d")),
+    one_by_one = list("a", "b", "c", "d"),
+    reversed = list("d", "c", "b", "a"),
+    in_pairs = list(c("b", "d"), c("a", "c")),
+    again = list("a", "b", "c", "d", "a")
+  )
+  for (files in list(three, mixed)) {
+    forced <- .imported_sleep(files, list(names(files)), force = TRUE)
+    for (order in names(orders)) {
+      expect_identical(
+        .imported_sleep(files, orders[[order]]), forced,
+        label = paste("imported", order)
+      )
+    }
+  }
+  # The watch: AutoSleep ended more than an hour before Sleep Cycle.
+  expect_identical(.sleep_total(.imported_sleep(three, list(c("a", "b", "c"), "d"))), 7)
+})
+
+test_that("a night that shrank in its file is chosen as a forced import would", {
+  data <- withr::local_tempdir()
+  metrics <- file.path(data, "kristian", "health_export", "metrics")
+  dir.create(metrics, recursive = TRUE)
+  dir.create(file.path(data, "cache"))
+  withr::local_envvar(TRANING_DATA = data)
+  put <- function(hours) {
+    jsonlite::write_json(
+      list(data = list(metrics = list(list(
+        name = "sleep_analysis", units = "hr",
+        data = list(.night_sample("AutoSleep", hours, "08:00:00"))
+      )))),
+      file.path(metrics, "a.json"),
+      auto_unbox = TRUE
+    )
+    .sleep_total(suppressMessages(import_health_export(verbose = FALSE)))
+  }
+  put(8)
+  expect_identical(put(6), 6)
+})
+
+# Nor on how the samples are spread over files: the receiver stores raw sleep
+# one night to a file, so what a rule looks for can be in a neighbour's.
+.march <- function(value, from, to, source = "Sleep Cycle") {
+  at <- paste0("2018-03-", c(from, to), ":00 +0100")
+  list(
+    value = value, source = source, startDate = at[1], endDate = at[2],
+    qty = as.numeric(difftime(as.POSIXct(at[2]), as.POSIXct(at[1]), units = "hours"))
+  )
+}
+# The receiver's night (storage.py, _sleep_night).
+.receiver_night <- function(s) {
+  if (!is.null(s$totalSleep)) {
+    return(substr(s$date, 1, 10))
+  }
+  evening <- substr(s$startDate, 12, 13) >= "18"
+  day <- substr(if (evening) s$startDate else s$endDate, 1, 10)
+  as.character(as.Date(day) + evening)
+}
+
+test_that("the same samples give the same nights however they are filed", {
+  bed <- .march("I s\u00e4ngen", "07 16:00", "08 02:30")
+  night <- .march("Sova", "07 22:00", "07 23:00")
+  lone <- .march("Sova", "08 14:30", "08 22:30")
+  next_bed <- .march("I s\u00e4ngen", "08 17:30", "09 02:00")
+  aggregate <- list(
+    date = "2018-03-09 00:00:00 +0100", source = "AutoSleep", totalSleep = 3,
+    sleepStart = "2018-03-09 00:00:00 +0100", sleepEnd = "2018-03-09 03:00:00 +0100"
+  )
+  forms <- list(
+    lone_block = list(bed, night, lone, next_bed),
+    ghost = list(bed, night, lone, next_bed, .march("Sova", "08 19:00", "09 01:00")),
+    moved_over_night = list(bed, night, lone, next_bed, .march("Sova", "08 17:45", "08 23:00")),
+    duplicate = list(bed, night, night, lone, lone, next_bed),
+    partial_overlap = list(
+      bed, night, .march("Sova", "07 22:30", "08 01:00"), lone,
+      .march("Sova", "08 21:00", "09 01:30"), next_bed
+    ),
+    raw_and_aggregated = list(
+      bed, night, lone, next_bed, .march("Sova", "08 19:00", "09 01:00"), aggregate,
+      .march("K\u00e4rna", "09 00:00", "09 05:00", "kankad")
+    )
+  )
+  set.seed(1)
+  for (form in names(forms)) {
+    x <- forms[[form]]
+    by_night <- split(x, vapply(x, .receiver_night, ""))
+    names(by_night) <- paste0("n", names(by_night))
+    scattered <- split(x, c("c", "a", "b")[sample(rep_len(1:3, length(x)))])
+    singles <- stats::setNames(lapply(x, list), sprintf("s%02d", seq_along(x)))
+    whole <- .imported_sleep(list(all = x), list("all"), force = TRUE)
+    for (split_name in c("by_night", "scattered", "singles")) {
+      files <- get(split_name)
+      orders <- list(
+        at_once = list(names(files)), one_by_one = as.list(names(files)),
+        reversed = as.list(rev(names(files)))
+      )
+      for (order in names(orders)) {
+        expect_identical(
+          .imported_sleep(files, orders[[order]]), whole,
+          label = paste(form, split_name, order)
+        )
+      }
+    }
+  }
+})
+
+test_that("a segment taken out of a file is taken out of its neighbours' nights", {
+  data <- withr::local_tempdir()
+  metrics <- file.path(data, "kristian", "health_export", "metrics")
+  dir.create(metrics, recursive = TRUE)
+  withr::local_envvar(TRANING_DATA = data)
+  put <- function(name, ...) {
+    jsonlite::write_json(
+      list(data = list(metrics = list(list(name = "sleep_analysis", data = list(...))))),
+      file.path(metrics, paste0(name, ".json")),
+      auto_unbox = TRUE, digits = NA
+    )
+  }
+  night_08 <- function() {
+    d <- suppressMessages(import_health_export(verbose = FALSE))
+    d$value[d$metric == "sleep_totalSleep" & d$date == as.Date("2018-03-08")]
+  }
+  put(
+    "a", .march("I s\u00e4ngen", "07 16:00", "08 02:30"), .march("Sova", "07 22:00", "07 23:00"),
+    .march("Sova", "08 14:30", "08 22:30"), .march("I s\u00e4ngen", "08 17:30", "09 02:00")
+  )
+  # A ghost in the next night's file overlaps the block, then goes.
+  put("b", .march("Sova", "08 19:00", "09 01:00"))
+  expect_identical(night_08(), 1)
+  put("b", .march("Sova", "09 00:00", "09 01:00"))
+  expect_identical(night_08(), 8)
+})
+
+# Time in bed with no sleep measured has the time in bed as its total.
+.bed_segment <- function(source, from = "22:00", to = "07:00") {
+  at <- paste0(c("2026-12-11 ", "2026-12-12 "), c(from, to), ":00 +0100")
+  list(
+    value = "I s\u00e4ngen", source = source, startDate = at[1], endDate = at[2],
+    qty = as.numeric(difftime(as.POSIXct(at[2]), as.POSIXct(at[1]), units = "hours"))
+  )
+}
+
+test_that("measured sleep counts before a longer time in bed", {
+  # As Sleep Cycle aggregates an unstaged night: no asleep, a total of its own.
+  measured <- c(.night_sample("Sleep Cycle", 6.8, "06:30:00"), list(inBed = 8.4))
+  same <- list(a = list(.bed_segment("Sleep Cycle")), b = list(measured))
+  other <- list(a = list(.bed_segment("AutoSleep")), b = list(measured))
+  for (files in list(same, other)) {
+    one <- list(x = c(files$a, files$b))
+    for (out in list(
+      .imported_sleep(one, list("x")),
+      .imported_sleep(files, list(c("a", "b"))),
+      .imported_sleep(files, list("a", "b")),
+      .imported_sleep(files, list("b", "a"))
+    )) {
+      expect_identical(.sleep_total(out), 6.8)
+      expect_identical(unique(out$source), "Sleep Cycle")
+    }
+  }
+  # With nothing measured, the time in bed is all there is.
+  expect_identical(.sleep_total(.imported_sleep(same["a"], list("a"))), 9)
 })

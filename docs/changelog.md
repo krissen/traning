@@ -1,5 +1,16 @@
 # tRäning — Changelog
 
+## 2026-12-29 — Hela natten, från rätt källa
+
+- **Nattens källa är AutoSleep, därefter klockan och sist Sleep Cycle.** En källa hoppas över när den bara har tid i sängen, när den bara fångat en tupplur eller när den slutar mer än en timme före en annan. Sömnfaserna tas från klockan när den har faser för minst halva natten.
+- **Hela natten räknas.** Sömn i flera block läggs ihop, och samma segment räknas en gång. Vid ny import blir omkring 950 äldre nätter mer än en timme längre och 24 mer än en timme kortare. Mätt sömn går före en längre tid i sängen.
+- **Natten blir densamma oavsett hur den levererats,** i en fil eller flera, i en omgång eller flera och i vilken ordning som helst.
+- **Enskilda nätter kan avgöras för hand** i `$TRANING_DATA/kristian/sleep_exceptions.csv`, med natt, källa och skäl.
+- **Mottagaren sparar en sömnfil per natt** och behåller den fullständigaste leveransen av varje post. Pipeline-guiden beskriver en automation som skickar råa sömnsegment, så att AutoSleep kommer med.
+- **Dagens sömn räknas som saknad före kl. 06,** eftersom natten då ofta pågår. Dashboarden byggs om 06:05.
+- **Sömnpoängen räknar andelen djup och REM på fasernas egen summa.** En natt utan faser får inte längre avdrag, vilket ändrar poängen för äldre dagar.
+- **Vid utrullning behövs ingen särskild tvångsimport.** Den första importen med ändrade filer läser alla sömnfiler, väljer om alla nätter och tar längre tid än vanligt. Därefter ligger underlaget i `cache/sleep_candidates.RData`. `traning import health --force` gör om allt på begäran.
+
 ## 2026-12-28 — Epokerna i bredd
 
 - **Distans × tempo per epok behåller sin form.** Panelerna ställs i bredd så långt fönstret räcker, fyra på en bred skärm, två gånger två på en mellanbred, och under varandra på telefonen. Förut sträcktes varje panel över hela bredden.
