@@ -221,8 +221,8 @@ function drawEras(data, palette) {
   const place = (i) => ({ left: (i % cols) * width, top: Math.floor(i / cols) * ERA_HEIGHT });
   node.style.height = `${rows * ERA_HEIGHT + 32}px`; // Room for the slider.
   if (!node.eras) new ResizeObserver(() => node.eras.redraw()).observe(node.parentElement);
-  // Redrawn only when the number of columns changes.
-  node.eras = { fit, redraw: () => { if (node.eras.fit !== Math.max(1, Math.floor(node.parentElement.clientWidth / ERA_WIDTH))) drawEras(data, palette); } };
+  // Redrawn only when the number of columns changes, and not after the tab has been left.
+  node.eras = { fit, redraw: () => { if (node.isConnected && node.eras.fit !== Math.max(1, Math.floor(node.parentElement.clientWidth / ERA_WIDTH))) drawEras(data, palette); } };
   draw('profile-dist_pace_era', eras, {
     title: eras.map((era, i) => ({ text: era.name, left: `${place(i).left + 0.3}%`, top: place(i).top, textStyle: { fontSize: 12 } })),
     grid: eras.map((_, i) => ({
