@@ -332,6 +332,18 @@ def _sleep_hours(sample: dict) -> float:
     return hours if isinstance(hours, (int, float)) else 0.0
 
 
+def _replaces(new: dict, old: dict) -> bool:
+    """Whether ``new`` is kept instead of ``old``, which has the same key.
+
+    The longer one. Of two equally long aggregates the one that ends first,
+    as in the R import, so that the order of delivery does not decide.
+    """
+    hours, kept = _sleep_hours(new), _sleep_hours(old)
+    if new.get("totalSleep") is not None and round(hours, 2) == round(kept, 2):
+        return str(new.get("sleepEnd") or "~") < str(old.get("sleepEnd") or "~")
+    return hours > kept
+
+
 def _save_sleep(
     metric_name: str,
     units: str,
@@ -348,8 +360,8 @@ def _save_sleep(
     covering several days, from earlier exports, are left as they are:
     the R import chooses among all files.
 
-    Of two samples with the same ``_sample_key`` the longer is kept: a
-    night delivered while it is going on has the same key as the finished
+    Of two samples with the same ``_sample_key`` one is kept (``_replaces``):
+    a night delivered while it is going on has the same key as the finished
     one. A night whose file cannot be read or written is logged, appended
     to ``failed`` and left alone.
     """
@@ -372,7 +384,7 @@ def _save_sleep(
             by_key: dict[str, dict] = {}
             for s in existing + incoming:
                 key = _sample_key(s)
-                if key not in by_key or _sleep_hours(s) > _sleep_hours(by_key[key]):
+                if key not in by_key or _replaces(s, by_key[key]):
                     by_key[key] = s
             merged = list(by_key.values())
             if merged == existing:

@@ -205,3 +205,22 @@ def test_an_unreadable_night_is_not_overwritten(tmp_path):
 def _push_sleeps(tmp_path, *samples):
     payload = {"data": {"metrics": [{"name": "sleep_analysis", "data": list(samples)}]}}
     return storage.save_health_push(payload, tmp_path)
+
+
+def test_of_two_equally_long_aggregates_the_earlier_end_is_kept(tmp_path):
+    def aggregate(end):
+        return {
+            "date": "2026-12-28 00:00:00 +0100",
+            "source": "Sleep Cycle",
+            "totalSleep": 6,
+            "sleepEnd": f"2026-12-28 {end} +0100",
+        }
+
+    early, late = aggregate("07:00:00"), aggregate("08:15:00")
+    for i, deliveries in enumerate(([early, late], [late, early])):
+        metrics = tmp_path / str(i)
+        metrics.mkdir()
+        for sample in deliveries:
+            storage._save_sleep("sleep_analysis", "hr", [sample], metrics, [])
+        (path,) = metrics.iterdir()
+        assert json.loads(path.read_text())["data"]["metrics"][0]["data"] == [early]
