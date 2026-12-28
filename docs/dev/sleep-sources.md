@@ -6,7 +6,7 @@ Three sources record the same night: AutoSleep, Sleep Cycle and the Apple Watch'
 
 1. Of several versions of the same night from the same source, the longest counts (`.longest_sleep_records()`). A night is delivered while it is going on, and grows.
 2. A source is passed over when it only saw time in bed, when it holds less than half of the longest sleep (a nap), or when it ended more than an hour before another full source (delivered before the night was over, or a watch that stopped at the first awakening).
-3. Of those left: AutoSleep, then Sleep Cycle, then the watch (`.sleep_source_priority`). The order is Kristian's, 2026-12-28.
+3. Of those left: AutoSleep, then the watch, then Sleep Cycle (`.sleep_source_priority`). Decided 2026-12-28.
 4. The stages come from the watch when it staged at least half the night (`.sleep_stage_priority`), since AutoSleep has none. They are not scaled to the total. Their shares in the readiness score are taken of their own sum, so a missing stage source costs no points. Total and stages can therefore differ, by 0.2 hours in the median and up to 1.4 hours (95th percentile).
 
 Raw segments are added up as a union, so a segment exported twice counts once and a night with several blocks counts them all. Sleep outside the source's own time in bed is left out, and so are naps begun between 12 and 18 when the night itself is there. Sleep Cycle exported ghosts of a night, moved some hours, until 2024, and Health Sync exported many nights of 2015 and 2016 twice.
@@ -35,13 +35,13 @@ Steps and pulse belong to none of the three and can say who was right in the min
 | Sleep Cycle, after the watch ended | 32 | 2.5 % | 54 |
 | Watch, after Sleep Cycle ended | 11 | 0.0 % | 51 |
 
-This supports AutoSleep first; part of what it adds before the watch began looks like quiet wakefulness. It does not support Sleep Cycle before the watch: Sleep Cycle misses about 165 hours of what looks like sleep over 258 nights, the watch about 90. In its favour, Sleep Cycle ends too early less often (4 nights against 15). Neither steps nor pulse can tell quiet wakefulness from sleep.
+This supports AutoSleep first; part of what it adds before the watch began looks like quiet wakefulness. The watch goes before Sleep Cycle: Sleep Cycle misses about 165 hours of what looks like sleep over 258 nights, the watch about 90. Sleep Cycle does end too early less often (4 nights against 15), which rule 2 covers when another source saw the rest of the night. Neither steps nor pulse can tell quiet wakefulness from sleep.
 
 The order matters on nights without AutoSleep, 101 of 249 since 2026-04-24. They come in runs (2026-04-26, 15 nights; 2026-06-24, 20; 2026-09-17, 48; 2026-12-02, 7), evenly over the weekdays, and are no shorter than other nights, so it looks as if AutoSleep was not recording or not writing to Health in those periods, rather than failing on some kind of night.
 
 ## The aggregated export loses AutoSleep and freezes nights
 
-The daily push sends one aggregate per source. In the 100 nights of January to April 2026 that exist both raw and aggregated, AutoSleep is in 29 raw and in none aggregated. From 2026-05-06 to 2026-12-27 it is in 41 aggregated nights, and in 148 of the raw ones from 2026-04-24. The new order alone therefore changes little until the phone sends sleep unaggregated.
+The daily push sends one aggregate per source. In the 100 nights of January to April 2026 that exist both raw and aggregated, AutoSleep is in 29 raw and in none aggregated. From 2026-05-06 to 2026-12-27 it is in 41 aggregated nights, and in 148 of the raw ones from 2026-04-24. The new order alone therefore changes little until the phone sends sleep unaggregated, with the automation in [pipeline-setup](../user/pipeline-setup.md#sleep-raw-segments-to-be-set-up). The receiver keeps one file per night, raw segments and aggregates together. Segments are only ever added. That was safe for the one night fetched twice (2026-12-28, 11:20 and 12:00): every segment of the first fetch was in the second, unchanged.
 
 Until 2026-12-28 the receiver also kept the first aggregate of a night and threw away later ones, since they have the same date and source. Compared with raw sleep fetched afterwards, 37 of 41 AutoSleep nights, 27 of 186 watch nights and 12 of 67 Sleep Cycle nights were at least half an hour too short, and none too long. The receiver now keeps the longer.
 
@@ -51,24 +51,33 @@ The earlier note that AutoSleep and the watch end 205 minutes apart was measured
 
 AutoSleep writes during the night, not only after waking: when it was in the first delivery, that delivery was at least half an hour short 27 times of 30. On 104 nights it was missing at first and came later. Neither its presence nor its absence says that a night is finished.
 
-`scripts/analysis/notify_stance/sleep_delivery.R`, 215 nights from 2026-05-06, first delivery against the finished raw night. 27 nights were still going on:
+`scripts/analysis/notify_stance/sleep_delivery.R`, 215 nights from 2026-05-06, first delivery against the finished raw night. 28 nights were still going on:
 
 | Rule on the first delivery | Held back | of which going on | Going on but missed |
 |---|---|---|---|
-| Before 05:00 | 4 | 4 | 23 |
-| Before 06:00 | 13 | 11 | 16 |
-| Before 07:00 | 48 | 16 | 11 |
-| Before 08:00 | 72 | 22 | 5 |
-| Ended less than 30 min before | 45 | 11 | 16 |
-| Ended less than 60 min before | 70 | 17 | 10 |
-| Less than 5 hours | 14 | 7 | 20 |
-| Without AutoSleep | 184 | 6 | 21 |
+| Before 05:00 | 4 | 4 | 24 |
+| Before 06:00 | 13 | 11 | 17 |
+| Before 07:00 | 48 | 16 | 12 |
+| Before 08:00 | 72 | 22 | 6 |
+| Ended less than 30 min before | 45 | 12 | 16 |
+| Ended less than 60 min before | 70 | 18 | 10 |
+| Less than 5 hours | 14 | 7 | 21 |
+| Without AutoSleep | 184 | 7 | 21 |
 
-Today's sleep therefore counts as missing before 06:00 (`.NIGHT_OVER_HOUR` in `R/readiness.R`). It holds back two finished nights in 215, for a few hours at most. The 16 it misses are corrected by a later delivery, now that the receiver keeps the longer one.
+Today's sleep therefore counts as missing before 06:00 (`.NIGHT_OVER_HOUR` in `R/readiness.R`). It holds back two finished nights in 215, for a few hours at most. The 17 it misses are corrected by a later delivery, now that the receiver keeps the longer one.
+
+## Blocks in the daytime
+
+Importing the history again (4360 nights before 2025-12-28) makes 956 nights more than an hour longer and 28 more than an hour shorter. Most of the longer ones had no stages and were counted by their longest single segment. Nights over 10 hours go from 1 to 6, over 12 hours stay at 0.
+
+No rule sets daytime blocks aside, beyond the nap rule above. Of the 656 blocks beside the main one, 19 begin between 10 and 18, 18 of them before noon, 21 hours in all. Nights whose main block begins in the daytime (14) are mostly from trips to other time zones, which a rule on the clock would delete.
+
+Two known errors: 2018-03-08 and 2018-03-12 become 0.8 and 1.4 hours (8.0 and 7.0 before), because on a trip two nights fell on one date and the second lies outside the first one's time in bed. 2022-10-31 becomes 9.8 hours from a Sleep Cycle record of 13:40 to 23:26.
 
 ## Measuring again
 
 ```bash
 Rscript scripts/analysis/sleep_sources.R METRICS_DIR 2026-04-08 nights.csv RAW_FILES...
 Rscript scripts/analysis/notify_stance/sleep_delivery.R DATA_REPO nights.csv
+Rscript scripts/analysis/sleep_changes.R METRICS_DIR before.RData after.RData 2025-12-27
 ```
