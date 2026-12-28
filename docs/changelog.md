@@ -1,5 +1,11 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Notiserna ryms och håller språket
+
+- **Ingen notis är längre än 255 tecken.** Telefonen visade inte mer. Meningarna har en prioritet, och det som inte ryms utelämnas helt i stället för att klippas. Vayu och dashboarden visar hela texten.
+- **Nya lydelser i hela kedjan.** Inga tankstreck, mellanrum före procenttecken, inga egna facktermer och inga engelska eller tekniska rester. Raden om annan träning börjar med sportens namn, och mellanzonsmeningen säger vilka löppass den gäller.
+- **Felmeddelandena från servern är på svenska** och klipps inte mitt i ett ord.
+
 ## 2026-12-28 — Epokerna i bredd
 
 - **Distans × tempo per epok behåller sin form.** Panelerna ställs i bredd så långt fönstret räcker, fyra på en bred skärm, två gånger två på en mellanbred, och under varandra på telefonen. Förut sträcktes varje panel över hela bredden.
