@@ -235,8 +235,8 @@ test_that("compute_readiness respects after/before filtering", {
 })
 
 test_that("compute_readiness(pmc=) returns identical results to the default path", {
-  # The pmc= injection lets Shiny modules reuse a single compute_pmc
-  # reactive for both the overview KPIs and the readiness panel. The
+  # The pmc= injection lets load_overview_metrics() reuse a single compute_pmc
+  # for both the overview KPIs and the readiness panel. The
   # contract is bit-identical output — anything else means the
   # internal compute_pmc was doing extra work beyond what's exposed.
   set.seed(42)

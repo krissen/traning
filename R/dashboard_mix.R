@@ -1,9 +1,7 @@
 # Sport-mix for the dashboard, one file per sport bucket: daily values from
-# .sport_mix_data() and the CTL of compute_pmc(), the functions behind the
-# Shiny cards. The browser applies the date range and sums the periods.
+# .sport_mix_data() and the CTL of compute_pmc(). The browser applies the date range and sums the periods.
 
 # The sports the CTL card offers for a bucket, and the ones ticked at first.
-# Shared with app/tRanat/pages/page_sport_mix.R.
 .sport_mix_ctl_choices <- function(scoped, population) {
   members <- if (identical(population, "all")) {
     counts <- sort(table(scoped$sport[!is.na(scoped$sport) & nzchar(scoped$sport)]),

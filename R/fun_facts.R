@@ -7,7 +7,7 @@
 #' Compute fun-fact statistics from a summaries data frame
 #'
 #' Returns a named list of pre-formatted Swedish prose strings ready to
-#' drop into a Shiny UI. Each element is a single sentence.
+#' drop into a page. Each element is a single sentence.
 #'
 #' @param summaries Data frame from \code{my_dbs_load()}.
 #' @return Named list with `string` (Swedish prose) and `value` (raw
@@ -141,20 +141,4 @@ compute_fun_facts <- function(summaries) {
   }
 
   out
-}
-
-#' Render fun-facts as a Shiny tag list
-#'
-#' Companion to \code{compute_fun_facts()}. Returns an unordered list
-#' suitable for wrapping in a card or accordion panel.
-#'
-#' @param facts Output of \code{compute_fun_facts()}.
-#' @return Shiny tag (`<ul>`).
-#' @keywords internal
-.format_fun_facts_html <- function(facts) {
-  if (length(facts) == 0L) {
-    return(shiny::tags$p("Ingen data."))
-  }
-  items <- lapply(facts, function(f) shiny::tags$li(f$string))
-  shiny::tags$ul(items)
 }

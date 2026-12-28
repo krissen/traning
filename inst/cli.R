@@ -140,7 +140,7 @@ my_options <- list(
   ),
   make_option("--overview-cache",
     type = "logical", action = "store_true", default = FALSE,
-    help = "Rebuild the Shiny overview-page precache (PMC/ACWR/readiness)"
+    help = "Rebuild the overview precache (PMC/ACWR/readiness)"
   ),
   make_option("--dashboard",
     type = "logical", action = "store_true", default = FALSE,
@@ -368,7 +368,7 @@ rm(my_templist)
 
 # Auto-upgrade legacy caches missing the garmin_* columns. Before this
 # block existed the cache held only raw TCX/HAE rows and each consumer
-# (Shiny, MCP, R-tests) had to re-augment in memory — and they often
+# (dashboard, MCP, R-tests) had to re-augment in memory — and they often
 # did so differently. After this block, garmin_* columns are guaranteed
 # present whenever Garmin JSON data is available, so every downstream
 # command (--pmc, --acwr, --ef, --decoupling, ...) operates on the same
@@ -891,7 +891,7 @@ if (do_acwr) {
   # When the user requests whole-system ACWR (--sport all) the auto-
   # mode resolves to TRIMP, which can fold in background activity if
   # health_daily is threaded through. Load it unconditionally so
-  # --acwr --sport all matches the Shiny / MCP behaviour; the
+  # --acwr --sport all matches the dashboard / MCP behaviour; the
   # running-default path ignores it and stays km-mode.
   hd_for_acwr <- tryCatch(load_health_data(), error = function(e) NULL)
   td_for_acwr <- traning_data(

@@ -324,7 +324,7 @@
 #' the 5th.
 #'
 #' \code{alcohol_units} is the plain calendar-day total, kept because it
-#' is what any per-day metric view (report_metric, Shiny, MCP) will show
+#' is what any per-day metric view (report_metric, dashboard, MCP) will show
 #' and the two must not silently disagree.
 #'
 #' Grams of ethanol, not drinks, is the quantity this table is built

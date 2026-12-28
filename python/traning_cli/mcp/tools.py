@@ -290,7 +290,7 @@ def get_run_character(
     before: str | None = None,
     sport: str = "running",
 ) -> Image | dict:
-    """Yearly characterization plots (Löpprofil tab in the Shiny app).
+    """Yearly characterization plots (the dashboard's Löpprofil tab).
 
     Plot-only tool: returns a PNG visualization of one of eight views that
     summarize how running has evolved year over year, season to season,

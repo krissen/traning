@@ -166,9 +166,8 @@ check_stale_builds <- function(installed_pkgs = NULL,
 }
 
 .http_ok <- function(url, timeout = 5L, expected_status = "200") {
-  # `curl -f` accepts any status < 400 (including 302 redirects), but
-  # we want to assert that Shiny is genuinely serving — capture the
-  # actual status and compare. `--max-time` covers connect+transfer.
+  # `curl -f` accepts any status < 400 (including 302 redirects), so capture
+  # the actual status and compare. `--max-time` covers connect+transfer.
   out <- suppressWarnings(system2("curl",
     c(
       "-s", "--max-time", as.character(timeout),
@@ -182,16 +181,13 @@ check_stale_builds <- function(installed_pkgs = NULL,
 
 check_services <- function(services = c(
                              "traning-receiver",
-                             "traning-shiny",
                              "traning-vayu",
                              "caddy"
                            ),
-                           shiny_url = "http://127.0.0.1:8423/",
                            receiver_url = .receiver_health_url(),
                            systemctl_check = .systemctl_active,
                            http_check = .http_ok) {
   active <- vapply(services, systemctl_check, logical(1))
-  shiny_ok <- http_check(shiny_url)
   # systemd is-active only proves the unit didn't exit — a receiver
   # that is up but wedged (or bound to the wrong interface) still
   # answers is-active TRUE. Probe /health so an active-but-not-serving
@@ -201,8 +197,6 @@ check_services <- function(services = c(
 
   details <- list(
     services = setNames(as.list(active), services),
-    shiny_url = shiny_url,
-    shiny_ok = shiny_ok,
     receiver_url = receiver_url,
     receiver_ok = receiver_ok
   )
@@ -213,12 +207,6 @@ check_services <- function(services = c(
     problems <- c(
       problems,
       sprintf("inactive: %s", paste(down, collapse = ", "))
-    )
-  }
-  if (!shiny_ok) {
-    problems <- c(
-      problems,
-      sprintf("Shiny did not respond at %s", shiny_url)
     )
   }
   if (!receiver_ok) {
@@ -237,7 +225,7 @@ check_services <- function(services = c(
   .check_result(
     "services", "ok",
     sprintf(
-      "All %d service(s) active; Shiny and receiver responding.",
+      "All %d service(s) active; receiver responding.",
       length(services)
     ), details
   )
@@ -487,7 +475,6 @@ check_recordings <- function(data_dir = Sys.getenv("TRANING_DATA")) {
 doctor_run <- function(checks = .VALID_DOCTOR_CHECKS,
                        installed_pkgs = NULL,
                        services = NULL,
-                       shiny_url = "http://127.0.0.1:8423/",
                        receiver_url = NULL,
                        expected_configs = .EXPECTED_CONFIG_DIGESTS,
                        marker_file = .REBUILD_MARKER,
@@ -516,7 +503,7 @@ doctor_run <- function(checks = .VALID_DOCTOR_CHECKS,
     )
   }
   if ("services" %in% checks) {
-    args <- list(shiny_url = shiny_url)
+    args <- list()
     if (!is.null(services)) args$services <- services
     if (!is.null(receiver_url)) args$receiver_url <- receiver_url
     if (!is.null(systemctl_check)) args$systemctl_check <- systemctl_check

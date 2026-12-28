@@ -24,13 +24,6 @@ Imports:
     digest,
     rlang
 Suggests:
-    shiny,
-    shinyjs,
-    shinyWidgets (>= 0.9.1),
-    bslib (>= 0.6.0),
-    bsicons,
-    DT,
-    plotly,
     patchwork,
     writexl,
     devtools,

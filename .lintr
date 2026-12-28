@@ -25,7 +25,3 @@ linters: list(
 exclusions: list(
    "tests/testthat/"
    )
-# app/tRanat/.lintr scopes object_usage_linter off for the Shiny app
-# directory (lintr uses the nearest .lintr walking up the tree, so that
-# file replaces this one there) — everything else in this list still
-# applies to app/tRanat.

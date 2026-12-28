@@ -186,8 +186,8 @@ my_dbs_save <- function(db_summaries, db_myruns, summaries, myruns) {
 #' @param db_myruns Path to myruns.RData
 #' @param load_myruns Logical; whether to load `db_myruns` (default TRUE).
 #'   The myruns cache is typically ~89MB, dwarfing summaries.RData — set to
-#'   FALSE for callers that only need `summaries` (e.g. the Shiny landing
-#'   page's initial load) and want to skip that cost. When FALSE, `myruns`
+#'   FALSE for callers that only need `summaries` (e.g. the dashboard
+#'   build) and want to skip that cost. When FALSE, `myruns`
 #'   is returned as `list()` regardless of what's on disk.
 #' @return List with elements "summaries" and "myruns". The summaries
 #'   frame is normalised to canonical types on the way out: character

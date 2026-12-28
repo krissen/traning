@@ -4,7 +4,7 @@ import { chartCard, draw, element, swedish } from './chart.js';
 
 const RUN_COLUMNS = ['Datum', 'Km', 'Tempo', 'HR', 'Tid'];
 const TRAINING_CARDS = ['ctl', 'tsb', 'acwr'];
-// The tab each card opens, as kpi_targets in app/tRanat/app.R.
+// The tab each card opens.
 const TARGETS = {
   readiness: ['health', 'Hälsa'],
   weekly_km: ['progress', 'Utveckling'],

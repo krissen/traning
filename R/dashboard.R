@@ -132,7 +132,7 @@ build_dashboard <- function(data_dir = Sys.getenv("TRANING_DATA"),
   }
 }
 
-# Översikt. Same values and rules as app/tRanat/modules/mod_overview.R; the
+# Översikt. The
 # browser applies the date range to `readiness` and `running`.
 .dashboard_overview <- function(summaries, metrics) {
   facts <- compute_fun_facts(summaries)

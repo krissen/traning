@@ -1,8 +1,6 @@
-# Tests for load_session_data() — the per-session cache loader used by
-# both global.R (initial load) and app.R server() (per-session refresh)
-# in the tRanat dashboard.
+# Tests for load_session_data(), the loader of the dashboard build.
 #
-# make_fake_cache() / with_traning_data() live in helper-shiny-data.R
+# make_fake_cache() / with_traning_data() live in helper-fake-cache.R
 # (shared with test-load-traning-data.R).
 
 test_that("load_session_data returns a valid traning_data bundle", {
@@ -28,10 +26,7 @@ test_that("load_session_data defers myruns/decoupling (lazy-load)", {
     out <- load_session_data()
   })
 
-  # myruns.RData is ~89MB and only the Performance page's decoupling
-  # panel needs it — load_session_data() must NOT load it on the
-  # landing path. See R/shiny_helpers.R load_session_data() docs and
-  # app/tRanat/pages/page_performance.R's perf_bundle reactive.
+  # myruns.RData is ~89MB and only decoupling reads it.
   expect_equal(out@myruns, list())
   expect_null(out@decoupling_data)
 })

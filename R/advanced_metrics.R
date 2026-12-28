@@ -1547,8 +1547,8 @@ compute_decoupling <- function(summaries, myruns,
 }
 
 # Save half of load_decoupling(). Skipped for read_only callers (the
-# Shiny per-session load) so readers do not write the disk on every
-# session or race parallel consumers.
+# load_traning_data()) so readers do not write the disk or race parallel
+# consumers.
 .save_decoupling_cache <- function(cache_path, read_only, per_run,
                                    all_skipped, params) {
   if (is.null(cache_path) || read_only) {
@@ -1593,7 +1593,7 @@ load_decoupling <- function(summaries, myruns,
                             sport = "running",
                             read_only = FALSE) {
   # Mirror compute_decoupling's sport-aware default so non-running
-  # callers (CLI/Vayu/Shiny with sport="cycling"/"endurance"/"all")
+  # callers (CLI/Vayu with sport="cycling"/"endurance"/"all")
   # don't silently filter to an empty cache by inheriting the old
   # running-tuned 5.0 default. The pre-cache filter below uses the
   # same value for the qualifying-session lookup, so they have to
@@ -1700,7 +1700,7 @@ load_decoupling <- function(summaries, myruns,
 
 #' Load precomputed overview-page metrics with disk caching
 #'
-#' Wraps the four metrics rendered on the Shiny "Översikt" page —
+#' Wraps the four metrics of the dashboard's "Översikt" tab —
 #' \code{compute_pmc()}, \code{compute_acwr(sport = "all")},
 #' \code{compute_acwr(sport = "running", mode = "km")} and
 #' \code{compute_readiness()} — in a single RData cache so the page's
@@ -1739,8 +1739,7 @@ load_decoupling <- function(summaries, myruns,
 #'   auto-detect from \code{TRANING_DATA}.
 #' @param force Logical. If TRUE, discard cache and recompute unconditionally.
 #' @param read_only Logical. If TRUE, never write the cache to disk (typical
-#'   Shiny per-session load) — mirrors \code{load_decoupling()}'s
-#'   read_only rationale: parallel Shiny sessions never race on the file.
+#'   a reader) — as \code{load_decoupling()}'s \code{read_only}.
 #' @return A list with elements \code{pmc}, \code{acwr_all},
 #'   \code{volume_running}, \code{readiness} — the exact
 #'   \code{compute_*()} outputs.
@@ -1980,7 +1979,7 @@ compute_taper_plan <- function(data, race_date,
 #'
 #' Dates are formatted in a locale-invariant way (\code{format(date)},
 #' which on Date objects produces ISO YYYY-MM-DD regardless of
-#' LC_TIME). Without that, the systemd-launched Shiny renderer on
+#' LC_TIME). Without that, the systemd-launched R processes on
 #' a server with the C locale would emit English weekday/month
 #' abbreviations next to Swedish prose.
 #'

@@ -6,7 +6,7 @@ import {
 // "Km/dag" on Träning is that day's distance, and "med" reads as median.
 const HEADINGS = { 'Km/dag': 'Km/dag, snitt', 'Km, med': 'Km, medel' };
 const DECIMALS = { 'Km/dag': 2, 'Km, tot': 1, 'Km, max': 1, 'Km, med': 1, Km: 1 };
-// The six buttons of the Shiny card "Datumperiod"; Infinity is the whole history.
+// The six buttons of the card "Datumperiod"; Infinity is the whole history.
 const PERIODS = [
   ['1v', 7], ['1 mån', 30], ['3 mån', 90], ['6 mån', 180], ['1 år', 365], ['Allt', Infinity],
 ];
