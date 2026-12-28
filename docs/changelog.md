@@ -1,5 +1,9 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Epokerna i bredd
+
+- **Distans × tempo per epok behåller sin form.** Panelerna ställs i bredd så långt fönstret räcker, fyra på en bred skärm, två gånger två på en mellanbred, och under varandra på telefonen. Förut sträcktes varje panel över hela bredden.
+
 ## 2026-12-28 — "OK" och "Drar ner" följer poängen
 
 - **Dagsformens orsaker och dom har samma källa.** En komponent med poäng under 50 står under "Drar ner:", och har en gul eller röd dag ingen sådan anges den lägsta som orsak. Förut gick uppdelningen på egna flaggor: en natt på 3 timmar kunde stå under "OK:" samma morgon som den drog domen från grön till gul, och 57 av årets 172 nedsatta domar saknade uppgiven orsak.
