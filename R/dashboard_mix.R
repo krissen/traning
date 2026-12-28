@@ -42,7 +42,7 @@
     function(metric) {
       .sport_mix_data(scoped,
         period_fmt = "%Y-%m-%d",
-        metric = metric, min_value = 0
+        metric = metric, min_value = 0, health_daily = health_daily
       )
     }
   )

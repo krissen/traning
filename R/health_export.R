@@ -1589,11 +1589,13 @@ health_insight_delta <- function(before, after) {
 #'
 #' @keywords internal
 .readiness_for_insight <- function(health_daily, summaries, on_date = NULL,
-                                   hr_max = NULL, hr_rest = NULL) {
+                                   hr_max = NULL, hr_rest = NULL,
+                                   readiness = NULL) {
   if (is.null(health_daily) || nrow(health_daily) == 0) {
     return(NULL)
   }
-  r <- tryCatch(
+  # `readiness`: compute_readiness() of the same inputs, when the caller has it.
+  r <- readiness %||% tryCatch(
     compute_readiness(health_daily, summaries,
       hr_max = hr_max, hr_rest = hr_rest
     ),

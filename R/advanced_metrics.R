@@ -271,6 +271,7 @@ compute_hre <- function(summaries, sport = "running",
 #' @param health_daily Optional long-format tibble from
 #'   \code{load_health_data()}; folds background-activity TRIMP into the
 #'   load series in TRIMP mode for whole-system buckets.
+#' @inheritParams compute_pmc
 #' @return Tibble with one row per calendar day from first to last
 #'   session, with columns: \code{date}, \code{daily_load},
 #'   \code{weekly_load}, \code{daily_km}, \code{weekly_km},
@@ -283,7 +284,7 @@ compute_hre <- function(summaries, sport = "running",
 #' @export
 compute_acwr <- function(summaries, sport = "running", mode = NULL,
                          hr_max = NULL, hr_rest = NULL,
-                         health_daily = NULL) {
+                         health_daily = NULL, daily_trimp = NULL) {
   if (is.null(mode)) {
     # Resolve the sport argument through the same bucket resolver
     # .filter_sport() uses, so case variants ("All"), Swedish aliases
@@ -324,7 +325,7 @@ compute_acwr <- function(summaries, sport = "running", mode = NULL,
         .groups = "drop"
       )
   } else {
-    trimp_tbl <- compute_trimp(summaries,
+    trimp_tbl <- daily_trimp %||% compute_trimp(summaries,
       hr_max = hr_max,
       hr_rest = hr_rest, sport = sport,
       health_daily = health_daily
@@ -1017,11 +1018,14 @@ compute_background_trimp <- function(health_daily,
 #'   background-activity TRIMP from daily steps/distance is folded into
 #'   CTL/ATL/TSB for whole-system buckets. See \code{compute_trimp()}
 #'   and \code{compute_background_trimp()}.
+#' @param daily_trimp Optional result of \code{compute_trimp()} with the same
+#'   arguments, for a caller that needs it more than once.
 #' @return Tibble with daily values: date, daily_trimp, atl, ctl, tsb.
 #' @export
 compute_pmc <- function(summaries, hr_max = NULL, hr_rest = NULL,
-                        sport = "all", health_daily = NULL) {
-  daily_trimp <- compute_trimp(summaries,
+                        sport = "all", health_daily = NULL,
+                        daily_trimp = NULL) {
+  daily_trimp <- daily_trimp %||% compute_trimp(summaries,
     hr_max = hr_max,
     hr_rest = hr_rest, sport = sport,
     health_daily = health_daily

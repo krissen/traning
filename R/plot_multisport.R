@@ -33,7 +33,7 @@
                             sport = NULL,
                             min_value = 0.1,
                             metric = c("distance", "duration", "trimp"),
-                            hr_max = NULL) {
+                            hr_max = NULL, health_daily = NULL) {
   metric <- match.arg(metric)
   empty <- tibble::tibble(
     period = character(0),
@@ -80,7 +80,9 @@
       ))
       ifelse(is.na(d_mov) | d_mov == 0, d_tot, d_mov)
     },
-    trimp = .session_trimp(filtered, hr_max = trimp_hr_max)
+    trimp = .session_trimp(filtered,
+      hr_max = trimp_hr_max, health_daily = health_daily
+    )
   )
 
   filtered$.value <- src_value
@@ -104,7 +106,7 @@
 # the daily aggregation so .sport_mix_data() can re-bucket per
 # (period, sport). Callers must pass a stable `hr_max` — picking the
 # window-local max would make TRIMP scale depend on the date range.
-.session_trimp <- function(df, hr_max = NULL) {
+.session_trimp <- function(df, hr_max = NULL, health_daily = NULL) {
   if (nrow(df) == 0) {
     return(numeric(0))
   }
@@ -130,7 +132,7 @@
   # fixed 50, contaminating all valid sessions' TRIMP scores.
   hr_rest <- rep(NA_real_, nrow(df))
   if (any(ok)) {
-    looked_up <- tryCatch(get_hr_rest(date_v[ok]),
+    looked_up <- tryCatch(get_hr_rest(date_v[ok], health_daily = health_daily),
       error = function(e) rep(50, sum(ok))
     )
     if (length(looked_up) != sum(ok)) looked_up <- rep(50, sum(ok))

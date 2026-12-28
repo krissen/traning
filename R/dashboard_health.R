@@ -3,8 +3,8 @@
 # The verdict of the morning notification and of Vayu's get_form, in the same
 # words: the header and the component lines of health_insight_readiness(),
 # without its lines about training and alcohol.
-.dashboard_form <- function(health_daily, summaries) {
-  ctx <- .readiness_for_insight(health_daily, summaries)
+.dashboard_form <- function(health_daily, summaries, readiness = NULL) {
+  ctx <- .readiness_for_insight(health_daily, summaries, readiness = readiness)
   if (is.null(ctx)) {
     return(NULL)
   }
@@ -99,7 +99,7 @@
   rhr <- of("resting_heart_rate")
   vo2 <- of("vo2_max")
   list(
-    form = .dashboard_form(health, td@summaries),
+    form = .dashboard_form(health, td@summaries, readiness),
     readiness = series(days),
     hrv = c(
       series(data.frame(

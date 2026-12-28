@@ -519,8 +519,13 @@ report_pmc <- function(data, n = 28, from = NULL, to = NULL,
 report_recovery_hr <- function(data, n = 28, from = NULL, to = NULL,
                                sport = "running") {
   td <- .as_traning_data(data)
-  summaries <- td@summaries
-  rhr <- compute_recovery_hr(summaries, sport = sport)
+  .recovery_hr_table(compute_recovery_hr(td@summaries, sport = sport),
+    n = n, from = from, to = to
+  )
+}
+
+# The report's table from the value of compute_recovery_hr().
+.recovery_hr_table <- function(rhr, n, from = NULL, to = NULL) {
   if (nrow(rhr) == 0) {
     return(tibble::tibble(
       Datum = as.Date(character(0)), Km = numeric(0),
