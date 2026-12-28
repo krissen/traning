@@ -159,6 +159,11 @@
   low | (lowest & no_cause)
 }
 
+# Before this hour a delivered night is most often still going on: 11 of the
+# 13 nights first delivered before six grew afterwards
+# (docs/dev/sleep-sources.md).
+.NIGHT_OVER_HOUR <- 6L
+
 # --- Main function ------------------------------------------------------------
 
 #' Compute daily readiness score
@@ -180,6 +185,8 @@
 #'   Must contain at least \code{date}, \code{daily_trimp},
 #'   \code{atl}, \code{ctl}, \code{tsb}; \code{hr_max}/\code{hr_rest}
 #'   are ignored when this is non-NULL.
+#' @param now The time of the call. Before \code{.NIGHT_OVER_HOUR} today's
+#'   sleep counts as missing.
 #' @return Tibble with one row per day containing readiness score, component
 #'   scores, flags, and data quality. Score and status are NA when only one
 #'   component is present (data quality "minimal").
@@ -187,9 +194,13 @@
 compute_readiness <- function(health_daily, summaries,
                               hr_max = NULL, hr_rest = NULL,
                               after = NULL, before = NULL,
-                              pmc = NULL) {
+                              pmc = NULL, now = Sys.time()) {
   # 1. Health side: wide tibble with AW metrics
   health <- get_readiness(health_daily)
+  if (as.integer(format(now, "%H", tz = .hrv_tz)) < .NIGHT_OVER_HOUR) {
+    tonight <- health$date == as.Date(now, tz = .hrv_tz)
+    health[tonight, startsWith(names(health), "sleep_")] <- NA_real_
+  }
 
   # 2. Training side: PMC with full date spine. Reuse caller's PMC when
   # provided so the same summaries aren't TRIMP-scanned twice for one

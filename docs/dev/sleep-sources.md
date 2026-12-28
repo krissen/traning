@@ -64,6 +64,8 @@ AutoSleep writes during the night, not only after waking: when it was in the fir
 | Less than 5 hours | 14 | 7 | 20 |
 | Without AutoSleep | 184 | 6 | 21 |
 
+Today's sleep therefore counts as missing before 06:00 (`.NIGHT_OVER_HOUR` in `R/readiness.R`). It holds back two finished nights in 215, for a few hours at most. The 16 it misses are corrected by a later delivery, now that the receiver keeps the longer one.
+
 ## Measuring again
 
 ```bash

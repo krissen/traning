@@ -104,4 +104,4 @@ Invarianterna testas i `tests/testthat/test-notify-stance.R`. Loggen kan mätas 
 
 ## Sömn som levereras innan natten är slut
 
-Telefonen kan leverera nattens sömn medan den pågår. Den 19 november 2026 gav 2,9 timmar kl. 03:47 "Grön 87 ⇒ Gul 46"; natten blev 5,7 timmar. Mätningen, reglerna som jämfördes och valet av sömnkälla står i `sleep-sources.md`. En tidigare tabell här jämförde med lagrade värden som själva hade fastnat på nattens första leverans, och räknade därför för få ofullständiga nätter.
+Telefonen kan leverera nattens sömn medan den pågår. Den 19 november 2026 gav 2,9 timmar kl. 03:47 "Grön 87 ⇒ Gul 46"; natten blev 5,7 timmar. Dagens sömn räknas därför som saknad före kl. 06:00. Mätningen, reglerna som jämfördes och valet av sömnkälla står i `sleep-sources.md`. En tidigare tabell här jämförde med lagrade värden som själva hade fastnat på nattens första leverans, och räknade därför för få ofullständiga nätter.

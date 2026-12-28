@@ -286,3 +286,23 @@ test_that("compute_readiness works when a metric has no data at all", {
   expect_true(all(is.na(out$hrv_z)))
   expect_true(any(!is.na(out$readiness_score)))
 })
+
+test_that("today's sleep is missing until six, and other days are untouched", {
+  set.seed(42)
+  s <- make_test_summaries(15)
+  hd <- make_test_health(30)
+  hd$date <- hd$date + 1 # the last day is today
+  today <- Sys.Date()
+  at <- function(time) {
+    now <- as.POSIXct(paste(today, time), tz = "Europe/Stockholm")
+    r <- suppressMessages(suppressWarnings(compute_readiness(hd, s, now = now)))
+    r[r$date >= today - 1, c("sleep_total", "sleep_score", "data_quality")]
+  }
+  early <- at("04:47:00")
+  late <- at("06:00:00")
+  expect_true(is.na(early$sleep_total[2]) && is.na(early$sleep_score[2]))
+  expect_equal(early$data_quality[2], "partial")
+  expect_false(is.na(late$sleep_total[2]))
+  expect_equal(late$data_quality[2], "full")
+  expect_equal(early[1, ], late[1, ])
+})
