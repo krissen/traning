@@ -78,6 +78,18 @@ function hrvSeries(rows, zone, palette, days, more = {}) {
   return series;
 }
 
+// What the note under an HRV chart has to explain about these rows.
+function hrvNotes(id, rows) {
+  const parts = [];
+  if (new Set(rows.map((r) => r.measure)).size > 1) {
+    parts.push('SDNN och RMSSD är två olika mått och jämförs inte med varandra.');
+  }
+  if (rows.some((r) => r.z == null)) {
+    parts.push('Gråmarkerade nätter bedöms inte: underlaget räcker inte till en egen normalzon för måttet.');
+  }
+  document.querySelector(`#${id} ~ .hrv-note`).textContent = parts.join(' ');
+}
+
 const judgement = (z, zone) => {
   if (z == null) return 'bedöms inte';
   if (z < -zone) return 'under normalzonen';
@@ -147,6 +159,7 @@ function drawReadiness(data, range, palette) {
   option.yAxis[0] = { ...option.yAxis[0], min: 0, max: 100 };
   option.yAxis[1] = { ...option.yAxis[1], scale: true };
   draw('health-readiness', rows, option);
+  hrvNotes('health-readiness', hrv);
 
   const table = [...rows].reverse();
   document.getElementById('health-readiness-data').fill(
@@ -208,6 +221,7 @@ function drawHrv(data, range, palette) {
     }
     series[series.length - 1].markLine = { silent: true, symbol: 'none', data: data_ };
   }
+  hrvNotes('health-hrv', rows);
   draw('health-hrv', rows, {
     yAxis: { type: 'value', scale: true, name: 'ms', nameGap: 6 },
     grid: { left: 40, right: 16, top: 28, bottom: 80 },
@@ -273,7 +287,7 @@ function drawSleep(data, range, palette) {
               lineStyle: { color: palette.traffic_bg.green, type: 'dashed' },
               label: { position: 'insideStartTop', formatter: () => '7h mål' },
             },
-            ...(deviceLines(data.devices, range, dates, palette.secondary)?.data ?? []),
+            ...(deviceLines(data.devices, range, dates, palette.secondary, true)?.data ?? []),
           ],
         },
       }),
@@ -299,7 +313,7 @@ function drawVo2(data, range, palette) {
     tooltip: axisTooltip(1),
     series: [
       dots('Apple Watch', pairs(watch), orange, days, {
-        markLine: deviceLines(data.devices, range, all.map((r) => r.date), palette.secondary),
+        markLine: deviceLines(data.devices, range, all.map((r) => r.date), palette.secondary, true),
       }),
       ...smooth(pairs(watch), loessSpan(days, 0.15), orange, { name: 'Apple Watch' }),
       dots('Garmin', pairs(garmin), blue, days, { symbol: 'triangle' }),
@@ -314,8 +328,7 @@ function drawVo2(data, range, palette) {
 
 function layout(view) {
   const note = (textContent) => element('p', { className: 'note', textContent });
-  const hrvNote = () => note('SDNN och RMSSD är två olika mått och jämförs inte med varandra. '
-    + 'Gråmarkerade nätter bedöms inte: underlaget räcker inte till en egen normalzon för måttet.');
+  const hrvNote = () => element('p', { className: 'note hrv-note' });
   const card = (name, title, columns, ...notes) => chartCard(`health-${name}`, title, [
     ...notes, dataTable(`health-${name}-data`, columns),
   ]);
@@ -328,7 +341,7 @@ function layout(view) {
     card('readiness', 'Beredskap', [
       ['Datum'], ['Beredskap', 0], ['Status'], ['HRV', 0], ['HRV 7d', 0], ['HRV z', 1], ['Vilopuls', 0],
       ['VP avvik', 1], ['Sömn', 1], ['TRIMP', 0], ['TSB', 1], ['Temp avvik', 2], ['Kvalitet'],
-    ], hrvNote()),
+    ], hrvNote(), note('Röda sömnstaplar: under 7 timmar och HRV under det egna medelvärdet.')),
     pair(
       card('rhr', 'Vilopuls', [['Datum'], ['Vilopuls', 0], ['Källa']]),
       card('hrv', 'HRV', [['Datum'], ['Värde', 1], ['Mått'], ['7d-snitt', 0], ['Normalzon'], ['Bedömning']], hrvNote()),

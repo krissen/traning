@@ -52,8 +52,10 @@
 
   recovery <- NULL
   if ("garmin_recoveryHeartRate" %in% names(summaries)) {
-    recovery <- from_report(report_recovery_hr, c("date", "km", "hr", "hr28"))
     all <- compute_recovery_hr(summaries, sport = sport)
+    recovery <- .dashboard_columns(
+      .recovery_hr_table(all, n = Inf), c("date", "km", "hr", "hr28")
+    )
     if ("avg_hr" %in% names(all)) recovery$avg_hr <- I(newest(all)$avg_hr)
   }
 

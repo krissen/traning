@@ -1,5 +1,12 @@
 # tRäning — Changelog
 
+## 2026-12-28 — Dashboarden putsad
+
+- **Sport-mix och Träning visar samma kroniska belastning.** Gång och Totalt räknar nu vardagsrörelsen på båda flikarna; förut skilde upp till 43 poäng. Vayus `get_sport_ctl_overlay` följer med.
+- **Tomma urval töms på alla flikar.** En sportgrupp utan pass eller en period utan data visar att data saknas i stället för föregående urvals bild.
+- **Tydligare grafer.** Röda sömnstaplar förklaras, noten om SDNN och RMSSD visas bara när båda måtten finns i perioden, korten i en rad är lika höga, och bara klockbyten namnges i Sömn och VO2max.
+- **Bygget räknar belastning, recovery HR och beredskap en gång** i stället för flera, med samma resultat.
+
 ## 2026-12-28 — Ny dashboard, flikarna Sport-mix och Tävling
 
 - **Sport-mix i den nya sidan.** Fördelning per period och mått, kronisk belastning per sport och aktivitetskalender. Fliken ritas på 0,4 s mot 2,0 s i Shiny.

@@ -27,8 +27,10 @@
   )
 }
 
-# `ctl_cache` is shared by the buckets: the CTL of one sport is the same in all.
-.dashboard_mix <- function(bucket, summaries, ctl_cache) {
+# CTL comes from the PMC of Träning, everyday walking included; `pmc_cache` is
+# shared with it.
+.dashboard_mix <- function(bucket, summaries, health_daily = NULL,
+                           pmc_cache = new.env()) {
   scoped <- if (identical(bucket, "all")) {
     summaries
   } else {
@@ -40,7 +42,7 @@
     function(metric) {
       .sport_mix_data(scoped,
         period_fmt = "%Y-%m-%d",
-        metric = metric, min_value = 0
+        metric = metric, min_value = 0, health_daily = health_daily
       )
     }
   )
@@ -49,20 +51,19 @@
   choices <- .sport_mix_ctl_choices(scoped, bucket)
   ctl <- lapply(seq_along(choices$values), function(i) {
     sport <- choices$values[[i]]
-    key <- if (sport == "all") paste(bucket, "all") else sport
-    if (is.null(ctl_cache[[key]])) {
-      pmc <- compute_pmc(scoped, sport = sport)
-      ctl_cache[[key]] <- list(
-        start = if (nrow(pmc)) format(pmc$date[[1]]),
-        ctl = I(round(as.numeric(pmc$ctl), 2))
-      )
-    }
+    # "Totalt" is the bucket itself, as Träning shows it.
+    pmc <- .dashboard_pmc(
+      if (sport == "all") bucket else sport, summaries, health_daily, pmc_cache
+    )
     c(
       list(
         value = sport, label = choices$labels[[i]],
         selected = sport %in% choices$selected
       ),
-      ctl_cache[[key]]
+      list(
+        start = if (nrow(pmc)) format(pmc$date[[1]]),
+        ctl = I(round(as.numeric(pmc$ctl), 1))
+      )
     )
   })
 

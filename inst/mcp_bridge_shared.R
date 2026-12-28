@@ -142,7 +142,7 @@ func_registry <- list(
   fetch.plot.readiness_score = "sh",
   # Multi-sport plots
   plot_sport_mix = "s",
-  plot_sport_ctl_overlay = "s",
+  plot_sport_ctl_overlay = "sh",
   plot_sport_calendar = "s",
   # Phase 5d — race
   compute_taper_plan = "s",

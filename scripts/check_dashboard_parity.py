@@ -446,7 +446,8 @@ def check_mix(got, expected):
 
     return {
         "bars": all(equal(got["bars"][k], v, 1e-3) for k, v in expected["bars"].items()),
-        "ctl": equal(got["ctl"], expected["ctl"], 0.006),
+        # The page has one decimal, as Träning.
+        "ctl": equal(got["ctl"], expected["ctl"], 0.051),
         "calendar": got["days"] == expected["days"]
         and equal(got["calendar"], expected["calendar"], 0),
     }
@@ -468,6 +469,35 @@ def compare_mix(page, cases, ref):
         failed += sum(buckets - n for n in ok.values())
         print(f"{case['name']:<34}" + "".join(f"{f'{ok[c]}/{buckets}':>11}" for c in MIX))
     return failed
+
+
+def compare_tabs(page, sports, buckets):
+    """CTL on Sport-mix and on Träning: the same number on every day."""
+    failed = cells = 0
+    for sport in sports:
+        bucket = sport if sport in buckets else "all"
+        label = page.evaluate(
+            "s => [...document.querySelectorAll('#sport option')].find((o) => o.value === s).text",
+            sport,
+        )
+        label = "Totalt" if sport == bucket else label
+        show(page, "training", preset="all", sport=sport)
+        chart = page.evaluate(READ_TRAINING)["pmc_chart"].get("Fitness (CTL)", [])
+        show(page, "mix", preset="all", sport=bucket)
+        rows = page.evaluate(READ_MIX)["ctl"]
+        mix = {day: value for day, name, value in rows if name == label}
+        if not mix:
+            continue  # Not among the sports the card offers.
+        cells += 1
+        training = dict(chart)
+        shared = training.keys() & mix.keys()
+        differ = [d for d in shared if abs(training[d] - mix[d]) > 1e-9]
+        if differ or not shared:
+            failed += 1
+            day = min(differ, default=None)
+            print("CTL differs", sport, len(differ), day, training.get(day), mix.get(day))
+    print(f"\nCTL on Sport-mix against Träning: {cells - failed}/{cells} sports")
+    return failed, cells
 
 
 READ_RACE = """() => ({
@@ -821,6 +851,99 @@ def compare_profile(page, ref, sports):
     return failed
 
 
+# A sport group whose sessions are removed for the empty-selection check.
+EMPTY_GROUP = "wintersport"
+DROP_GROUP = """
+devtools::load_all(".", quiet = TRUE)
+path <- file.path(Sys.getenv("TRANING_DATA"), "cache", "summaries.RData")
+name <- load(path)
+all <- get(name)
+assign(name, all[!all$sport %in% sport_bucket_members(commandArgs(TRUE)[1]), ])
+save(list = name, file = path)
+"""
+
+# What a tab still draws or lists. An emptied panel adds nothing.
+LEFT_OVER = """() => {
+  const found = [];
+  for (const node of document.querySelectorAll('main .chart')) {
+    if (node.hidden) {
+      if (!node.nextElementSibling.textContent) found.push(`${node.id}: empty without a word`);
+      continue;
+    }
+    const series = echarts.getInstanceByDom(node)?.getOption().series ?? [];
+    const points = series.flatMap((s) => s.data ?? []).filter((p) => {
+      const value = (p?.value ?? p)?.at?.(-1) ?? p?.value ?? p;
+      return value != null && value !== 0;
+    });
+    if (points.length) found.push(`${node.id}: ${points.length} points`);
+  }
+  for (const node of document.querySelectorAll('main details')) {
+    // A row of blanks and zeros states that there is nothing.
+    const rows = (node.rows ?? []).filter((r) => r.slice(1).some((v) => v && v !== '—'));
+    if (rows.length) found.push(`${node.id}: ${rows.length} rows`);
+  }
+  return found;
+}"""
+
+
+def check_empty(page, url):
+    """Every tab with a sport group without sessions, and with a period without data.
+
+    Each tab is drawn with data first, so that a panel which keeps its old
+    picture is seen. Returns (failed, cells).
+    """
+    page.goto(url)
+    page.wait_for_selector(".kpi strong")
+    failed = cells = 0
+    checks = [
+        (tab, {"preset": "all", "sport": EMPTY_GROUP})
+        for tab in ["training", "progress", "profile", "performance", "mix"]
+    ] + [
+        (tab, {"preset": "custom", "from": "2001-01-01", "to": "2001-02-01", "sport": "running"})
+        for tab in ["overview", "training", "health", "performance", "mix"]
+    ]
+    for tab, state in checks:
+        show(page, tab, preset="all", sport="running")
+        drawn = page.evaluate(LEFT_OVER)  # Must see something, or it checks nothing.
+        show(page, tab, **state)
+        left = page.evaluate(LEFT_OVER) if drawn else ["nothing drawn before"]
+        cells += 1
+        if left:
+            failed += 1
+            print("not emptied", tab, state["sport"], state["preset"], left)
+    print(f"\nempty selections: {cells - failed}/{cells} tabs emptied")
+    return failed, cells
+
+
+def run_empty(source, port):
+    """Build and serve a copy without EMPTY_GROUP and check the empty selections."""
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        data_dir = data_copy(tmp, source)
+        (data_dir / "cache" / "overview.RData").unlink(missing_ok=True)
+        env = r_env(tmp, data_dir)
+        (tmp / "drop.R").write_text(DROP_GROUP)
+        for cmd in (
+            ["Rscript", tmp / "drop.R", EMPTY_GROUP],
+            ["Rscript", "inst/cli.R", "--dashboard"],
+        ):
+            subprocess.run(cmd, cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
+        with open(tmp / "serve.log", "w") as log, sync_playwright() as p:
+            proc, _ = start_app(env, port, log, app="dashboard")
+            try:
+                browser = p.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.set_default_timeout(180_000)
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                failed, cells = check_empty(page, f"http://127.0.0.1:{port}/app/")
+                browser.close()
+            finally:
+                stop(proc)
+    print(f"page errors with empty selections: {errors or 'none'}")
+    return failed + len(errors), cells
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -852,7 +975,8 @@ def main():
                 failed = compare(f"http://127.0.0.1:{args.port}/app/", cases, ref)
             finally:
                 stop(proc)
-    sys.exit(1 if failed else 0)
+    empty_failed, _ = run_empty(args.data_dir, args.port)
+    sys.exit(1 if failed or empty_failed else 0)
 
 
 def leave_mid_render(page, start, painted, to):
@@ -989,9 +1113,11 @@ def compare(url, cases, ref):
         failed += compare_performance(page, cases, ref, sports)
         failed += compare_mix(page, cases, ref)
         failed += compare_race(page, ref)
+        differ, tabs = compare_tabs(page, sports, list(ref["mix"]))
+        failed += differ
         total = len(cases) * len(sports) * (len(CELLS) + len(TRAINING)) + len(sports) * len(PROFILE)
         total += len(cases) * (len(HEALTH) + len(sports) * len(PERFORMANCE))
-        total += len(cases) * len(ref["mix"]) * len(MIX) + len(ref["race"])
+        total += len(cases) * len(ref["mix"]) * len(MIX) + len(ref["race"]) + tabs
         english = check_numbers(page, ["running", "cycling", "all"])
         print(f"{english} places with numbers in English format")
         failed += english

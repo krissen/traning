@@ -24,7 +24,9 @@ main { padding: 0.75rem 1rem; display: grid; gap: 0.75rem; }
 .kpi.yellow { border-left-color: var(--status-yellow); }
 .kpi.red { border-left-color: var(--status-red); }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0.75rem; }
-.card { min-width: 0; }
+/* A card shorter than its neighbour gives the difference to its chart. */
+.card { min-width: 0; display: flex; flex-direction: column; }
+.card > .chart { flex: 1 0 auto; }
 .card h2 { margin: 0; padding: 0.5rem 0.75rem; font: 0.85rem var(--font-mono);
   background: var(--bg-header); color: var(--text-on-dark); }
 .chart { height: 260px; }
