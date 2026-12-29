@@ -2615,7 +2615,7 @@ health_insight_delta <- function(before, after) {
 #   missing      Swedish names of the absent headline components
 #   suffix       parenthetical naming what is missing, else ""
 #   unjudged     the sentence that replaces the verdict at minimal, else
-#                NULL — one component is too thin a basis for a colour or a
+#                NULL — a minimal basis is too thin for a colour or a
 #                score, let alone advice (compute_readiness() withholds both)
 .readiness_quality_note <- function(kvalitet, comps) {
   # A component can be absent either as NA (measured, no value) or by
@@ -2837,6 +2837,10 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
 # Trigger 1 for health_insight_update(): a partial morning gained a
 # component. Returns the re-render prose (and transition phrase) or NULL.
 .readiness_rerender_prose <- function(current, prev_state) {
+  # Still not judged: nothing about the form has changed.
+  if (isTRUE(current$kvalitet == "minimal")) {
+    return(NULL)
+  }
   prev_present <- prev_state$morning_components %||% list()
   new_keys <- character()
   for (k in names(current$components_present)) {

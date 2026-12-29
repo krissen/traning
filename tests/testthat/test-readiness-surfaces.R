@@ -25,6 +25,12 @@ surface_bundle <- function(present, last = list()) {
     data.frame(date = dates, metric = "heart_rate_variability", value = c(rep(c(40, 45), 44), 20, 18)),
     data.frame(date = dates, metric = "sleep_totalSleep", value = c(rep(c(7.5, 7), 44), 4, 4.5))
   )
+  if ("apple_sleeping_wrist_temperature" %in% present) {
+    health <- rbind(health, data.frame(
+      date = dates, metric = "apple_sleeping_wrist_temperature",
+      value = rep(c(35.5, 35.7), 45)
+    ))
+  }
   for (metric in names(last)) {
     rows <- which(health$metric == metric)
     health$value[utils::tail(rows, length(last[[metric]]))] <- last[[metric]]
@@ -103,6 +109,32 @@ test_that("minimal quality: no surface shows a colour or a score", {
   expect_equal(out$kpi$value, "—")
   expect_equal(out$kpi$status, "neutral")
   expect_false(format(today) %in% out$chart_days)
+})
+
+test_that("wrist temperature and load alone are no basis on any surface", {
+  # 2026-12-28 00:05: "Gr\u00f6n 82 (HRV/s\u00f6mn/vilopuls saknas \u00e4n)".
+  out <- local_surfaces("apple_sleeping_wrist_temperature")
+  expect_equal(out$get_form$kvalitet, "minimal")
+  for (name in names(out$text)) {
+    expect_true(grepl(unjudged, out$text[[name]], fixed = TRUE), info = name)
+    expect_no_match(out$text[[name]], verdict, info = name)
+  }
+  expect_no_match(out$session, "Dagsform")
+  expect_true(all(vapply(c(out$scores, out$colours), function(x) {
+    is.null(x) || is.na(x)
+  }, logical(1))))
+  expect_equal(out$kpi$value, "\u2014")
+  expect_false(format(today) %in% out$chart_days)
+
+  # Nor does the wrist alone make an update of an unjudged morning.
+  prev <- list(
+    date = format(today), morning_sent = TRUE, morning_kvalitet = "minimal",
+    morning_components = list(load = TRUE)
+  )
+  update <- suppressMessages(health_insight_update(
+    surface_bundle("apple_sleeping_wrist_temperature"), prev
+  ))
+  expect_equal(update$trigger, "")
 })
 
 test_that("full and partial quality: every surface shows the same verdict", {
