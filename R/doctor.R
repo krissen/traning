@@ -21,7 +21,7 @@
 # acknowledgement that production config has drifted.
 .EXPECTED_CONFIG_DIGESTS <- list(
   "/etc/pacman.d/hooks/traning-r-postupgrade.hook" =
-    "80eb31f98204fbf20d651e8e5bbe392ad113d276487687691b42298c0e195ee6",
+    "0a585844bf9114cd9243345449e5ed760c2368e0f05cebbc9c6cdb858a36309e",
   "/etc/systemd/system/caddy.service.d/override.conf" =
     "e01f5fa7cfdbbed5ef6be22068d4805095f04caa78078d98290d68227b0348db"
 )
