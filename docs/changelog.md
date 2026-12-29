@@ -1,5 +1,11 @@
 # tRäning — Changelog
 
+## 2026-12-29 — Vilodag, inte inkomna pass och tunt underlag
+
+- **Dagsformen kräver HRV, sömn eller vilopuls.** Handledstemperatur och träningsbalans räcker inte längre till färg och poäng. Alla ytor säger då att dagsformen inte kan bedömas än, och ingen uppdateringsnotis går iväg förrän något av måtten har kommit.
+- **En dag med enbart lugn gång är en vilodag.** Lugn gång är högst 30 i träningsbelastning (TRIMP). Kvällssummeringen kan då ge rådet om kvalitetspass eller tävling, om telefonen har levererat på kvällen.
+- **Kvällssummeringen säger aldrig "Vilodag." om dagen i dag.** Utan pass säger den att inga pass har kommit in ännu.
+
 ## 2026-12-29 — Notiserna ryms och håller språket
 
 - **Ingen notis är längre än 255 tecken.** Telefonen visade inte mer. Meningarna har en prioritet, och det som inte ryms utelämnas helt i stället för att klippas. Vayu och dashboarden visar hela texten.
