@@ -173,6 +173,18 @@ test_that("check_configs is OK when files match pinned digests", {
   expect_equal(res$status, "ok")
 })
 
+test_that("the pinned hook digest is that of the hook the deploy installs", {
+  hook <- testthat::test_path(
+    "..", "..", "python", "traning_cli", "server", "deploy",
+    "traning-r-postupgrade.hook"
+  )
+  skip_if_not(file.exists(hook))
+  expect_equal(
+    .EXPECTED_CONFIG_DIGESTS[["/etc/pacman.d/hooks/traning-r-postupgrade.hook"]],
+    unname(digest::digest(file = hook, algo = "sha256"))
+  )
+})
+
 test_that("check_configs warns on digest mismatch", {
   tmp <- withr::local_tempfile()
   writeLines("hello world", tmp)
