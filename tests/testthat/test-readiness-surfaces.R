@@ -263,3 +263,19 @@ test_that("a night delivered before it is over is missing on every surface", {
     expect_no_match(out$text[[name]], "3,0 h", info = name)
   }
 })
+
+test_that("a tier-1 change sends no update while the form cannot be judged", {
+  withr::local_envvar(HR_MAX = "185")
+  # 36.5 against a week of 35.5 and 35.7: well over the 0.4 threshold.
+  bundle <- surface_bundle(
+    "apple_sleeping_wrist_temperature",
+    list(apple_sleeping_wrist_temperature = 36.5)
+  )
+  prev <- list(
+    date = format(today), morning_sent = TRUE, morning_kvalitet = "minimal",
+    morning_components = list(load = TRUE)
+  )
+  update <- suppressMessages(health_insight_update(bundle, prev))
+  expect_equal(update$trigger, "")
+  expect_equal(update$prosa, "")
+})

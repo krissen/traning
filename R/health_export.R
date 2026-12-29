@@ -2837,10 +2837,6 @@ health_insight_readiness <- function(data, hr_max = NULL, hr_rest = NULL,
 # Trigger 1 for health_insight_update(): a partial morning gained a
 # component. Returns the re-render prose (and transition phrase) or NULL.
 .readiness_rerender_prose <- function(current, prev_state) {
-  # Still not judged: nothing about the form has changed.
-  if (isTRUE(current$kvalitet == "minimal")) {
-    return(NULL)
-  }
   prev_present <- prev_state$morning_components %||% list()
   new_keys <- character()
   for (k in names(current$components_present)) {
@@ -2974,6 +2970,12 @@ health_insight_update <- function(data, prev_state,
   if (current$datum != prev_date) {
     return(empty)
   } # different day → caller handles
+
+  # While the form cannot be judged no update is sent, whatever the trigger.
+  if (isTRUE(current$kvalitet == "minimal")) {
+    empty$datum <- current$datum
+    return(empty)
+  }
 
   # --- Trigger 1: re-render after partial morning -------------------------
   was_partial <- isTRUE(prev_state$morning_kvalitet %in% c("partial", "minimal"))
