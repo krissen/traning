@@ -105,6 +105,16 @@ tab <- do.call(rbind, lapply(names(limits), function(name) {
 cat("\nPer gräns:\n")
 print(tab, row.names = FALSE)
 
+chosen <- days[days %in% c(none, walks$day[walks$trimp <= .EASY_WALK_MAX_TRIMP]) &
+  green_fresh]
+cat("\n\"gasa\"-dagar vid TRIMP <=", .EASY_WALK_MAX_TRIMP, "(", length(chosen), "):\n")
+hit <- match(chosen, walks$day)
+print(format(data.frame(
+  dag = chosen, pass = walks$n[hit], min = walks$min[hit], trimp = walks$trimp[hit],
+  tsb = pmc$tsb[match(chosen, pmc$date)],
+  push18 = if (is.null(late)) NA else chosen %in% late
+), digits = 3), row.names = FALSE)
+
 cat("\nAlla dagar med enbart gång:\n")
 show <- walks[order(walks$day), c("day", "n", "min", "km", "hr_pct", "trimp")]
 show$status <- ready$readiness_status[match(show$day, ready$date)]
