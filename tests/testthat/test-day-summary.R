@@ -352,7 +352,7 @@ energy_series <- function(today, n = 40, rest = 1900, workout = 4000,
   ))
 }
 
-test_that("day_summary_prose keeps 'Vilodag.' when the workout feed is fresh", {
+test_that("a fresh workout feed does not make today a rest day", {
   local_resting_hr()
   fresh <- day_freshness(received = 2, workouts = 3)
   expect_true(fresh$ok)
@@ -360,7 +360,7 @@ test_that("day_summary_prose keeps 'Vilodag.' when the workout feed is fresh", {
     date = Sys.Date(),
     freshness = fresh
   )
-  expect_match(txt, "^Vilodag\\.")
+  expect_match(txt, "^Inga pass har kommit in ännu\\.")
 })
 
 # Rest-level energy plus the resting pulse the load is computed on.
@@ -371,7 +371,7 @@ rest_day_health <- function() {
   ))
 }
 
-test_that("a day is called rest only when workouts were delivered that evening", {
+test_that("a day that is not over is never called a rest day", {
   local_resting_hr()
   say <- function(hours, day = Sys.Date(), summaries = rest_day_summaries()) {
     day_summary_prose(summaries,
@@ -380,15 +380,12 @@ test_that("a day is called rest only when workouts were delivered that evening",
     )
   }
   none_yet <- "^Inga pass har kommit in ännu\\."
-  # Hours before 21:30: the limit is 18:00.
-  expect_match(say(3.5), "^Vilodag\\.")
-  expect_match(say(3.6), none_yet)
-  expect_match(say(14.5), none_yet) # 2026-12-02: morning push, four sessions
-  expect_match(say(26), none_yet)
-  expect_match(say(24 * 49), none_yet) # rest-level energy, silent for weeks
+  # Sessions have come in after 21:30 (2026-12-02 to 12-04 and 12-11).
+  for (hours in c(0.5, 3.5, 14.5, 24 * 49)) expect_match(say(hours), none_yet)
   expect_match(say(14.5, summaries = NULL), none_yet)
-  # A delivery today covers yesterday too.
+  # Yesterday is over: a delivery since 18:00 that day makes its silence rest.
   expect_match(say(14.5, Sys.Date() - 1), "^Vilodag\\.")
+  expect_match(say(30, Sys.Date() - 1), none_yet)
 })
 
 test_that("a day that may lack sessions never urges quality or racing", {
@@ -401,14 +398,11 @@ test_that("a day that may lack sessions never urges quality or racing", {
   )
   green <- list(status = "Grön", score = 90, kvalitet = "full", components = list())
   local_mocked_bindings(health_insight_readiness = function(...) green)
-  say <- function(hours) {
-    day_summary_prose(s,
-      date = Sys.Date(), health_daily = rest_day_health(),
-      freshness = day_freshness(received = 2, workouts = hours)
-    )
-  }
-  expect_match(say(2), "^Vilodag\\. Utvilad")
-  expect_match(say(14.5), "ännu\\. Låg träningsbelastning på sistone\\.$")
+  txt <- day_summary_prose(s,
+    date = Sys.Date(), health_daily = rest_day_health(),
+    freshness = day_freshness(received = 2, workouts = 2)
+  )
+  expect_match(txt, "ännu\\. Låg träningsbelastning på sistone\\.$")
 })
 
 test_that(".day_session_count agrees with the text on what is an empty day", {
@@ -436,7 +430,7 @@ test_that("a stale metric feed alone does not rewrite a genuine rest day", {
     date = Sys.Date(),
     freshness = fr
   )
-  expect_match(txt, "^Vilodag\\.")
+  expect_match(txt, "^Inga pass har kommit in ännu\\.")
 })
 
 test_that("a queued import stops the day being called rest", {
@@ -525,7 +519,7 @@ test_that("an emptied queue leaves a genuine rest day alone", {
     date = Sys.Date(),
     freshness = flushed
   )
-  expect_match(txt, "^Vilodag\\.")
+  expect_match(txt, "^Inga pass har kommit in ännu\\.")
 })
 
 test_that("a genuine rest day still keeps its TSB state line", {
@@ -551,7 +545,7 @@ test_that("a genuine rest day still keeps its TSB state line", {
     ),
     "Vilopuls saknas"
   )
-  expect_match(txt, "^Vilodag\\.")
+  expect_match(txt, "^Inga pass har kommit in ännu\\.")
   expect_match(txt, "Låg träningsbelastning") # no dagsform: no push to race
 })
 

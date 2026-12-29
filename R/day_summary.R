@@ -1008,7 +1008,9 @@
       )
     )))
   }
-  rest_day <- .workouts_delivered(freshness, date)
+  # Sessions of a day that is not over may still come in, so its silence is
+  # never called rest: they have arrived later the same evening.
+  rest_day <- date < Sys.Date() && .workouts_delivered(freshness, date)
   opening <- if (rest_day) "Vilodag." else "Inga pass har kommit in ännu."
   if (is.null(summaries) || nrow(summaries) == 0) {
     return(.fit_notification(list(.part(0, lead), .part(1, opening))))
@@ -1043,9 +1045,9 @@
 #'
 #' Aggregates Garmin + HAE sessions for a date and frames the day's
 #' stimulus in week and form context. Returns Swedish prose suitable
-#' for a single push notification (1--3 short sentences). On rest days,
-#' returns "Vilodag." plus an optional form-context line, or "Inga pass har
-#' kommit in ännu." when the phone has not delivered workouts that evening.
+#' for a single push notification (1--3 short sentences). A day without
+#' sessions gives "Inga pass har kommit in ännu." plus an optional form-context
+#' line; "Vilodag." is only said of a day that is over.
 #'
 #' Triggered by a systemd timer at ~21:30 on kailash; see
 #' \code{python/traning_cli/server/deploy/traning-daysummary.timer}.
@@ -1067,8 +1069,7 @@
 #' @param correction TRUE when a summary already sent is sent again; the
 #'   text then opens with "Rättad summering.".
 #' @return Character string. Always non-empty and within the notification
-#'   length limit; "Vilodag." on full rest days when no PMC context is
-#'   computable, or a data-is-missing line when the feed has gone quiet.
+#'   length limit, or a data-is-missing line when the feed has gone quiet.
 #' @export
 day_summary_prose <- function(summaries, date = Sys.Date(),
                               hr_max = NULL, hr_rest = NULL,
