@@ -42,14 +42,16 @@ try_put <- function(day, trigger, expr) {
   }))
 }
 
-# Render the summary of `day` as that evening: the package sees it as today.
+# Render the summary of `day` as that evening. The data is moved in time so
+# that `day` is today, which is what the summary of an evening is about.
 evening <- function(day, sessions, health) {
-  assign("Sys.Date", function() day, envir = asNamespace("traning")) # nolint
-  on.exit(rm("Sys.Date", envir = asNamespace("traning")))
+  shift <- as.integer(Sys.Date() - day)
+  sessions$sessionStart <- sessions$sessionStart + shift * 86400
+  health$date <- health$date + shift
   day_summary_prose(sessions,
-    date = day, health_daily = health,
+    date = Sys.Date(), health_daily = health,
     freshness = list(flows = list(workouts = list(
-      ok = TRUE, last_data = as.POSIXct(paste(day, "19:00:00"))
+      ok = TRUE, last_data = as.POSIXct(paste(Sys.Date(), "19:00:00"))
     )))
   )
 }
