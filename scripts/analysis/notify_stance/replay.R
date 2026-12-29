@@ -8,8 +8,11 @@
 # Defaults: end = newest health day, days = 60. Triggers: day_summary,
 # garmin_timer_insight (days with a run), health_morning and health_update
 # (a re-render after a morning that only had the load component, and the
-# first tier-1 metric). Import the workouts into the copy first
-# (inst/cli.R --import). Sends nothing.
+# first tier-1 metric). Each day_summary is rendered as on that evening, with
+# workouts delivered at 19:00. Two states the archive does not keep are
+# rendered too: day_summary_nopass (none of the day's sessions has come in)
+# and health_morning_early (no HRV, sleep or resting heart rate yet). Import
+# the workouts into the copy first (inst/cli.R --import). Sends nothing.
 
 suppressMessages(devtools::load_all(".", quiet = TRUE))
 args <- commandArgs(trailingOnly = TRUE)
@@ -39,13 +42,36 @@ try_put <- function(day, trigger, expr) {
   }))
 }
 
+# Render the summary of `day` as that evening: the package sees it as today.
+evening <- function(day, sessions, health) {
+  assign("Sys.Date", function() day, envir = asNamespace("traning")) # nolint
+  on.exit(rm("Sys.Date", envir = asNamespace("traning")))
+  day_summary_prose(sessions,
+    date = day, health_daily = health,
+    freshness = list(flows = list(workouts = list(
+      ok = TRUE, last_data = as.POSIXct(paste(day, "19:00:00"))
+    )))
+  )
+}
+night <- function(metric) {
+  grepl("^sleep_|^heart_rate_variability|^resting_heart_rate$", metric)
+}
+
 for (i in seq(n_days - 1L, 0L)) {
   d <- end - i
   day <- format(d)
   s_d <- s[which(as.Date(s$sessionStart) <= d), ]
   h_d <- h[h$date <= d, ]
   bundle <- traning_data(summaries = s_d, health_daily = h_d)
-  try_put(day, "day_summary", day_summary_prose(s_d, date = d, health_daily = h_d))
+  try_put(day, "day_summary", evening(d, s_d, h_d))
+  try_put(day, "day_summary_nopass", evening(
+    d, s_d[which(as.Date(s_d$sessionStart) < d), ], h_d
+  ))
+  early <- h_d[!(h_d$date == d & night(h_d$metric)), ]
+  try_put(day, "health_morning_early", health_insight_readiness(
+    traning_data(summaries = s_d, health_daily = early),
+    on_date = d
+  )$prosa)
   runs <- .filter_sport(s_d, "running")
   if (any(as.Date(runs$sessionStart) == d)) {
     try_put(day, "garmin_timer_insight", session_prose(s_d,
