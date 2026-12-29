@@ -28,7 +28,6 @@ w$day <- as.Date(w$sessionStart)
 w$min <- as.numeric(w$durationMoving, units = "mins")
 w$hr <- as.numeric(w$avgHeartRateMoving)
 w <- w[w$day %in% days & is.finite(w$min) & w$min > 0, ]
-trimp <- compute_trimp(s, sport = "all")
 pmc <- compute_pmc(s, health_daily = h)
 ready <- compute_readiness(h, s)
 
@@ -42,8 +41,10 @@ per_day <- do.call(rbind, lapply(split(w, w$day), function(d) {
     hr_top = if (length(hr)) 100 * max(hr) / hr_max else NA
   )
 }))
-per_day$trimp <- trimp$daily_trimp[match(per_day$day, trimp$date)]
-per_day$trimp[is.na(per_day$trimp)] <- 0
+# The load the rest-day rule reads (NA: not walk-only, or a walk without HR).
+per_day$trimp <- vapply(seq_len(nrow(per_day)), function(i) {
+  .walk_day_trimp(s, per_day$day[i], health_daily = h, hr_max = hr_max)
+}, numeric(1))
 walks <- per_day[per_day$walk_only, ]
 none <- days[!days %in% per_day$day]
 
@@ -56,6 +57,12 @@ print(round(t(sapply(walks[c("n", "min", "longest", "km", "hr_pct", "hr_top", "t
   na.rm = TRUE
 )), 1))
 cat("Utan puls:", sum(is.na(walks$hr_pct)), "\n")
+ran <- unique(as.Date(.filter_sport(s, "running")$sessionStart))
+load <- compute_trimp(s, hr_max = hr_max)
+cat("TRIMP på dagar med löppass (kvantiler):\n")
+print(round(stats::quantile(
+  load$daily_trimp[load$date %in% ran & load$date %in% days], c(0, .05, .1, .25, .5)
+), 1))
 
 r <- ready[match(days, ready$date), ]
 p <- pmc[match(days, pmc$date), ]
@@ -73,10 +80,10 @@ if (length(args) > 2) {
   cat("Arkivets första leverans:", format(min(at)), "\n")
 }
 
-limits <- list("ingen gång alls (i dag)" = integer(0))
+limits <- list("ingen gång alls (före ändringen)" = integer(0))
 rule <- function(name, keep) limits[[name]] <<- walks$day[keep]
 for (m in c(30, 45, 60, 90, 120, 180)) rule(sprintf("tid <= %d min", m), walks$min <= m)
-for (x in c(10, 20, 30, 40, 60)) rule(sprintf("TRIMP <= %d", x), walks$trimp <= x)
+for (x in c(10, 20, 30, 40, 60)) rule(sprintf("TRIMP <= %d", x), walks$trimp %in% walks$trimp[which(walks$trimp <= x)])
 for (x in c(55, 60, 65, 70)) {
   rule(sprintf("medelpuls < %d %%", x), !is.na(walks$hr_pct) & walks$hr_pct < x)
 }

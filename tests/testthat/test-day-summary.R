@@ -737,3 +737,48 @@ test_that("day_summary_prose returns 'Vilodag.' when no sessions on the date", {
   txt <- day_summary_prose(s, date = "2026-05-08")
   expect_match(txt, "^Vilodag\\.")
 })
+
+# Days of running up to four weeks ago, then walks only: fresh and rested.
+rested_summaries <- function(today_sport, minutes, hr) {
+  dates <- c(Sys.Date() - 40:10, rep(Sys.Date(), length(minutes)))
+  tibble::tibble(
+    sessionStart = as.POSIXct(paste(dates, "12:00"), tz = ""),
+    sport = c(rep("running", 31), today_sport),
+    distance = 3000, avgPaceMoving = 9,
+    avgHeartRateMoving = c(rep(155, 31), hr),
+    durationMoving = as.difftime(c(rep(48, 31), minutes), units = "mins")
+  )
+}
+
+test_that("a day with only easy walking is a rest day", {
+  local_resting_hr()
+  rest <- function(...) .is_rest_day(rested_summaries(...), Sys.Date(), hr_max = 185)
+  expect_true(rest("walking", 40, 80))
+  expect_true(rest(c("walking", "walking"), c(30, 30), c(80, 90)))
+  expect_false(rest("walking", 180, 120)) # too much load
+  expect_false(rest("running", 20, 110))
+  expect_false(rest(c("walking", "cycling"), c(30, 30), c(80, 90)))
+  expect_false(rest("walking", 40, NA))
+  expect_false(rest(NA_character_, 40, 80))
+  expect_true(.is_rest_day(NULL, Sys.Date()))
+})
+
+test_that("an easy walk day with a delivery that evening can urge quality", {
+  local_resting_hr()
+  green <- list(status = "Grön", score = 90, kvalitet = "full", components = list())
+  local_mocked_bindings(health_insight_readiness = function(...) green)
+  say <- function(sport, minutes, hr, delivered) {
+    day_summary_prose(rested_summaries(sport, minutes, hr),
+      date = Sys.Date(), hr_max = 185, health_daily = rest_day_health(),
+      freshness = day_freshness(received = 2, workouts = delivered)
+    )
+  }
+  urge <- "Utvilad"
+  walk <- say("walking", 40, 80, 2)
+  expect_match(walk, "^Dagens pass: gång")
+  expect_match(walk, urge)
+  # No delivery since the morning: a run may still be on the phone.
+  expect_no_match(say("walking", 40, 80, 14.5), urge)
+  expect_no_match(say("walking", 180, 120, 2), urge)
+  expect_no_match(say("running", 40, 120, 2), urge)
+})

@@ -1027,6 +1027,53 @@
   ))
 }
 
+# A day with only easy walking is a rest day. "Easy" is the day's training load
+# (TRIMP) from the walks: measured on 2025-12-29 to 2026-12-28
+# (scripts/analysis/notify_stance/restday.R), 72 of 76 walk-only days were at
+# or under 30, while 90 % of the days with a run were at 48 or more.
+.EASY_WALK_MAX_TRIMP <- 30
+
+# TRIMP of a day whose sessions are all walks, 0 without sessions. NA when the
+# day has another sport, or a walk whose load cannot be computed.
+.walk_day_trimp <- function(summaries, date, health_daily = NULL,
+                            hr_max = NULL, hr_rest = NULL) {
+  if (.day_session_count(summaries, date) == 0L) {
+    return(0)
+  }
+  todays <- summaries[which(as.Date(summaries$sessionStart) == date), ]
+  hr <- as.numeric(todays$avgHeartRateMoving)
+  if (!all(tolower(todays$sport) %in% "walking") || !isTRUE(all(hr > 0))) {
+    return(NA_real_)
+  }
+  load <- compute_trimp(todays,
+    hr_max = hr_max %||% get_hr_max(summaries, sport = "all"),
+    hr_rest = hr_rest %||% get_hr_rest(date, health_daily = health_daily)
+  )
+  sum(load$daily_trimp)
+}
+
+# The one definition of a rest day, over the sessions that are known.
+.is_rest_day <- function(summaries, date, ...) {
+  isTRUE(.walk_day_trimp(summaries, date, ...) <= .EASY_WALK_MAX_TRIMP)
+}
+
+# A walk-only day counts as rest once its sessions can be trusted to be in:
+# nothing queued or stuck, and a delivery that evening. A run that comes in
+# later sends a corrected summary.
+.walk_rest_confirmed <- function(summaries, date, health_daily, freshness,
+                                 hr_max, hr_rest) {
+  if (!.is_rest_day(summaries, date,
+    health_daily = health_daily, hr_max = hr_max, hr_rest = hr_rest
+  )) {
+    return(FALSE)
+  }
+  if (is.null(freshness) && date >= Sys.Date() - 1) {
+    freshness <- .day_freshness(summaries, health_daily)
+  }
+  is.null(.day_freshness_guard(date, summaries, health_daily, freshness)) &&
+    .workouts_delivered(freshness, date)
+}
+
 # Number of sessions the summary of a day rests on, 0 when it calls the day
 # empty. The receiver compares it to decide whether a correction is due.
 .day_session_count <- function(summaries, date) {
@@ -1126,7 +1173,11 @@ day_summary_prose <- function(summaries, date = Sys.Date(),
     run_recovery_cost = if (is.null(cls)) NULL else cls$recovery_cost
   )
 
-  state <- .day_state_parts(summaries, health_daily, date, hr_max, hr_rest)
+  state <- .day_state_parts(summaries, health_daily, date, hr_max, hr_rest,
+    rest_day = .walk_rest_confirmed(
+      summaries, date, health_daily, freshness, hr_max, hr_rest
+    )
+  )
   week <- .day_week_parts(summaries, date,
     hr_max = hr_max,
     hr_rest = hr_rest, hr_max_alt = hr_max_alt
