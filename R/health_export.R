@@ -2615,7 +2615,7 @@ health_insight_delta <- function(before, after) {
 #   missing      Swedish names of the absent headline components
 #   suffix       parenthetical naming what is missing, else ""
 #   unjudged     the sentence that replaces the verdict at minimal, else
-#                NULL — one component is too thin a basis for a colour or a
+#                NULL — a minimal basis is too thin for a colour or a
 #                score, let alone advice (compute_readiness() withholds both)
 .readiness_quality_note <- function(kvalitet, comps) {
   # A component can be absent either as NA (measured, no value) or by
@@ -2970,6 +2970,12 @@ health_insight_update <- function(data, prev_state,
   if (current$datum != prev_date) {
     return(empty)
   } # different day → caller handles
+
+  # While the form cannot be judged no update is sent, whatever the trigger.
+  if (isTRUE(current$kvalitet == "minimal")) {
+    empty$datum <- current$datum
+    return(empty)
+  }
 
   # --- Trigger 1: re-render after partial morning -------------------------
   was_partial <- isTRUE(prev_state$morning_kvalitet %in% c("partial", "minimal"))

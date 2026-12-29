@@ -192,8 +192,9 @@
 #' @param now The time of the call. Before \code{.NIGHT_OVER_HOUR} today's
 #'   sleep counts as missing.
 #' @return Tibble with one row per day containing readiness score, component
-#'   scores, flags, and data quality. Score and status are NA when only one
-#'   component is present (data quality "minimal").
+#'   scores, flags, and data quality. Score and status are NA when the data
+#'   quality is "minimal": only one component, or none of HRV, sleep and
+#'   resting heart rate.
 #' @export
 compute_readiness <- function(health_daily, summaries,
                               hr_max = NULL, hr_rest = NULL,
@@ -342,12 +343,16 @@ compute_readiness <- function(health_daily, summaries,
         TRUE ~ "R\u00f6d"
       ),
       data_quality = dplyr::case_when(
+        # Without HRV, sleep and resting heart rate there is nothing about
+        # today's body to judge, however many other components there are.
+        n_components >= 1 & is.na(hrv_score) & is.na(sleep_score) &
+          is.na(rhr_score) ~ "minimal",
         n_components == max_components ~ "full",
         n_components >= 2 ~ "partial",
         n_components == 1 ~ "minimal",
         TRUE ~ NA_character_
       ),
-      # One component is too thin for a verdict. Withheld here, so that no
+      # A minimal basis is too thin for a verdict. Withheld here, so that no
       # reader of this table can show a score that a notification calls
       # impossible to judge; .readiness_quality_note() has the wording.
       readiness_score = dplyr::if_else(

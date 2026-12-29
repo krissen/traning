@@ -24,10 +24,10 @@ pmc <- compute_pmc(s, health_daily = h)
 ready <- compute_readiness(h, s)
 
 days <- seq(end - n_days + 1L, end, by = "day")
-minutes <- vapply(split(
-  as.numeric(s$durationMoving, units = "mins"), as.Date(s$sessionStart)
-), sum, numeric(1), na.rm = TRUE)
-rest <- !(as.character(days) %in% names(minutes)[minutes >= 1])
+hr_max <- get_hr_max(s, sport = "all")
+rest <- vapply(seq_along(days), function(i) {
+  .is_rest_day(s, days[i], health_daily = h, hr_max = hr_max)
+}, logical(1))
 r <- ready[match(days, ready$date), ]
 p <- pmc[match(days, pmc$date), ]
 green <- r$readiness_status %in% "Grön" & !r$data_quality %in% "minimal"

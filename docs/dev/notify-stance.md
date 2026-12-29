@@ -2,7 +2,7 @@
 
 Dagsnotisen (21:30) och passnotisen har en tillståndsrad. Den renderas i `.day_state_line()` (R/day_summary.R) ur en enda hållning, `.day_stance()` (R/session_prose.R), så att två meningar inte kan ge motsatta råd. Morgonpushen har ingen hållning; den redovisar dagsform och komponenter utan råd ur domen (se nedan). Tunt underlag ger ingen dom på någon yta (se "Tunt underlag").
 
-Indata: dagsform (Grön, Gul, Röd eller okänd), TSB och dagstyp (bekräftad vilodag eller annan dag, se "Dagar utan pass"). Vid minimalt underlag är dagsformen okänd. Reglerna prövas uppifrån.
+Indata: dagsform (Grön, Gul, Röd eller okänd), TSB och dagstyp (bekräftad vilodag eller annan dag, se "Vilodag"). Vid minimalt underlag är dagsformen okänd. Reglerna prövas uppifrån.
 
 | Villkor | Hållning |
 |---|---|
@@ -18,7 +18,7 @@ TSB-banden följer `research/_analys/tsb-narrative__implications.md`. Trösklarn
 
 ## Tunt underlag
 
-Med bara en komponent (kvalitet "minimal", oftast träningsbalansen innan telefonen har synkat) finns ingen färg, ingen poäng och inget råd som bygger på dem. Ytorna säger i stället "Dagsformen kan inte bedömas än eftersom HRV/sömn/vilopuls saknas." med de komponenter som saknas. Komponentraderna och belastningsmeningen står kvar, eftersom de redovisar fakta och inte domen. Kvaliteten "partial" behåller färg, poäng och parentesen med det som saknas.
+Underlaget är för tunt (kvalitet "minimal") när bara en komponent finns, eller när varken HRV, sömn eller vilopuls finns (då räcker inte heller handledstemperatur och träningsbalans tillsammans). Så ser det ut innan telefonen har synkat. Då finns ingen färg, ingen poäng och inget råd som bygger på dem. Ytorna säger i stället "Dagsformen kan inte bedömas än eftersom HRV/sömn/vilopuls saknas." med de komponenter som saknas. Komponentraderna och belastningsmeningen står kvar, eftersom de redovisar fakta och inte domen. Kvaliteten "partial" behåller färg, poäng och parentesen med det som saknas.
 
 Regeln finns på ett ställe var för tal och ord. `compute_readiness()` lämnar poäng och status tomma, så att ingen läsare av tabellen kan visa dem. `.readiness_quality_note()` formulerar meningen.
 
@@ -28,6 +28,7 @@ Regeln finns på ett ställe var för tal och ord. `compute_readiness()` lämnar
 | Översiktens KPI-kort för beredskap | "—" utan färg, inte gårdagens poäng |
 | Beredskapspanelen, `report_readiness`, `get_readiness` | Dagen saknar poäng och status |
 | Passnotisen | Säger ingenting om dagsformen; den handlar om passet |
+| Uppdateringsnotisen | Skickas inte så länge underlaget är för tunt |
 
 Testas i `tests/testthat/test-readiness-surfaces.R`, som räknar från hälsodata till varje yta för full, partial och minimal.
 
@@ -86,21 +87,53 @@ Språket kontrolleras maskinellt i `tests/testthat/test-notify-length.R` och `py
 
 Längd och språk mäts med `Rscript scripts/analysis/notify_stance/measure.R [logg] [från-datum]`. Samma mått på dagens kod fås genom att först spela upp de senaste dagarna mot en datakopia med `scripts/analysis/notify_stance/replay.R`.
 
-## Dagar utan pass
+## Vilodag
 
-Kvällssummeringen säger "Vilodag." bara när en workouts-leverans från telefonen har kommit in kl. 18:00 eller senare samma dag (`.EVENING_DELIVERY_HOUR`, R/day_summary.R). Annars säger den "Inga pass har kommit in ännu." och hållningen räknar inte dagen som vilodag, så att texten aldrig uppmanar till kvalitet eller tävling. Leveransen läses ur `data_freshness()`: mottagarens `last_workouts_import_ok` eller senaste skrivningen i inkorgen. En Garmin-import räknas inte som belägg, eftersom ett Garmin-pass från i dag hade gjort att dagen inte var tom. De äldre reglerna för kö, stoppad import och ovanligt hög aktiv energi prövas först och ger sin egen text.
+En vilodag är en dag utan registrerade pass, eller med enbart gång vars belastning (TRIMP för dagens gångpass) är högst 20 (`.EASY_WALK_MAX_TRIMP`, `.is_rest_day()`, R/day_summary.R). Vandring räknas som gång. Ett gångpass utan puls gör dagen till en passdag, eftersom belastningen då är okänd. Sviten "Första löpningen på N dagar" räknar löpdagar och påverkas inte.
 
-Gränsen är vald efter mätning av de 90 kvällarna 2026-09-28 till 2026-12-26. Summeringen sade "Vilodag." 20 gånger, och alla 20 dagarna hade pass. Ingen gräns före kl. 18 fångar alla.
+Kvällssummeringens lägen kl. 21:30:
+
+| Dagens material | Inledning | Räknas som vilodag i hållningen |
+|---|---|---|
+| Inga pass | "Inga pass har kommit in ännu." | Nej |
+| Enbart lugn gång, leverans kl. 18:00 eller senare | "Dagens pass: gång …" | Ja |
+| Enbart lugn gång utan leverans på kvällen, i kö eller stoppad import | "Dagens pass: gång …" | Nej |
+| Annat pass, eller gång över gränsen | "Dagens pass: …" | Nej |
+| Kön, stoppad import eller hög aktiv energi utan pass | "Inga registrerade pass." och skälet | Nej |
+| En dag som är slut, utan pass | "Vilodag." | Ja, om telefonen har levererat kl. 18:00 eller senare den dagen |
+
+"Vilodag." skickas alltså aldrig i kvällssummeringen om dagen i dag, eftersom pass har kommit in senare samma kväll (2026-12-02 till 12-04 och 12-11). Kommer pass in efter summeringen skickas en rättad.
+
+### Gränsen för lugn gång
+
+Mätt på 2025-12-29 till 2026-12-28 (365 dagar) med `scripts/analysis/notify_stance/restday.R`. 76 dagar hade enbart gång: median 52 minuter och TRIMP 9, 90:e percentilen 96 minuter och TRIMP 20, högst 146 minuter och TRIMP 48. Ingen av dem hade medelpuls över 52 % av HRmax, så pulsen skiljer inget. Dagar med löppass hade TRIMP 28 eller mer, 90 % av dem 48 eller mer. Gränsen 20 ligger under varje löpdag. 30 låg över den lättaste, och båda ger 22 "gasa"-dagar.
+
+| Gräns | Gångdagar som blir vila | Vilodagar | "gasa" | varav leverans efter 18 (från 2026-04-06) |
+|---|---|---|---|---|
+| Ingen gång alls (före ändringen) | 0 | 5 | 0 | 0 |
+| Tid högst 60 min | 47 | 52 | 16 | 3 |
+| Tid högst 90 min | 65 | 70 | 20 | 5 |
+| **TRIMP högst 20** | **68** | **73** | **22** | **6** |
+| TRIMP högst 30 | 72 | 77 | 22 | 6 |
+| All gång | 76 | 81 | 24 | 7 |
+
+"gasa" kräver dessutom Grön dagsform och TSB över 10. Tabellen räknar med hela dagens material i efterhand; i drift krävs leveransen efter kl. 18, så sista kolumnen ligger närmare vad som skickas.
+
+## Leveranser på kvällen
+
+En leverans av workouts kl. 18:00 eller senare (`.EVENING_DELIVERY_HOUR`) är belägget för att dagens material har kommit in. Den läses ur `data_freshness()`: mottagarens `last_workouts_import_ok` eller senaste skrivningen i inkorgen. En Garmin-import räknas inte.
+
+Gränsen är vald efter mätning av de 90 kvällarna 2026-09-28 till 2026-12-26. Summeringen sade då "Vilodag." 20 gånger, och alla 20 dagarna hade pass. Ingen gräns före kl. 18 fångar alla.
 
 | Gräns | "Vilodag." kvar (alla fel) | "Inga pass har kommit in ännu." | Pass |
 |---|---|---|---|
-| Ingen (som förut) | 20 | 0 | 70 |
+| Ingen | 20 | 0 | 70 |
 | Någon leverans samma dag | 11 | 9 | 70 |
 | 12:00 | 2 | 18 | 70 |
 | 15:00 till 17:00 | 1 | 19 | 70 |
 | 18:00 och senare | 0 | 20 | 70 |
 
-Perioden har ingen äkta vilodag, så mätningen visar inte hur ofta en sådan får den försiktiga texten. En push utan pass syns varken i underlaget eller i `last_workouts_import_ok`. Bara 14 av de 90 kvällarna hade en leverans mellan 18:00 och 21:30, så "Vilodag." blir ovanligt även på en äkta vilodag.
+En push utan pass syns varken i underlaget eller i `last_workouts_import_ok`. Bara 14 av de 90 kvällarna hade en leverans mellan 18:00 och 21:30.
 
 ## Rättad summering
 

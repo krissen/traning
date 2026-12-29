@@ -172,7 +172,7 @@
 # things. Table: docs/dev/notify-stance.md.
 #   status    "Grön"/"Gul"/"Röd", or NA when there is no trustworthy verdict
 #   tsb       today's TSB, or NA
-#   rest_day  TRUE only when no session is registered for the day
+#   rest_day  TRUE only for a confirmed rest day (.is_rest_day())
 # Returns "gasa", "håll", "lugnt" or "okänt".
 .day_stance <- function(status, tsb, rest_day) {
   if (status %in% "Röd" || isTRUE(tsb < -20)) {

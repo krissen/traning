@@ -1008,7 +1008,9 @@
       )
     )))
   }
-  rest_day <- .workouts_delivered(freshness, date)
+  # Sessions of a day that is not over may still come in, so its silence is
+  # never called rest: they have arrived later the same evening.
+  rest_day <- date < Sys.Date() && .workouts_delivered(freshness, date)
   opening <- if (rest_day) "Vilodag." else "Inga pass har kommit in ännu."
   if (is.null(summaries) || nrow(summaries) == 0) {
     return(.fit_notification(list(.part(0, lead), .part(1, opening))))
@@ -1023,6 +1025,55 @@
     .part(2, unname(state["verdict"])),
     .part(3, unname(state["load"]))
   ))
+}
+
+# A day with only easy walking is a rest day. "Easy" is the day's training load
+# (TRIMP) from the walks. Measured on 2025-12-29 to 2026-12-28
+# (scripts/analysis/notify_stance/restday.R): the lightest day with a run had
+# 28, and 68 of 76 walk-only days were at or under 20.
+.EASY_WALK_MAX_TRIMP <- 20
+
+# TRIMP of a day whose sessions are all walks, 0 without sessions. NA when the
+# day has another sport, or a walk whose load cannot be computed.
+.walk_day_trimp <- function(summaries, date, health_daily = NULL,
+                            hr_max = NULL, hr_rest = NULL) {
+  if (.day_session_count(summaries, date) == 0L) {
+    return(0)
+  }
+  todays <- summaries[which(as.Date(summaries$sessionStart) == date), ]
+  hr <- as.numeric(todays[["avgHeartRateMoving"]])
+  # A summaries frame without the pulse column gives no value at all.
+  if (!all(tolower(todays$sport) %in% "walking") ||
+    length(hr) != nrow(todays) || !isTRUE(all(hr > 0))) {
+    return(NA_real_)
+  }
+  load <- compute_trimp(todays,
+    hr_max = hr_max %||% get_hr_max(summaries, sport = "all"),
+    hr_rest = hr_rest %||% get_hr_rest(date, health_daily = health_daily)
+  )
+  sum(load$daily_trimp)
+}
+
+# The one definition of a rest day, over the sessions that are known.
+.is_rest_day <- function(summaries, date, ...) {
+  isTRUE(.walk_day_trimp(summaries, date, ...) <= .EASY_WALK_MAX_TRIMP)
+}
+
+# A walk-only day counts as rest once its sessions can be trusted to be in:
+# nothing queued or stuck, and a delivery that evening. A run that comes in
+# later sends a corrected summary.
+.walk_rest_confirmed <- function(summaries, date, health_daily, freshness,
+                                 hr_max, hr_rest) {
+  if (!.is_rest_day(summaries, date,
+    health_daily = health_daily, hr_max = hr_max, hr_rest = hr_rest
+  )) {
+    return(FALSE)
+  }
+  if (is.null(freshness) && date >= Sys.Date() - 1) {
+    freshness <- .day_freshness(summaries, health_daily)
+  }
+  is.null(.day_freshness_guard(date, summaries, health_daily, freshness)) &&
+    .workouts_delivered(freshness, date)
 }
 
 # Number of sessions the summary of a day rests on, 0 when it calls the day
@@ -1043,9 +1094,9 @@
 #'
 #' Aggregates Garmin + HAE sessions for a date and frames the day's
 #' stimulus in week and form context. Returns Swedish prose suitable
-#' for a single push notification (1--3 short sentences). On rest days,
-#' returns "Vilodag." plus an optional form-context line, or "Inga pass har
-#' kommit in ännu." when the phone has not delivered workouts that evening.
+#' for a single push notification (1--3 short sentences). A day without
+#' sessions gives "Inga pass har kommit in ännu." plus an optional form-context
+#' line; "Vilodag." is only said of a day that is over.
 #'
 #' Triggered by a systemd timer at ~21:30 on kailash; see
 #' \code{python/traning_cli/server/deploy/traning-daysummary.timer}.
@@ -1067,8 +1118,7 @@
 #' @param correction TRUE when a summary already sent is sent again; the
 #'   text then opens with "Rättad summering.".
 #' @return Character string. Always non-empty and within the notification
-#'   length limit; "Vilodag." on full rest days when no PMC context is
-#'   computable, or a data-is-missing line when the feed has gone quiet.
+#'   length limit, or a data-is-missing line when the feed has gone quiet.
 #' @export
 day_summary_prose <- function(summaries, date = Sys.Date(),
                               hr_max = NULL, hr_rest = NULL,
@@ -1125,7 +1175,11 @@ day_summary_prose <- function(summaries, date = Sys.Date(),
     run_recovery_cost = if (is.null(cls)) NULL else cls$recovery_cost
   )
 
-  state <- .day_state_parts(summaries, health_daily, date, hr_max, hr_rest)
+  state <- .day_state_parts(summaries, health_daily, date, hr_max, hr_rest,
+    rest_day = .walk_rest_confirmed(
+      summaries, date, health_daily, freshness, hr_max, hr_rest
+    )
+  )
   week <- .day_week_parts(summaries, date,
     hr_max = hr_max,
     hr_rest = hr_rest, hr_max_alt = hr_max_alt
