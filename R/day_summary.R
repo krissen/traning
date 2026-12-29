@@ -1028,10 +1028,10 @@
 }
 
 # A day with only easy walking is a rest day. "Easy" is the day's training load
-# (TRIMP) from the walks: measured on 2025-12-29 to 2026-12-28
-# (scripts/analysis/notify_stance/restday.R), 72 of 76 walk-only days were at
-# or under 30, while 90 % of the days with a run were at 48 or more.
-.EASY_WALK_MAX_TRIMP <- 30
+# (TRIMP) from the walks. Measured on 2025-12-29 to 2026-12-28
+# (scripts/analysis/notify_stance/restday.R): the lightest day with a run had
+# 28, and 68 of 76 walk-only days were at or under 20.
+.EASY_WALK_MAX_TRIMP <- 20
 
 # TRIMP of a day whose sessions are all walks, 0 without sessions. NA when the
 # day has another sport, or a walk whose load cannot be computed.

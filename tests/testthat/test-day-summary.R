@@ -763,6 +763,16 @@ test_that("a day with only easy walking is a rest day", {
   expect_true(.is_rest_day(NULL, Sys.Date()))
 })
 
+test_that("the limit for easy walking is a load of 20, inclusive", {
+  is_rest <- function(load) {
+    local_mocked_bindings(.walk_day_trimp = function(...) load)
+    .is_rest_day(NULL, Sys.Date())
+  }
+  expect_true(is_rest(20))
+  expect_false(is_rest(20.1))
+  expect_false(is_rest(NA_real_))
+})
+
 test_that("an easy walk day with a delivery that evening can urge quality", {
   local_resting_hr()
   green <- list(status = "Grön", score = 90, kvalitet = "full", components = list())

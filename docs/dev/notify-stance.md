@@ -89,7 +89,7 @@ Längd och språk mäts med `Rscript scripts/analysis/notify_stance/measure.R [l
 
 ## Vilodag
 
-En vilodag är en dag utan registrerade pass, eller med enbart gång vars belastning (TRIMP för dagens gångpass) är högst 30 (`.EASY_WALK_MAX_TRIMP`, `.is_rest_day()`, R/day_summary.R). Vandring räknas som gång. Ett gångpass utan puls gör dagen till en passdag, eftersom belastningen då är okänd. Sviten "Första löpningen på N dagar" räknar löpdagar och påverkas inte.
+En vilodag är en dag utan registrerade pass, eller med enbart gång vars belastning (TRIMP för dagens gångpass) är högst 20 (`.EASY_WALK_MAX_TRIMP`, `.is_rest_day()`, R/day_summary.R). Vandring räknas som gång. Ett gångpass utan puls gör dagen till en passdag, eftersom belastningen då är okänd. Sviten "Första löpningen på N dagar" räknar löpdagar och påverkas inte.
 
 Kvällssummeringens lägen kl. 21:30:
 
@@ -106,15 +106,15 @@ Kvällssummeringens lägen kl. 21:30:
 
 ### Gränsen för lugn gång
 
-Mätt på 2025-12-29 till 2026-12-28 (365 dagar) med `scripts/analysis/notify_stance/restday.R`. 76 dagar hade enbart gång: median 52 minuter och TRIMP 9, 90:e percentilen 96 minuter och TRIMP 20, högst 146 minuter och TRIMP 48. Ingen av dem hade medelpuls över 52 % av HRmax, så pulsen skiljer inget. Dagar med löppass hade TRIMP 28 eller mer, 90 % av dem 48 eller mer.
+Mätt på 2025-12-29 till 2026-12-28 (365 dagar) med `scripts/analysis/notify_stance/restday.R`. 76 dagar hade enbart gång: median 52 minuter och TRIMP 9, 90:e percentilen 96 minuter och TRIMP 20, högst 146 minuter och TRIMP 48. Ingen av dem hade medelpuls över 52 % av HRmax, så pulsen skiljer inget. Dagar med löppass hade TRIMP 28 eller mer, 90 % av dem 48 eller mer. Gränsen 20 ligger under varje löpdag. 30 låg över den lättaste, och båda ger 22 "gasa"-dagar.
 
 | Gräns | Gångdagar som blir vila | Vilodagar | "gasa" | varav leverans efter 18 (från 2026-04-06) |
 |---|---|---|---|---|
 | Ingen gång alls (före ändringen) | 0 | 5 | 0 | 0 |
 | Tid högst 60 min | 47 | 52 | 16 | 3 |
 | Tid högst 90 min | 65 | 70 | 20 | 5 |
-| TRIMP högst 20 | 68 | 73 | 22 | 6 |
-| **TRIMP högst 30** | **72** | **77** | **22** | **6** |
+| **TRIMP högst 20** | **68** | **73** | **22** | **6** |
+| TRIMP högst 30 | 72 | 77 | 22 | 6 |
 | All gång | 76 | 81 | 24 | 7 |
 
 "gasa" kräver dessutom Grön dagsform och TSB över 10. Tabellen räknar med hela dagens material i efterhand; i drift krävs leveransen efter kl. 18, så sista kolumnen ligger närmare vad som skickas.
