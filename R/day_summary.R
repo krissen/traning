@@ -1041,8 +1041,10 @@
     return(0)
   }
   todays <- summaries[which(as.Date(summaries$sessionStart) == date), ]
-  hr <- as.numeric(todays$avgHeartRateMoving)
-  if (!all(tolower(todays$sport) %in% "walking") || !isTRUE(all(hr > 0))) {
+  hr <- as.numeric(todays[["avgHeartRateMoving"]])
+  # A summaries frame without the pulse column gives no value at all.
+  if (!all(tolower(todays$sport) %in% "walking") ||
+    length(hr) != nrow(todays) || !isTRUE(all(hr > 0))) {
     return(NA_real_)
   }
   load <- compute_trimp(todays,

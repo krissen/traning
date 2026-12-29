@@ -792,3 +792,16 @@ test_that("an easy walk day with a delivery that evening can urge quality", {
   expect_no_match(say("walking", 180, 120, 2), urge)
   expect_no_match(say("running", 40, 120, 2), urge)
 })
+
+test_that("a walk without a pulse to read leaves the load unknown", {
+  local_resting_hr()
+  s <- rested_summaries("walking", 40, 80)
+  s$avgHeartRateMoving <- NULL
+  expect_identical(.walk_day_trimp(s, Sys.Date(), hr_max = 185), NA_real_)
+  txt <- day_summary_prose(s,
+    date = Sys.Date(), hr_max = 185, health_daily = rest_day_health(),
+    freshness = day_freshness(received = 2, workouts = 2)
+  )
+  expect_match(txt, "^Dagens pass: gång")
+  expect_no_match(txt, "Utvilad")
+})
